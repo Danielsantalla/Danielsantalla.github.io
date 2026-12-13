@@ -106,7 +106,9 @@ function drawCoins(ctx,G){
   ctx.restore();
 }
 function initRun(G,p){G.skin=p.equipped;G.lives=p.upgrades.life;G.brakeReady=!!p.upgrades.brake;G.brakeTime=0;G.invulnerable=0;G.damageFx=null;G.coins=[];G.coinFx=[];G.runCoins=0;genCoins(G);}
-const DAMAGE_DURATION=.42;
+const DAMAGE_DURATION=.55;
+// Visual-only damped elastic response; the collision shape and position are unchanged.
+function damageJiggle(t){if(!Number.isFinite(t)||t>=DAMAGE_DURATION)return {rotation:0,x:0,y:0,sx:1,sy:1};const decay=Math.exp(-t*7.5)*(1-clamp(t/DAMAGE_DURATION,0,1)),wave=Math.cos(t*39),wobble=Math.sin(t*43+0.85);return {rotation:.72*wobble*decay,x:5.5*Math.sin(t*52+1)*decay,y:3*Math.cos(t*45)*decay,sx:1+.56*wave*decay,sy:1-.40*wave*decay};}
 function drawDamageFx(ctx,G){
  const fx=G.damageFx;if(!fx)return;
  const p=clamp(fx.t/DAMAGE_DURATION,0,1);if(p>=1)return;
@@ -182,8 +184,8 @@ if(G.trailEnabled&&G.trail.length>1&&G.phase!=='crashed'&&G.phase!=='over'){cons
 if(G.damageFx)drawDamageFx(ctx,G);
 if(G.impactFx)drawImpactFx(ctx,G);
 if(G.fragments.length){ctx.fillStyle='#111111';for(const fr of G.fragments){const sy=fr.y-G.cameraY;ctx.save();ctx.translate(fr.x,sy);ctx.rotate(fr.rot);ctx.beginPath();ctx.moveTo(fr.pts[0][0],fr.pts[0][1]);for(let i=1;i<fr.pts.length;i++)ctx.lineTo(fr.pts[i][0],fr.pts[i][1]);ctx.closePath();ctx.fill();ctx.restore();}return;}
-const deg=-90+G.angleIndex*22.5,a=deg*Math.PI/180,sx=G.planeX,sy=G.planeY-G.cameraY;let planeScale=1;if(G.phase==='ready')planeScale=1+0.015*(1-Math.cos(2*Math.PI*G.idleTime/2.5));else if(G.phase==='starting')planeScale=1+(G.transitionStartScale-1)*(1-easeOutCubic(Math.min(G.startElapsed/0.1,1)));const damageAge=G.damageFx?.t??Infinity,recoil=damageAge<.22?Math.sin(damageAge/.22*Math.PI*2)*Math.exp(-damageAge*13):0,hitScale=damageAge<.18?Math.sin(damageAge/.18*Math.PI)*Math.exp(-damageAge*6):0;
-ctx.save();ctx.translate(sx,sy);ctx.rotate(-a+recoil*.20);ctx.scale(planeScale*(1+hitScale*.25),planeScale*(1-hitScale*.22));
+const deg=-90+G.angleIndex*22.5,a=deg*Math.PI/180,sx=G.planeX,sy=G.planeY-G.cameraY;let planeScale=1;if(G.phase==='ready')planeScale=1+0.015*(1-Math.cos(2*Math.PI*G.idleTime/2.5));else if(G.phase==='starting')planeScale=1+(G.transitionStartScale-1)*(1-easeOutCubic(Math.min(G.startElapsed/0.1,1)));const damageAge=G.damageFx?.t??Infinity,jiggle=damageJiggle(damageAge);
+ctx.save();ctx.translate(sx,sy);ctx.rotate(-a+jiggle.rotation);ctx.translate(jiggle.x,jiggle.y);ctx.scale(planeScale*jiggle.sx,planeScale*jiggle.sy);
 if(G.invulnerable>0&&damageAge>=.30)ctx.globalAlpha=.75+.25*Math.cos(G.invulnerable*22);
 drawSkin(ctx,G.skin,damageAge<.30);ctx.restore();}
 function makeFragments(G){const shapes=[[[0,0],[9,-3],[2,-8]],[[0,0],[-9,-3],[-2,-8]],[[0,0],[6,6],[-2,8]],[[0,0],[-6,6],[2,8]],[[-3,-2],[3,-2],[3,3],[-3,3]]],frags=[];for(let i=0;i<5;i++){const ang=i/5*Math.PI*2+0.4,speed=42+G.rng()*48;frags.push({x:G.planeX,y:G.planeY,vx:Math.cos(ang)*speed,vy:Math.sin(ang)*speed*0.6+18,rot:G.rng()*Math.PI,vr:(G.rng()-0.5)*5,pts:shapes[i],kind:i});}return frags;}
@@ -260,9 +262,9 @@ function mountGame(){
  function resize(){const scale=(frame.getBoundingClientRect().width||VIEW_WIDTH)/VIEW_WIDTH,dpr=Math.min((window.devicePixelRatio||1)*scale,2);stage.style.width=VIEW_WIDTH+'px';stage.style.height=VIEW_HEIGHT+'px';stage.style.transform='scale('+scale+')';canvas.width=Math.max(1,Math.round(VIEW_WIDTH*dpr));canvas.height=Math.max(1,Math.round(VIEW_HEIGHT*dpr));G.H=VIEW_HEIGHT;G.dpr=dpr;G.anchorY=VIEW_HEIGHT*.3;G.cameraY=G.planeY-G.anchorY;drawScene(ctx,G);}
  function updateHud(){
    scoreEl.textContent=formatScore(G.score);bestEl.textContent='BEST '+formatScore(best);wallet.textContent=String(progress.coins);$('over-wallet-value').textContent=String(progress.coins);
-   const hearts=$('hearts'),count=G.phase==='crashed'||G.phase==='over'?0:G.lives+1;
-   hearts.hidden=G.phase==='ready'||G.phase==='over'||count===0;
-   if(hearts.dataset.count!==String(count)){hearts.dataset.count=String(count);hearts.setAttribute('aria-label',count+' '+(count===1?'life':'lives'));hearts.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 22 3.4 13.5C-4 5.9 5.8-3.2 12 5.2 18.2-3.2 28 5.9 20.6 13.5Z"/></svg>'.repeat(count);}
+   const hearts=$('hearts'),count=G.phase==='crashed'||G.phase==='over'?0:G.lives;
+   hearts.hidden=G.phase==='over'||count===0;
+   if(hearts.dataset.count!==String(count)){hearts.dataset.count=String(count);hearts.setAttribute('aria-label',count+' extra '+(count===1?'life':'lives'));hearts.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 22 3.4 13.5C-4 5.9 5.8-3.2 12 5.2 18.2-3.2 28 5.9 20.6 13.5Z"/></svg>'.repeat(count);}
    const brake=progress.upgrades.brake?(G.brakeTime>0?'SLOW '+G.brakeTime.toFixed(1)+'s':G.brakeReady?'BRAKE READY':'BRAKE USED'):'';
    abilities.textContent=brake;
  }
