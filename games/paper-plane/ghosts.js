@@ -3,7 +3,7 @@
  * Public Realtime Broadcast is a cosmetic, untrusted transport, not an authoritative leaderboard.
  * Until configured, BroadcastChannel provides a same-origin, same-browser test only.
  */
-const PAPER_PLANE_REALTIME = Object.freeze({url:'',key:'',topic:'paper-plane-dev-ghosts-v1'});
+const PAPER_PLANE_REALTIME = Object.freeze({"url":"https://bkjjdprhvyronvaceaui.supabase.co","key":"sb_publishable_u16AAQOvOcdT23Oc-YFAIQ_LA-1aaWI","topic":"paper-plane-dev-ghosts-v1"});
 const GHOST_TTL=6000,GHOST_DELAY=140,GHOST_LIMIT=32,GHOST_DRAW_LIMIT=12;
 const ghostClamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function ghostPacket(p){
