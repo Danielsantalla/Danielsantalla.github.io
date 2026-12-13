@@ -1,18 +1,36 @@
-/* Draft: replace empty public project token and choose region before publishing. */
-(()=>{const token='',host='https://us.i.posthog.com',key='ds-analytics-consent-v1';let sdk=null,enabled=false,panel=null;
+/* Analytics is optional; only load the SDK on the production site after consent. */
+(()=>{'use strict';
+const key='ds-analytics-consent-v1', configURL='/assets/site-analytics-config.json';
+const prod=location.protocol==='https:'&&location.hostname==='danielsantalla.com';
 const blocked=()=>navigator.globalPrivacyControl===true||navigator.doNotTrack==='1'||window.doNotTrack==='1';
-const allowed=()=>location.protocol==='https:'&&location.hostname==='danielsantalla.com'&&/^phc_[A-Za-z0-9_-]+$/.test(token)&&!blocked();
 const read=()=>{try{return localStorage.getItem(key)}catch{return null}};
 const save=v=>{try{localStorage.setItem(key,v)}catch{}};
-window.SiteAnalytics={capture(name,props={}){if(enabled&&allowed()&&sdk)try{sdk.capture(name,props)}catch{}},preferences(){if(allowed())show()}};
-if(!allowed())return;
+let sdk=null,enabled=false,loading=false,panel=null;
+window.SiteAnalytics={capture(name,props={}){if(enabled&&prod&&!blocked()&&sdk)try{sdk.capture(name,props)}catch{}},preferences(){if(prod&&!blocked())show()}};
+if(!prod||blocked())return;
 function clean(v){try{const u=new URL(v);return u.origin+(u.origin===location.origin?u.pathname:'/')}catch{return ''}}
-function start(){enabled=true;if(sdk){try{sdk.opt_in_capturing()}catch{}return}
-const q=window.posthog=window.posthog||[];q._i=q._i||[];q.__SV=1;q.people=q.people||[];
-for(const n of ['capture','opt_in_capturing','opt_out_capturing'])q[n]=(...a)=>q.push([n,...a]);sdk=q;
-q._i.push([token,{api_host:host,defaults:'2026-08-30',person_profiles:'never',persistence:'localStorage',autocapture:false,disable_session_recording:true,capture_heatmaps:false,capture_dead_clicks:false,rageclick:false,disable_surveys:true,disable_product_tours:true,disable_external_dependency_loading:true,capture_performance:false,capture_pageview:true,capture_pageleave:true,respect_dnt:true,before_send(e){if(!e||!enabled||blocked())return null;const p=e.properties||{};for(const k of ['$current_url','$referrer','$initial_current_url','$initial_referrer'])if(typeof p[k]==='string')p[k]=clean(p[k]);return e},loaded(ph){sdk=ph;if(!enabled)ph.opt_out_capturing()}},'posthog']);
-const e=document.createElement('script');e.async=true;e.crossOrigin='anonymous';e.src=host.replace('.i.posthog.com','-assets.i.posthog.com')+'/static/array.js';e.onerror=()=>{enabled=false};document.head.appendChild(e)}
+function installStub(t,e){var o,n,p,r;e.__SV||(window.posthog&&window.posthog.__loaded)||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}p||((p=t.createElement("script")).type="text/javascript",p.crossOrigin="anonymous",p.async=!0,p.src=s.api_host.replace(".i.posthog.com","-assets.i.posthog.com")+"/static/array.js",p.onerror=function(){p=null;enabled=false;loading=false},(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r));var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],Object.defineProperty(u,"toString",{configurable:!0,enumerable:!0,writable:!0,value:function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e}}),Object.defineProperty(u.people,"toString",{configurable:!0,enumerable:!0,writable:!0,value:function(){return u.toString(1)+".people (stub)"}}),o="init capture register register_once register_for_session unregister unregister_for_session getFeatureFlag getFeatureFlagResult isFeatureEnabled reloadFeatureFlags updateEarlyAccessFeatureEnrollment getEarlyAccessFeatures on onFeatureFlags onSessionId getSurveys getActiveMatchingSurveys renderSurvey canRenderSurvey getNextSurveyStep identify setPersonProperties group resetGroups setPersonPropertiesForFlags resetPersonPropertiesForFlags setGroupPropertiesForFlags resetGroupPropertiesForFlags reset get_distinct_id getGroups get_session_id get_session_replay_url alias set_config startSessionRecording stopSessionRecording sessionRecordingStarted captureException loadToolbar get_property getSessionProperty createPersonProfile opt_in_capturing opt_out_capturing has_opted_in_capturing has_opted_out_capturing clear_opt_in_out_capturing debug".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}
+async function start(){
+ enabled=true;
+ if(sdk){try{sdk.opt_in_capturing()}catch{}return}
+ if(loading)return;loading=true;
+ try{
+ const res=await fetch(configURL,{credentials:'same-origin',cache:'no-cache'});if(!res.ok)throw Error('Analytics config missing');
+ const {project_token,api_host}=await res.json();
+ if(!enabled||blocked()||!/^phc_[A-Za-z0-9_-]+$/.test(project_token)||!['https://us.i.posthog.com','https://eu.i.posthog.com'].includes(api_host))return;
+ installStub(document,window.posthog||[]);
+ window.posthog.init(project_token,{api_host,defaults:'2026-08-30',person_profiles:'never',persistence:'localStorage',
+ autocapture:false,disable_session_recording:true,capture_heatmaps:false,capture_dead_clicks:false,rageclick:false,
+ disable_surveys:true,disable_product_tours:true,disable_external_dependency_loading:true,disable_web_experiments:true,
+ capture_performance:{web_vitals:true},capture_pageview:true,capture_pageleave:true,respect_dnt:true,
+ before_send(e){if(!e||!enabled||blocked())return null;const p=e.properties||{};for(const k of ['$current_url','$referrer','$initial_current_url','$initial_referrer','$prev_pageview_url'])if(typeof p[k]==='string')p[k]=clean(p[k]);return e},
+ loaded(ph){sdk=ph;loading=false;if(!enabled||blocked())ph.opt_out_capturing();else if(ph.has_opted_out_capturing())ph.opt_in_capturing({captureEventName:false})}});
+ sdk=window.posthog;
+ }catch{enabled=false;loading=false}
+ finally{if(!sdk)loading=false}
+}
 function choose(v){save(v);if(v==='yes')start();else{enabled=false;if(sdk)try{sdk.opt_out_capturing()}catch{}}panel?.remove();panel=null}
-function show(){if(panel)return;panel=document.createElement('aside');panel.setAttribute('aria-label','Analytics preferences');panel.style.cssText='position:fixed;z-index:2147483647;left:12px;right:12px;bottom:12px;margin:auto;max-width:420px;padding:12px;background:white;color:#222;border:1px solid #222;border-radius:8px;font:13px/1.4 system-ui;touch-action:manipulation';const p=document.createElement('p');p.textContent='Allow optional analytics to help improve the website and games? No session recordings.';panel.appendChild(p);for(const [label,v] of [['Allow','yes'],['Decline','no']]){const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:8px;margin-right:8px;border:1px solid #222;border-radius:4px;background:white;color:#222;font:inherit;touch-action:manipulation';b.onclick=()=>choose(v);panel.appendChild(b)}const a=document.createElement('a');a.href='/privacy/';a.textContent='Privacy';panel.appendChild(a);document.body.appendChild(panel)}
+function show(){if(panel)return;panel=document.createElement('aside');panel.setAttribute('aria-label','Analytics preferences');panel.style.cssText='position:fixed;z-index:2147483647;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));margin:auto;max-width:420px;padding:12px;background:white;color:#222;border:1px solid #222;border-radius:8px;font:13px/1.4 system-ui;touch-action:manipulation;box-shadow:0 2px 10px #0002';const p=document.createElement('p');p.textContent='Allow optional analytics to help improve the website and games? No session recordings.';p.style.margin='0 0 10px';panel.appendChild(p);for(const [label,v] of [['Allow','yes'],['Decline','no']]){const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:8px 12px;margin-right:8px;border:1px solid #222;border-radius:4px;background:white;color:#222;font:inherit;touch-action:manipulation;cursor:pointer';b.onclick=()=>choose(v);panel.appendChild(b)}const a=document.createElement('a');a.href='/privacy/';a.textContent='Privacy';a.style.color='#222';panel.appendChild(a);document.body.appendChild(panel)}
 function ready(){if(read()==='yes')start();else if(read()!=='no')show()}
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ready,{once:true});else ready()})();
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ready,{once:true});else ready();
+})();
