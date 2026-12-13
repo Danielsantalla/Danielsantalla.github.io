@@ -32,7 +32,7 @@ const SKINS=[
 ];
 const SKIN_MAP=Object.fromEntries(SKINS.map(s=>[s[0],s]));
 const UPGRADE_LIST=[
-{id:'magnet',name:'Coin Magnet',desc:'3 coins per charge',prices:[25,50,75,100,150],icon:'magnet'},
+{id:'magnet',name:'Coin Magnet',desc:'5 coins per charge',prices:[25,50,75,100,150],icon:'magnet'},
 {id:'life',name:'Extra Life',desc:'One extra hit per level',prices:[50,100,200,350,500],icon:'heart'},
 {id:'brake',name:'Air Brake',desc:'Two fingers · slow flight',prices:[500],icon:'brake'}
 ];
@@ -95,10 +95,10 @@ function genCoins(G){
   G.coins=G.coins.filter(c=>!c.collected&&(c.attracted||c.y>G.cameraY-60));
 }
 // Magnet is a visible homing effect, not an enlarged instant pickup radius.
-const MAGNET_CAPACITY=3,MAGNET_RANGE=75,MAGNET_COOLDOWNS=[0,5,3.5,2,1,0];
-function magnetRange(level){return level>0?MAGNET_RANGE:0;}
+const MAGNET_CAPACITY=5,MAGNET_RANGES=[0,45,57,69,81,93],MAGNET_COOLDOWNS=[0,10,7.5,5,2.5,0];
+function magnetRange(level){return MAGNET_RANGES[level]||0;}
 function tickMagnet(G,dt){if(G.magnetCooldown>0){G.magnetCooldown=Math.max(0,G.magnetCooldown-dt);if(G.magnetCooldown<1e-6){G.magnetCooldown=0;G.magnetUsed=0;}}}
-function magnetStatus(G,level){if(!level)return '';if(level===5)return 'MAGNET ∞';if(G.magnetCooldown>0)return 'MAGNET '+G.magnetCooldown.toFixed(1)+'s';return 'MAGNET '+(MAGNET_CAPACITY-G.magnetUsed)+'/'+MAGNET_CAPACITY;}
+function magnetIndicator(G,level){const cooling=G.magnetCooldown>0,unlimited=level===5;return {cooling,unlimited,fill:unlimited?1:cooling?1-G.magnetCooldown/MAGNET_COOLDOWNS[level]:clamp(1-G.magnetUsed/MAGNET_CAPACITY,0,1),label:unlimited?'∞':cooling?Math.ceil(G.magnetCooldown)+'s':String(MAGNET_CAPACITY-G.magnetUsed),description:unlimited?'Magnet always active':cooling?'Magnet recharging: '+Math.ceil(G.magnetCooldown)+' seconds':(MAGNET_CAPACITY-G.magnetUsed)+' magnet charges remaining'};}
 function collectCoins(G,progress,dt=0){
   let n=0;const level=progress.upgrades.magnet,range=magnetRange(level);
   for(const c of G.coins){
@@ -288,13 +288,15 @@ function mountGame(){
  }
  function updateAbilities(){
    const brake=progress.upgrades.brake?(G.brakeTime>0?'SLOW '+G.brakeTime.toFixed(1)+'s':G.brakeReady?'BRAKE READY':'BRAKE USED'):'';
-   const status=[magnetStatus(G,progress.upgrades.magnet),brake].filter(Boolean).join('  ·  ');if(abilities.textContent!==status)abilities.textContent=status;
+   if(abilities.textContent!==brake)abilities.textContent=brake;
+   const level=progress.upgrades.magnet,el=$('magnet-hud');el.hidden=!level||G.phase==='over'||G.phase==='crashed';
+   if(!el.hidden){const m=magnetIndicator(G,level);el.classList.toggle('cooling',m.cooling);el.classList.toggle('unlimited',m.unlimited);$('magnet-arc').setAttribute('stroke-dasharray',(m.fill*100).toFixed(2)+' 100');if($('magnet-count').textContent!==m.label){$('magnet-count').textContent=m.label;el.setAttribute('aria-label',m.description);}}
  }
  function renderShop(){
    $('earned').textContent='+'+G.runCoins;$('collection-button').textContent='COLLECTION  ·  '+String(progress.owned.length).padStart(2,'0')+' / 17';
    $('upgrades').innerHTML=UPGRADE_LIST.map(u=>{
      const lvl=progress.upgrades[u.id],price=u.prices[lvl],max=price===undefined;
-     const desc=u.id==='magnet'?(max?'Always active': '3 coins · '+(MAGNET_COOLDOWNS[lvl+1]===0?'no cooldown':MAGNET_COOLDOWNS[lvl+1]+'s cooldown')):u.desc;
+     const next=Math.min(lvl+1,5),desc=u.id==='magnet'?(max?'Always active · '+magnetRange(5)+'px':magnetRange(next)+'px · '+(MAGNET_COOLDOWNS[next]===0?'no cooldown':MAGNET_CAPACITY+' coins / '+MAGNET_COOLDOWNS[next]+'s')):u.desc;
      const bars=Array.from({length:u.prices.length},(_,i)=>'<i class="'+(i<lvl?'filled':'')+'"></i>').join('');
      return '<div class="upgrade"><svg viewBox="0 0 24 24" class="upgrade-icon" aria-hidden="true">'+icons[u.icon]+'</svg><div class="upgrade-copy"><strong>'+u.name+'</strong><small>'+desc+'</small></div><div class="levels" aria-label="Level '+lvl+' of '+u.prices.length+'">'+bars+'</div><button class="price" data-upgrade="'+u.id+'" '+(max||progress.coins<price?'disabled':'')+'>'+ (max?'MAX':coin+price)+'</button></div>';
    }).join('');
