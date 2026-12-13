@@ -402,6 +402,7 @@ function drawImpactBurst(ctx,fx,cameraY,progress,color,detailColor,dpr){
 }
 
 /* Browser integration */
+function fitResultsScale(natural,available){return natural>0?Math.min(1,Math.max(0,available)/natural):1;}
 // UI motion uses presentation-only counters; actual balance and purchases stay synchronous.
 function counterAt(from,to,t){return Math.round(from+(to-from)*easeOutCubic(clamp(t,0,1)));}
 function mountGame(){
@@ -469,7 +470,10 @@ function mountGame(){
  const coin='<span class="coin-icon" aria-hidden="true"></span>';
  const icons={magnet:'<path d="M5 3v8a7 7 0 0 0 14 0V3h-5v8a2 2 0 0 1-4 0V3Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 7h5m4 0h5" stroke="currentColor" stroke-width="1.5"/>',heart:'<path d="M12 21 3 12C-2 5 7 0 12 7 17 0 26 5 21 12Z" fill="none" stroke="currentColor" stroke-width="1.8"/>',brake:'<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 7v10m6-10v10" stroke="currentColor" stroke-width="2"/>'};
  function persist(){const ok=saveProgress(progress);$('save-warning').hidden=ok;return ok;}
- function resize(){const scale=(frame.getBoundingClientRect().width||VIEW_WIDTH)/VIEW_WIDTH,dpr=Math.min((window.devicePixelRatio||1)*scale,2);stage.style.width=VIEW_WIDTH+'px';stage.style.height=VIEW_HEIGHT+'px';stage.style.transform='scale('+scale+')';canvas.width=Math.max(1,Math.round(VIEW_WIDTH*dpr));canvas.height=Math.max(1,Math.round(VIEW_HEIGHT*dpr));G.H=VIEW_HEIGHT;G.dpr=dpr;G.anchorY=VIEW_HEIGHT*.3;G.cameraY=G.planeY-G.anchorY;drawScene(ctx,G);}
+ // Fit the results column to the logical viewport; measure natural layout rather
+ // than visual transforms from its entrance animations. Gameplay keeps 9:16.
+ function fitResults(){if(over.hidden)return;const inner=over.querySelector('.over-inner'),style=getComputedStyle(over),available=over.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom)-6;inner.style.transform='';const natural=inner.offsetHeight,scale=fitResultsScale(natural,available);inner.style.transform=scale<1?'scale('+scale+')':'';}
+ function resize(){const scale=(frame.getBoundingClientRect().width||VIEW_WIDTH)/VIEW_WIDTH,dpr=Math.min((window.devicePixelRatio||1)*scale,2);stage.style.width=VIEW_WIDTH+'px';stage.style.height=VIEW_HEIGHT+'px';stage.style.transform='scale('+scale+')';canvas.width=Math.max(1,Math.round(VIEW_WIDTH*dpr));canvas.height=Math.max(1,Math.round(VIEW_HEIGHT*dpr));G.H=VIEW_HEIGHT;G.dpr=dpr;G.anchorY=VIEW_HEIGHT*.3;G.cameraY=G.planeY-G.anchorY;drawScene(ctx,G);fitResults();}
  function updateHud(){
    scoreEl.textContent=formatScore(G.score);bestEl.textContent='BEST '+formatScore(best);
    if(G.score!==previousScore){if(G.score>previousScore&&G.score%10!==0)punch(scoreEl,1.075,190);previousScore=G.score;}
@@ -501,7 +505,7 @@ function mountGame(){
      return '<div class="offer">'+skinSvg(id)+'<strong>'+s[1]+'</strong><button class="price" data-buy="'+id+'" '+(owned||progress.coins<s[2]?'disabled':'')+'>'+(owned?'OWNED':coin+s[2])+'</button></div>';
    }).join(''):'<div class="shop-complete">ALL SKINS COLLECTED</div>';
    $('offer-label').textContent=offers.length?offers.length+' OFFERS':'COMPLETE';
-   updateHud();
+   updateHud();fitResults();
  }
  function renderCollection(){
    collectionCount.textContent=String(progress.owned.length).padStart(2,'0')+' / 17';
@@ -580,7 +584,7 @@ function mountGame(){
  const d=shadowOffset(4/6,4/7);
  stage.style.setProperty('--shadow-x',d.x+'px');stage.style.setProperty('--shadow-y',d.y+'px');stage.style.setProperty('--shadow-clip',shadowClip(d.x,d.y));
 
- resize();if(window.ResizeObserver)new ResizeObserver(resize).observe(frame);else window.addEventListener('resize',resize);
+ resize();if(window.ResizeObserver){new ResizeObserver(resize).observe(frame);new ResizeObserver(fitResults).observe(over.querySelector('.over-inner'));}else window.addEventListener('resize',resize);
  setPhase('ready');requestAnimationFrame(loop);
 }
 if(typeof document!=='undefined')mountGame();
