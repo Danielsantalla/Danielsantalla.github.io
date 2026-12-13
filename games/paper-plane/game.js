@@ -50,7 +50,7 @@ function buySkin(p,id){const s=SKIN_MAP[id];if(!Object.hasOwn(SKIN_MAP,id)||p.ow
 function buyUpgrade(p,id){const u=UPGRADE_LIST.find(x=>x.id===id);if(!u)return false;const lvl=p.upgrades[id],price=u.prices[lvl];if(price===undefined||p.coins<price)return false;p.coins-=price;p.upgrades[id]++;return true;}
 function makeOffers(p,rng=Math.random){const pool=SKINS.filter(s=>!p.owned.includes(s[0])).map(s=>s[0]);for(let i=pool.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}return pool.slice(0,3);}
 function skinLayers(s){
-  const id=s[0],out=[{d:s[5],fill:['jet','arrow','ufo','rocket','pencil','hammer','fishbone'].includes(id)?s[4]:'none',stroke:['jet','ufo','rocket','pencil','hammer'].includes(id)?'#111':s[4],width:['classic','dart','sky','postit','mint','violet','sunset','neon','pixel','ink'].includes(id)?2:1.7}];
+  const id=s[0],out=[{d:s[6],fill:['jet','arrow','ufo','rocket','pencil','hammer','fishbone'].includes(id)?s[4]:'none',stroke:['jet','ufo','rocket','pencil','hammer'].includes(id)?'#111':s[4],width:['classic','dart','sky','postit','mint','violet','sunset','neon','pixel','ink'].includes(id)?2:1.7}];
   const circle=(x,y,r,fill,stroke='#111',width=1.5)=>({d:'M'+(x-r)+' '+y+'a'+r+' '+r+' 0 1 0 '+(r*2)+' 0a'+r+' '+r+' 0 1 0 '+(-r*2)+' 0',fill,stroke,width});
   if(id==='ufo')for(const x of [11,24,37])out.push(circle(x,x===24?29:26,2.3,'#FFDB55','#111',1));
   if(id==='rocket')out.push(circle(24,23,4.5,'#73C3F4','#111',2));
