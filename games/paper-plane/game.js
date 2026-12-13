@@ -127,13 +127,9 @@ const DAMAGE_DURATION=1, DAMAGE_RING_DURATION=.55;
 function damageJiggle(t){if(!Number.isFinite(t)||t>=DAMAGE_DURATION)return {rotation:0,x:0,y:0,sx:1,sy:1};const decay=Math.exp(-t*2.8)*Math.pow(1-clamp(t/DAMAGE_DURATION,0,1),.65),wave=Math.cos(t*32),wobble=Math.sin(t*36+0.85);return {rotation:.72*wobble*decay,x:5.5*Math.sin(t*52+1)*decay,y:3*Math.cos(t*45)*decay,sx:1+.56*wave*decay,sy:1-.40*wave*decay};}
 function drawDamageFx(ctx,G){
  const fx=G.damageFx;if(!fx)return;
- const p=clamp(fx.t/DAMAGE_RING_DURATION,0,1);if(p>=1)return;
- const e=easeOutCubic(p),fade=1-p,x=fx.x,y=fx.y-G.cameraY;
- ctx.save();ctx.strokeStyle='#E03438';ctx.lineWidth=1.5;ctx.globalAlpha=.65*fade*fade;ctx.beginPath();ctx.arc(x,y,12+35*e,0,Math.PI*2);ctx.stroke();
- ctx.globalAlpha=.28*fade;ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,8+24*e,0,Math.PI*2);ctx.stroke();
- ctx.globalAlpha=.7*fade*fade;ctx.lineWidth=1.4;ctx.lineCap='round';ctx.beginPath();for(let i=0;i<6;i++){const a=i*Math.PI/3+.25,d=15+26*e,len=6*(1-p*.6);ctx.moveTo(x+Math.cos(a)*d,y+Math.sin(a)*d);ctx.lineTo(x+Math.cos(a)*(d+len),y+Math.sin(a)*(d+len));}ctx.stroke();ctx.restore();
+ drawImpactBurst(ctx,fx,G.cameraY,fx.t/DAMAGE_RING_DURATION,'#E03438','#C32B31');
 }
-function absorbHit(G){if(G.lives<=0)return false;G.lives--;G.invulnerable=1;G.damageFx={x:clamp(G.planeX,G.wallL,G.wallR),y:G.planeY,t:0};G.planeX=clamp(G.planeX,G.wallL+14,G.wallR-14);if(G.planeX<=G.wallL+14||G.planeX>=G.wallR-14)G.angleIndex=4;return true;}
+function absorbHit(G){if(G.lives<=0)return false;G.lives--;G.invulnerable=1;G.damageFx={...makeImpactFx(G),t:0};G.planeX=clamp(G.planeX,G.wallL+14,G.wallR-14);if(G.planeX<=G.wallL+14||G.planeX>=G.wallR-14)G.angleIndex=4;return true;}
 
 class SfxEngine{
  constructor(){this.ctx=null;this.master=null;this.noiseBuf=null;this.enabled=SOUND_ON;}
@@ -221,11 +217,14 @@ function makeImpactFx(G){
 function drawImpactFx(ctx,G){
   const fx=G.impactFx;
   if(!fx||G.phase!=='crashed')return;
-  const p=clamp(G.crashElapsed/IMPACT_DURATION,0,1);
+  drawImpactBurst(ctx,fx,G.cameraY,G.crashElapsed/IMPACT_DURATION,'#111111','#444444');
+}
+function drawImpactBurst(ctx,fx,cameraY,progress,color,detailColor){
+  const p=clamp(progress,0,1);
   if(p>=1)return;
-  const travel=easeOutCubic(p),fade=1-p,sy=fx.y-G.cameraY;
+  const travel=easeOutCubic(p),fade=1-p,sy=fx.y-cameraY;
   ctx.save();
-  ctx.strokeStyle='#111111';
+  ctx.strokeStyle=color;
   ctx.lineWidth=1.55*(1-p*0.45);
   ctx.globalAlpha=0.62*Math.pow(fade,1.4);
   ctx.beginPath();
@@ -239,8 +238,8 @@ function drawImpactFx(ctx,G){
     ctx.translate(fx.x+Math.cos(s.angle)*d,sy+Math.sin(s.angle)*d);
     ctx.rotate(s.rotation+s.spin*p);
     ctx.globalAlpha=s.alpha*Math.pow(fade,1.1);
-    ctx.fillStyle='#111111';
-    ctx.strokeStyle='#444444';
+    ctx.fillStyle=color;
+    ctx.strokeStyle=detailColor;
     ctx.lineWidth=1.05;
     ctx.lineCap='round';
     ctx.beginPath();
