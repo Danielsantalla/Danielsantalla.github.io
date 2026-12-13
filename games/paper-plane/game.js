@@ -101,8 +101,8 @@ function collectCoins(G,progress){
   return n;
 }
 function drawCoins(ctx,G){
-  ctx.save();for(const c of G.coins){if(c.collected)continue;const y=c.y-G.cameraY;if(y<-10||y>G.H+10)continue;ctx.beginPath();ctx.arc(c.x,y,6,0,Math.PI*2);ctx.fillStyle='#F2C548';ctx.fill();ctx.strokeStyle='#B68C23';ctx.lineWidth=1;ctx.stroke();ctx.beginPath();ctx.arc(c.x,y,3.5,0,Math.PI*2);ctx.stroke();}
-  for(const c of G.coinFx){const t=clamp(c.t/.28,0,1);ctx.globalAlpha=1-t;ctx.strokeStyle='#D5A322';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(c.x,c.y-G.cameraY,7+12*t,0,Math.PI*2);ctx.stroke();}
+  ctx.save();for(const c of G.coins){if(c.collected)continue;const y=c.y-G.cameraY;if(y<-10||y>G.H+10)continue;ctx.beginPath();ctx.arc(c.x,y,6,0,Math.PI*2);ctx.fillStyle='#F2C548';ctx.fill();}
+  for(const c of G.coinFx){const t=clamp(c.t/.28,0,1);ctx.globalAlpha=1-t;ctx.strokeStyle='#F2C548';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(c.x,c.y-G.cameraY,7+12*t,0,Math.PI*2);ctx.stroke();}
   ctx.restore();
 }
 function initRun(G,p){G.skin=p.equipped;G.lives=p.upgrades.life;G.brakeReady=!!p.upgrades.brake;G.brakeTime=0;G.invulnerable=0;G.coins=[];G.coinFx=[];G.runCoins=0;genCoins(G);}
@@ -246,9 +246,12 @@ function mountGame(){
  function persist(){const ok=saveProgress(progress);$('save-warning').hidden=ok;return ok;}
  function resize(){const scale=(frame.getBoundingClientRect().width||VIEW_WIDTH)/VIEW_WIDTH,dpr=Math.min((window.devicePixelRatio||1)*scale,2);stage.style.width=VIEW_WIDTH+'px';stage.style.height=VIEW_HEIGHT+'px';stage.style.transform='scale('+scale+')';canvas.width=Math.max(1,Math.round(VIEW_WIDTH*dpr));canvas.height=Math.max(1,Math.round(VIEW_HEIGHT*dpr));G.H=VIEW_HEIGHT;G.dpr=dpr;G.anchorY=VIEW_HEIGHT*.3;G.cameraY=G.planeY-G.anchorY;drawScene(ctx,G);}
  function updateHud(){
-   scoreEl.textContent=formatScore(G.score);bestEl.textContent='BEST '+formatScore(best);wallet.textContent=G.phase==='ready'||G.phase==='over'?progress.coins:G.runCoins;
-   const lives=progress.upgrades.life?'♥ '+G.lives:'',brake=progress.upgrades.brake?(G.brakeTime>0?'SLOW '+G.brakeTime.toFixed(1)+'s':G.brakeReady?'BRAKE READY':'BRAKE USED'):'';
-   abilities.textContent=[lives,brake].filter(Boolean).join('  ·  ');
+   scoreEl.textContent=formatScore(G.score);bestEl.textContent='BEST '+formatScore(best);wallet.textContent=String(progress.coins);$('over-wallet-value').textContent=String(progress.coins);
+   const hearts=$('hearts'),count=G.phase==='crashed'||G.phase==='over'?0:G.lives+1;
+   hearts.hidden=G.phase==='ready'||G.phase==='over'||count===0;
+   if(hearts.dataset.count!==String(count)){hearts.dataset.count=String(count);hearts.setAttribute('aria-label',count+' '+(count===1?'life':'lives'));hearts.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 22 3.4 13.5C-4 5.9 5.8-3.2 12 5.2 18.2-3.2 28 5.9 20.6 13.5Z"/></svg>'.repeat(count);}
+   const brake=progress.upgrades.brake?(G.brakeTime>0?'SLOW '+G.brakeTime.toFixed(1)+'s':G.brakeReady?'BRAKE READY':'BRAKE USED'):'';
+   abilities.textContent=brake;
  }
  function renderShop(){
    $('earned').textContent='+'+G.runCoins;$('collection-button').textContent='COLLECTION  ·  '+String(progress.owned.length).padStart(2,'0')+' / 17';
@@ -303,7 +306,7 @@ function mountGame(){
      }
      Gc.cameraY=Gc.planeY-Gc.anchorY;Gc.trail.push({x:Gc.planeX,y:Gc.planeY});if(Gc.trail.length>10)Gc.trail.splice(0,Gc.trail.length-10);genAhead(Gc);genCoins(Gc);
      for(const c of Gc.coinFx)c.t+=dt;Gc.coinFx=Gc.coinFx.filter(c=>c.t<.28);
-     if(crashed)crash(Gc);
+     if(crashed){crash(Gc);updateHud();}
    }else if(Gc.phase==='crashed'){
      if(Gc.crashElapsed<IMPACT_DURATION){Gc.crashElapsed+=dt;for(const fr of Gc.fragments){fr.x+=fr.vx*dt;fr.y+=fr.vy*dt;fr.vx*=.94;fr.vy*=.94;fr.rot+=fr.vr*dt;}for(const c of Gc.coinFx)c.t+=dt;Gc.coinFx=Gc.coinFx.filter(c=>c.t<.28);}
      else if(!Gc.overShown){Gc.overShown=true;Gc.impactFx=null;setPhase('over');if(isNewBest)sfx.best();}
