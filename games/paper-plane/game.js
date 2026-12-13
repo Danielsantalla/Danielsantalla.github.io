@@ -124,9 +124,12 @@ function collectCoins(G,progress,dt=0){
   return n;
 }
 function drawCoins(ctx,G){
-  ctx.save();const shadow=ditherPattern(ctx);
-  if(shadow){const d=shadowOffset(5/6,6/7);ctx.fillStyle=shadow;ctx.beginPath();for(const c of G.coins){if(c.collected)continue;const y=c.y-G.cameraY;if(y<-10||y>G.H+10)continue;ctx.moveTo(c.x+d.x+6,y+d.y);ctx.arc(c.x+d.x,y+d.y,6,0,Math.PI*2);}ctx.fill();}
-  for(const c of G.coins){if(c.collected)continue;const y=c.y-G.cameraY;if(y<-10||y>G.H+10)continue;ctx.beginPath();ctx.arc(c.x,y,6,0,Math.PI*2);ctx.fillStyle='#F2C548';ctx.fill();}
+  ctx.save();const shadow=objectDitherPattern(ctx,G.dpr),d=shadowOffset(5/6,6/7);
+  for(const c of G.coins){if(c.collected)continue;const y=c.y-G.cameraY;if(y<-10||y>G.H+10)continue;const p=stableRenderOrigin(G,c.x,y);
+    ctx.save();ctx.translate(p.x,p.y);
+    if(shadow){ctx.fillStyle=shadow;ctx.beginPath();ctx.arc(d.x,d.y,6,0,Math.PI*2);ctx.fill();}
+    ctx.beginPath();ctx.arc(0,0,6,0,Math.PI*2);ctx.fillStyle='#F2C548';ctx.fill();ctx.restore();
+  }
   for(const c of G.coinFx){const t=clamp(c.t/.28,0,1);ctx.globalAlpha=1-t;ctx.strokeStyle='#F2C548';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(c.x,c.y-G.cameraY,7+12*t,0,Math.PI*2);ctx.stroke();}
   ctx.restore();
 }
@@ -136,7 +139,7 @@ const DAMAGE_DURATION=1, DAMAGE_RING_DURATION=.55;
 function damageJiggle(t){if(!Number.isFinite(t)||t>=DAMAGE_DURATION)return {rotation:0,x:0,y:0,sx:1,sy:1};const decay=Math.exp(-t*2.8)*Math.pow(1-clamp(t/DAMAGE_DURATION,0,1),.65),wave=Math.cos(t*32),wobble=Math.sin(t*36+0.85);return {rotation:.72*wobble*decay,x:5.5*Math.sin(t*52+1)*decay,y:3*Math.cos(t*45)*decay,sx:1+.56*wave*decay,sy:1-.40*wave*decay};}
 function drawDamageFx(ctx,G){
  const fx=G.damageFx;if(!fx)return;
- drawImpactBurst(ctx,fx,G.cameraY,fx.t/DAMAGE_RING_DURATION,'#E03438','#C32B31');
+ drawImpactBurst(ctx,fx,G.cameraY,fx.t/DAMAGE_RING_DURATION,'#E03438','#C32B31',G.dpr);
 }
 function absorbHit(G){if(G.lives<=0)return false;G.lives--;G.invulnerable=1;G.damageFx={...makeImpactFx(G),t:0};G.planeX=clamp(G.planeX,G.wallL+14,G.wallR-14);if(G.planeX<=G.wallL+14||G.planeX>=G.wallR-14)G.angleIndex=4;return true;}
 
@@ -221,34 +224,77 @@ function ditherPattern(ctx){
   }
   ditherPatterns.set(ctx,pattern);return pattern;
 }
+// Object-local stipple: bake the tile at backing-buffer resolution and keep its
+// phase attached to the geometry. Snap only render origins, not camera/physics.
+const objectDitherCache=new WeakMap();
+function objectDitherPattern(ctx,dpr){
+  const cached=objectDitherCache.get(ctx);if(cached?.dpr===dpr)return cached.pattern;
+  let pattern=null;
+  if(typeof document!=='undefined'&&typeof DOMMatrix!=='undefined'&&typeof ctx.createPattern==='function'){
+    const tile=document.createElement('canvas'),size=Math.max(4,Math.round(4*dpr)),half=size/2;tile.width=tile.height=size;
+    const t=tile.getContext('2d');if(t){t.fillStyle='#555';t.fillRect(0,0,size*.375,size*.375);t.fillRect(half,half,size*.375,size*.375);pattern=ctx.createPattern(tile,'repeat');
+      if(pattern?.setTransform)pattern.setTransform(new DOMMatrix().scale(1/dpr));else pattern=null;}
+  }
+  if(!pattern)pattern=ditherPattern(ctx);
+  objectDitherCache.set(ctx,{dpr,pattern});return pattern;
+}
+function stableRenderOrigin(G,x,y){
+  const d=G.dpr||1;return {x:G.wallL+Math.round((x-G.wallL)*d)/d,y:Math.round(y*d)/d};
+}
 function drawFloorLayer(ctx,G,shadow=false){
-  const pattern=shadow?ditherPattern(ctx):null;if(shadow&&!pattern)return;
+  const pattern=shadow?objectDitherPattern(ctx,G.dpr):null;if(shadow&&!pattern)return;
   ctx.save();ctx.fillStyle=shadow?pattern:'#111111';
   const dx=shadow?shadowSettings.x:0,dy=shadow?shadowSettings.y:0;
   for(const f of G.floors){const off=floorOffset(f,G.elapsed);for(const r of f.rects){
     if(r.w<=0)continue;const ry=f.y+(r.dy||0),rh=r.h||f.thickness,sy=ry-G.cameraY;
     if(sy>G.H+30||sy+rh<-30)continue;
-    const rx=clamp(r.x+off,G.wallL,G.wallR-r.w);
-    if(r.poly){const delta=rx-r.x;ctx.beginPath();ctx.moveTo(r.poly[0].x+delta+dx,sy+r.poly[0].y+dy);for(let i=1;i<r.poly.length;i++)ctx.lineTo(r.poly[i].x+delta+dx,sy+r.poly[i].y+dy);ctx.closePath();}
-    else ledgePath(ctx,rx+dx,sy+dy,r.w,rh,r.side,3,r.kind,r.dy);
-    ctx.fill();
+    const rx=clamp(r.x+off,G.wallL,G.wallR-r.w),p=stableRenderOrigin(G,rx,sy);
+    ctx.save();ctx.translate(p.x,p.y);
+    if(r.poly){ctx.beginPath();ctx.moveTo(r.poly[0].x-r.x+dx,r.poly[0].y+dy);for(let i=1;i<r.poly.length;i++)ctx.lineTo(r.poly[i].x-r.x+dx,r.poly[i].y+dy);ctx.closePath();}
+    else ledgePath(ctx,dx,dy,r.w,rh,r.side,3,r.kind,r.dy);
+    ctx.fill();ctx.restore();
   }}ctx.restore();
+}
+// Screen-space tile: cancel the entire current transform, including DPR.
+const screenDitherCache=new WeakMap();
+function screenDitherPattern(ctx,dpr,color='#555'){
+ if(typeof ctx.getTransform!=='function'||typeof document==='undefined')return null;
+ let cache=screenDitherCache.get(ctx);if(!cache||cache.dpr!==dpr){cache={dpr,patterns:new Map()};screenDitherCache.set(ctx,cache);}
+ if(!cache.patterns.has(color)){
+  const tile=document.createElement('canvas'),n=Math.max(4,Math.round(4*dpr));tile.width=tile.height=n;const t=tile.getContext('2d');
+  if(!t)return null;t.fillStyle=color;t.fillRect(0,0,n*.375,n*.375);t.fillRect(n/2,n/2,n*.375,n*.375);
+  const pattern=ctx.createPattern(tile,'repeat');if(!pattern?.setTransform)return null;cache.patterns.set(color,pattern);
+ }
+ const pattern=cache.patterns.get(color),inverse=ctx.getTransform().inverse();
+ if(![inverse.a,inverse.b,inverse.c,inverse.d,inverse.e,inverse.f].every(Number.isFinite))return null;
+ pattern.setTransform(inverse);return pattern;
+}
+function fillScreenDither(ctx,dpr,path){
+ const pattern=screenDitherPattern(ctx,dpr);if(!pattern)return;ctx.fillStyle=pattern;if(path)ctx.fill(path);else ctx.fill();
+}
+// Translation follows the pilot; cancel rotation in the stipple only.
+// Preserve the original tile, shadow silhouette and squash/stretch magnitude.
+function planeDitherAxes(rotation,sx,sy){
+ const c=Math.cos(rotation),q=Math.sin(rotation);return [c,-q*sx/sy,q*sy/sx,c,0,0];
 }
 function drawPlaneShadow(ctx,G,x,y,rotation,jiggle,scale){
   const pattern=ditherPattern(ctx);if(!pattern)return;
-  const skin=SKIN_MAP[G.skin]||SKINS[0];
-  ctx.save();ctx.translate(x+shadowSettings.x,y+shadowSettings.y);ctx.rotate(rotation);ctx.translate(jiggle.x,jiggle.y);ctx.scale(scale*jiggle.sx,scale*jiggle.sy);
+  const skin=SKIN_MAP[G.skin]||SKINS[0],sx=scale*jiggle.sx,sy=scale*jiggle.sy;
+  const lock=typeof DOMMatrix!=='undefined'&&pattern.setTransform&&sx>0&&sy>0?new DOMMatrix(planeDitherAxes(rotation,sx,sy)):null;
+  ctx.save();ctx.translate(x+shadowSettings.x,y+shadowSettings.y);ctx.rotate(rotation);ctx.translate(jiggle.x,jiggle.y);ctx.scale(sx,sy);
   ctx.fillStyle=pattern;
-  if(typeof Path2D==='undefined'||skin[0]==='classic'){
-    ctx.beginPath();ctx.moveTo(0,14);ctx.lineTo(11,-4);ctx.lineTo(3,-8);ctx.lineTo(0,-6);ctx.lineTo(-3,-8);ctx.lineTo(-11,-4);ctx.closePath();ctx.fill();
-  }else{
-    let art=skinCache[skin[0]];if(!art)art=skinCache[skin[0]]={outline:new Path2D(skin[5]),layers:skinLayers(skin).map(l=>({...l,path:new Path2D(l.d)}))};
-    ctx.scale(.55,.55);ctx.translate(-24,-24);
-    // Compensate the art scale so the stipple remains comparable to the classic plane.
-    if(typeof DOMMatrix!=='undefined'&&pattern.setTransform){pattern.setTransform(new DOMMatrix().scale(1/.55));ctx.fill(art.outline);pattern.setTransform(new DOMMatrix());}
-    else ctx.fill(art.outline);
-  }
-  ctx.restore();
+  try{
+    if(typeof Path2D==='undefined'||skin[0]==='classic'){
+      if(lock)pattern.setTransform(lock);
+      ctx.beginPath();ctx.moveTo(0,14);ctx.lineTo(11,-4);ctx.lineTo(3,-8);ctx.lineTo(0,-6);ctx.lineTo(-3,-8);ctx.lineTo(-11,-4);ctx.closePath();ctx.fill();
+    }else{
+      let art=skinCache[skin[0]];if(!art)art=skinCache[skin[0]]={outline:new Path2D(skin[5]),layers:skinLayers(skin).map(l=>({...l,path:new Path2D(l.d)}))};
+      ctx.scale(.55,.55);ctx.translate(-24,-24);
+      if(lock)pattern.setTransform(new DOMMatrix().translate(24,24).scale(1/.55).multiply(lock));
+      else if(typeof DOMMatrix!=='undefined'&&pattern.setTransform)pattern.setTransform(new DOMMatrix().scale(1/.55));
+      ctx.fill(art.outline);
+    }
+  }finally{if(typeof DOMMatrix!=='undefined'&&pattern.setTransform)pattern.setTransform(new DOMMatrix());ctx.restore();}
 }
 // Cosmetic remote planes, drawn behind the local obstacles and never registered as colliders.
 let ghostWorld=null;
@@ -281,7 +327,7 @@ if(G.coins)drawCoins(ctx,G);
 if(G.trailEnabled&&G.trail.length>1&&G.phase!=='crashed'&&G.phase!=='over'){const n=G.trail.length;for(let i=0;i<n;i++){const t=G.trail[i],sy=t.y-G.cameraY,frac=n<=1?1:i/(n-1),radius=0.5+frac*1.5,trailFade=G.phase==='starting'?clamp((G.startElapsed-0.3)/0.3,0,1):1;ctx.globalAlpha=(0.2+frac*0.6)*trailFade;ctx.fillStyle='#B8B8B8';ctx.beginPath();ctx.arc(t.x,sy,radius,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=1;}
 if(G.damageFx)drawDamageFx(ctx,G);
 if(G.impactFx)drawImpactFx(ctx,G);
-if(G.fragments.length){const shadow=ditherPattern(ctx);if(shadow){ctx.save();ctx.fillStyle=shadow;for(const fr of G.fragments){ctx.save();ctx.translate(fr.x+shadowSettings.x*5/6,fr.y-G.cameraY+shadowSettings.y*6/7);ctx.rotate(fr.rot);ctx.beginPath();ctx.moveTo(fr.pts[0][0],fr.pts[0][1]);for(let i=1;i<fr.pts.length;i++)ctx.lineTo(fr.pts[i][0],fr.pts[i][1]);ctx.closePath();ctx.fill();ctx.restore();}ctx.restore();}ctx.fillStyle='#111111';for(const fr of G.fragments){const sy=fr.y-G.cameraY;ctx.save();ctx.translate(fr.x,sy);ctx.rotate(fr.rot);ctx.beginPath();ctx.moveTo(fr.pts[0][0],fr.pts[0][1]);for(let i=1;i<fr.pts.length;i++)ctx.lineTo(fr.pts[i][0],fr.pts[i][1]);ctx.closePath();ctx.fill();ctx.restore();}return;}
+if(G.fragments.length){ctx.save();for(const fr of G.fragments){ctx.save();ctx.translate(fr.x+shadowSettings.x*5/6,fr.y-G.cameraY+shadowSettings.y*6/7);ctx.rotate(fr.rot);ctx.beginPath();ctx.moveTo(fr.pts[0][0],fr.pts[0][1]);for(let i=1;i<fr.pts.length;i++)ctx.lineTo(fr.pts[i][0],fr.pts[i][1]);ctx.closePath();fillScreenDither(ctx,G.dpr);ctx.restore();}ctx.restore();ctx.fillStyle='#111111';for(const fr of G.fragments){const sy=fr.y-G.cameraY;ctx.save();ctx.translate(fr.x,sy);ctx.rotate(fr.rot);ctx.beginPath();ctx.moveTo(fr.pts[0][0],fr.pts[0][1]);for(let i=1;i<fr.pts.length;i++)ctx.lineTo(fr.pts[i][0],fr.pts[i][1]);ctx.closePath();ctx.fill();ctx.restore();}return;}
 const deg=-90+G.angleIndex*22.5,a=deg*Math.PI/180,sx=G.planeX,sy=G.planeY-G.cameraY;let planeScale=1;if(G.phase==='ready')planeScale=1+0.015*(1-Math.cos(2*Math.PI*G.idleTime/2.5));else if(G.phase==='starting')planeScale=1+(G.transitionStartScale-1)*(1-easeOutCubic(Math.min(G.startElapsed/0.1,1)));const damageAge=G.damageFx?.t??Infinity,jiggle=damageJiggle(damageAge);
 drawPlaneShadow(ctx,G,sx,sy,-a+jiggle.rotation,jiggle,planeScale);
 ctx.save();ctx.translate(sx,sy);ctx.rotate(-a+jiggle.rotation);ctx.translate(jiggle.x,jiggle.y);ctx.scale(planeScale*jiggle.sx,planeScale*jiggle.sy);
@@ -304,13 +350,15 @@ function makeImpactFx(G){
 function drawImpactFx(ctx,G){
   const fx=G.impactFx;
   if(!fx||G.phase!=='crashed')return;
-  drawImpactBurst(ctx,fx,G.cameraY,G.crashElapsed/IMPACT_DURATION,'#111111','#444444');
+  drawImpactBurst(ctx,fx,G.cameraY,G.crashElapsed/IMPACT_DURATION,'#111111','#444444',G.dpr);
 }
-function drawImpactBurst(ctx,fx,cameraY,progress,color,detailColor){
+function drawImpactBurst(ctx,fx,cameraY,progress,color,detailColor,dpr){
   const p=clamp(progress,0,1);
   if(p>=1)return;
   const travel=easeOutCubic(p),fade=1-p,sy=fx.y-cameraY;
   ctx.save();
+  const ringPattern=screenDitherPattern(ctx,dpr,detailColor);
+  if(ringPattern){ctx.save();ctx.strokeStyle=ringPattern;ctx.globalAlpha=.44*Math.pow(fade,1.4);ctx.lineWidth=2.2*(1-p*.45);ctx.beginPath();ctx.arc(fx.x-1.5,sy+2,9+travel*53,0,Math.PI*2);ctx.stroke();ctx.restore();}
   ctx.strokeStyle=color;
   ctx.lineWidth=1.55*(1-p*0.45);
   ctx.globalAlpha=0.62*Math.pow(fade,1.4);
@@ -336,6 +384,7 @@ function drawImpactBurst(ctx,fx,cameraY,progress,color,detailColor){
       ctx.lineTo(-size*0.85,size*0.65);
       ctx.closePath();
       ctx.fill();
+      const dots=screenDitherPattern(ctx,dpr,detailColor);if(dots){ctx.save();ctx.strokeStyle=dots;ctx.lineWidth=2;ctx.stroke();ctx.restore();}
     }else if(s.kind===1){
       ctx.moveTo(0,-size);
       ctx.lineTo(size*0.72,0);
