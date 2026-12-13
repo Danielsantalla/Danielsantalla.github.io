@@ -32,7 +32,7 @@ const SKINS=[
 ];
 const SKIN_MAP=Object.fromEntries(SKINS.map(s=>[s[0],s]));
 const UPGRADE_LIST=[
-{id:'magnet',name:'Coin Magnet',desc:'Pulls nearby coins to you',prices:[25,50,75,100,150],icon:'magnet'},
+{id:'magnet',name:'Coin Magnet',desc:'3 coins per charge',prices:[25,50,75,100,150],icon:'magnet'},
 {id:'life',name:'Extra Life',desc:'One extra hit per level',prices:[50,100,200,350,500],icon:'heart'},
 {id:'brake',name:'Air Brake',desc:'Two fingers · slow flight',prices:[500],icon:'brake'}
 ];
@@ -92,25 +92,29 @@ function genCoins(G){
       if(coinClear(G,x,y)&&!G.coins.some(c=>Math.hypot(c.x-x,c.y-y)<14))G.coins.push({x,y,collected:false});
     }
   }
-  G.coins=G.coins.filter(c=>!c.collected&&c.y>G.cameraY-60);
+  G.coins=G.coins.filter(c=>!c.collected&&(c.attracted||c.y>G.cameraY-60));
 }
 // Magnet is a visible homing effect, not an enlarged instant pickup radius.
-function magnetRange(level){return level>0?33+12*level:0;}
+const MAGNET_CAPACITY=3,MAGNET_RANGE=75,MAGNET_COOLDOWNS=[0,5,3.5,2,1,0];
+function magnetRange(level){return level>0?MAGNET_RANGE:0;}
+function tickMagnet(G,dt){if(G.magnetCooldown>0){G.magnetCooldown=Math.max(0,G.magnetCooldown-dt);if(G.magnetCooldown<1e-6){G.magnetCooldown=0;G.magnetUsed=0;}}}
+function magnetStatus(G,level){if(!level)return '';if(level===5)return 'MAGNET ∞';if(G.magnetCooldown>0)return 'MAGNET '+G.magnetCooldown.toFixed(1)+'s';return 'MAGNET '+(MAGNET_CAPACITY-G.magnetUsed)+'/'+MAGNET_CAPACITY;}
 function collectCoins(G,progress,dt=0){
   let n=0;const level=progress.upgrades.magnet,range=magnetRange(level);
   for(const c of G.coins){
     if(c.collected)continue;
     let dx=G.planeX-c.x,dy=G.planeY-c.y,d=Math.hypot(dx,dy);
-    if(level>0&&!c.attracted&&d>17&&d<=range){c.attracted=true;c.pullAge=0;}
+    if(level>0&&!c.attracted&&d>17&&d<=range&&G.magnetCooldown===0&&(level===5||G.magnetUsed<MAGNET_CAPACITY)){c.attracted=true;c.pullAge=0;if(level<5){G.magnetUsed++;G.magnetPending++;}}
     if(c.attracted){
       c.pullAge+=dt;
-      const speed=Math.min(650,150+level*32+c.pullAge*850);
+      const speed=Math.min(650,246+c.pullAge*850);
       const move=Math.min(d,speed*dt);
       if(d>0){c.x+=dx/d*move;c.y+=dy/d*move;}
       d=Math.hypot(G.planeX-c.x,G.planeY-c.y);
     }
     if(d<=(c.attracted?8:17)){
       c.collected=true;n++;G.coinFx.push({x:c.x,y:c.y,t:0});
+      if(c.attracted&&level<5){G.magnetPending=Math.max(0,G.magnetPending-1);if(G.magnetUsed===MAGNET_CAPACITY&&G.magnetPending===0)G.magnetCooldown=MAGNET_COOLDOWNS[level];}
     }
   }
   if(n){G.runCoins+=n;progress.coins+=n;}
@@ -121,7 +125,7 @@ function drawCoins(ctx,G){
   for(const c of G.coinFx){const t=clamp(c.t/.28,0,1);ctx.globalAlpha=1-t;ctx.strokeStyle='#F2C548';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(c.x,c.y-G.cameraY,7+12*t,0,Math.PI*2);ctx.stroke();}
   ctx.restore();
 }
-function initRun(G,p){G.skin=p.equipped;G.lives=p.upgrades.life;G.brakeReady=!!p.upgrades.brake;G.brakeTime=0;G.invulnerable=0;G.damageFx=null;G.coins=[];G.coinFx=[];G.runCoins=0;genCoins(G);}
+function initRun(G,p){G.skin=p.equipped;G.lives=p.upgrades.life;G.brakeReady=!!p.upgrades.brake;G.brakeTime=0;G.invulnerable=0;G.damageFx=null;G.magnetUsed=0;G.magnetPending=0;G.magnetCooldown=0;G.coins=[];G.coinFx=[];G.runCoins=0;genCoins(G);}
 const DAMAGE_DURATION=1, DAMAGE_RING_DURATION=.55;
 // Visual-only damped elastic response; the collision shape and position are unchanged.
 function damageJiggle(t){if(!Number.isFinite(t)||t>=DAMAGE_DURATION)return {rotation:0,x:0,y:0,sx:1,sy:1};const decay=Math.exp(-t*2.8)*Math.pow(1-clamp(t/DAMAGE_DURATION,0,1),.65),wave=Math.cos(t*32),wobble=Math.sin(t*36+0.85);return {rotation:.72*wobble*decay,x:5.5*Math.sin(t*52+1)*decay,y:3*Math.cos(t*45)*decay,sx:1+.56*wave*decay,sy:1-.40*wave*decay};}
@@ -280,15 +284,19 @@ function mountGame(){
    const hearts=$('hearts'),count=G.phase==='crashed'||G.phase==='over'?0:G.lives;
    hearts.hidden=G.phase==='over'||count===0;
    if(hearts.dataset.count!==String(count)){hearts.dataset.count=String(count);hearts.setAttribute('aria-label',count+' extra '+(count===1?'life':'lives'));hearts.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 22 3.4 13.5C-4 5.9 5.8-3.2 12 5.2 18.2-3.2 28 5.9 20.6 13.5Z"/></svg>'.repeat(count);}
+   updateAbilities();
+ }
+ function updateAbilities(){
    const brake=progress.upgrades.brake?(G.brakeTime>0?'SLOW '+G.brakeTime.toFixed(1)+'s':G.brakeReady?'BRAKE READY':'BRAKE USED'):'';
-   abilities.textContent=brake;
+   const status=[magnetStatus(G,progress.upgrades.magnet),brake].filter(Boolean).join('  ·  ');if(abilities.textContent!==status)abilities.textContent=status;
  }
  function renderShop(){
    $('earned').textContent='+'+G.runCoins;$('collection-button').textContent='COLLECTION  ·  '+String(progress.owned.length).padStart(2,'0')+' / 17';
    $('upgrades').innerHTML=UPGRADE_LIST.map(u=>{
      const lvl=progress.upgrades[u.id],price=u.prices[lvl],max=price===undefined;
+     const desc=u.id==='magnet'?(max?'Always active': '3 coins · '+(MAGNET_COOLDOWNS[lvl+1]===0?'no cooldown':MAGNET_COOLDOWNS[lvl+1]+'s cooldown')):u.desc;
      const bars=Array.from({length:u.prices.length},(_,i)=>'<i class="'+(i<lvl?'filled':'')+'"></i>').join('');
-     return '<div class="upgrade"><svg viewBox="0 0 24 24" class="upgrade-icon" aria-hidden="true">'+icons[u.icon]+'</svg><div class="upgrade-copy"><strong>'+u.name+'</strong><small>'+u.desc+'</small></div><div class="levels" aria-label="Level '+lvl+' of '+u.prices.length+'">'+bars+'</div><button class="price" data-upgrade="'+u.id+'" '+(max||progress.coins<price?'disabled':'')+'>'+ (max?'MAX':coin+price)+'</button></div>';
+     return '<div class="upgrade"><svg viewBox="0 0 24 24" class="upgrade-icon" aria-hidden="true">'+icons[u.icon]+'</svg><div class="upgrade-copy"><strong>'+u.name+'</strong><small>'+desc+'</small></div><div class="levels" aria-label="Level '+lvl+' of '+u.prices.length+'">'+bars+'</div><button class="price" data-upgrade="'+u.id+'" '+(max||progress.coins<price?'disabled':'')+'>'+ (max?'MAX':coin+price)+'</button></div>';
    }).join('');
    $('shop').innerHTML=offers.length?offers.map(id=>{
      const s=SKIN_MAP[id],owned=progress.owned.includes(id);
@@ -319,7 +327,7 @@ function mountGame(){
    if(Gc.phase==='ready')Gc.idleTime+=dt;
    if(Gc.phase==='playing'||Gc.phase==='starting'){
      if(Gc.phase==='starting'){Gc.startElapsed+=dt;const p=clamp(Gc.startElapsed/.6,0,1);intro.style.opacity=String(1-p);intro.style.transform='translateY('+(-12*easeOutCubic(p))+'px)';if(Gc.startElapsed>=.6)setPhase('playing');}
-     const braking=Gc.brakeTime>0;Gc.brakeTime=Math.max(0,Gc.brakeTime-dt);if(braking)updateHud();
+     const braking=Gc.brakeTime>0;Gc.brakeTime=Math.max(0,Gc.brakeTime-dt);tickMagnet(Gc,dt);
      Gc.invulnerable=Math.max(0,Gc.invulnerable-dt);if(Gc.damageFx){Gc.damageFx.t+=dt;if(Gc.damageFx.t>=DAMAGE_DURATION)Gc.damageFx=null;}
      const simdt=dt*(braking?.45:1);Gc.elapsed+=simdt;
      const a=(-90+Gc.angleIndex*22.5)*Math.PI/180,vx=Math.sin(a)*MAX_SPEED,vy=Math.max(Math.cos(a)*MAX_SPEED,MIN_VY),dx=vx*simdt,dy=vy*simdt,steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)/SUBSTEP));
@@ -334,7 +342,7 @@ function mountGame(){
        if(collectCoins(Gc,progress,simdt/steps)){persist();sfx.coin();updateHud();}
        for(const f of Gc.floors){if(!f.passed&&Gc.planeY>f.y+f.thickness){f.passed=true;Gc.score++;updateHud();if(Gc.score%10===0){sfx.milestone();milestone();}else sfx.floor();}}
      }
-     Gc.cameraY=Gc.planeY-Gc.anchorY;Gc.trail.push({x:Gc.planeX,y:Gc.planeY});if(Gc.trail.length>10)Gc.trail.splice(0,Gc.trail.length-10);genAhead(Gc);genCoins(Gc);
+     updateAbilities();Gc.cameraY=Gc.planeY-Gc.anchorY;Gc.trail.push({x:Gc.planeX,y:Gc.planeY});if(Gc.trail.length>10)Gc.trail.splice(0,Gc.trail.length-10);genAhead(Gc);genCoins(Gc);
      for(const c of Gc.coinFx)c.t+=dt;Gc.coinFx=Gc.coinFx.filter(c=>c.t<.28);
      if(crashed){crash(Gc);updateHud();}
    }else if(Gc.phase==='crashed'){
