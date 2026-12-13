@@ -5,7 +5,7 @@
 const WORLD_WIDTH=375, WALL_INSET=WORLD_WIDTH*0.0747, VIEW_WIDTH=WORLD_WIDTH-2*WALL_INSET, VIEW_HEIGHT=VIEW_WIDTH*16/9;
 const SOUND_ON=true, TRAIL_ON=true, MAX_SPEED=190, MIN_VY=26, REPEAT_MS=110, SUBSTEP=6, TRANSITION_CLEARANCE=180, BEST_KEY='glide-best';
 // The ready screen scrolls only the background; the actual run starts on input.
-const BG_SPACING=24,IDLE_SCROLL_SPEED=MAX_SPEED,START_CLEARANCE=118;
+const BG_SPACING=24,IDLE_SCROLL_SPEED=75,START_SPEED_RAMP=.55,START_CLEARANCE=118;
 const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
 const easeOutCubic=t=>1-Math.pow(1-t,3);
 function mulberry32(seed){let a=seed>>>0;return()=>{a|=0;a=(a+0x6d2b79f5)|0;let t=Math.imul(a^(a>>>15),1|a);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;};}
@@ -272,6 +272,8 @@ function drawRemotePilots(ctx,G){
  }
 }
 function backgroundPhase(G){return ((G.cameraY+G.idleScroll)%BG_SPACING+BG_SPACING)%BG_SPACING;}
+// Ramp the real simulation together with the scrolling camera so background and objects remain aligned.
+function startSpeedFactor(t){const p=clamp(t/START_SPEED_RAMP,0,1),e=p*p*(3-2*p);return IDLE_SCROLL_SPEED/MAX_SPEED+(1-IDLE_SCROLL_SPEED/MAX_SPEED)*e;}
 function tickIdleFlight(G,dt){G.idleTime+=dt;G.idleScroll=(G.idleScroll+IDLE_SCROLL_SPEED*dt)%BG_SPACING;}
 function drawScene(ctx,G){const{W,H}=G;ctx.setTransform(G.dpr,0,0,G.dpr,-G.wallL*G.dpr,0);ctx.fillStyle='#FFFFFF';ctx.fillRect(0,0,W,H);const spacing=BG_SPACING,off=backgroundPhase(G);ctx.fillStyle='#E5E5E5';ctx.beginPath();for(let sy=-off;sy<H+spacing;sy+=spacing){for(let sx=12;sx<W;sx+=spacing){ctx.moveTo(sx+1.5,sy);ctx.arc(sx,sy,1.5,0,Math.PI*2);}}ctx.fill();/* Background decorations intentionally not rendered; keep generator RNG sequence unchanged. */
 drawFloorLayer(ctx,G,true);drawRemotePilots(ctx,G);drawFloorLayer(ctx,G,false);
@@ -467,7 +469,8 @@ function mountGame(){
      if(Gc.phase==='starting'){Gc.startElapsed+=dt;const p=clamp(Gc.startElapsed/.6,0,1);intro.style.opacity=String(1-p);intro.style.transform='translateY('+(-12*easeOutCubic(p))+'px)';if(Gc.startElapsed>=.6)setPhase('playing');}
      const braking=Gc.brakeTime>0;Gc.brakeTime=Math.max(0,Gc.brakeTime-dt);tickMagnet(Gc,dt);
      Gc.invulnerable=Math.max(0,Gc.invulnerable-dt);if(Gc.damageFx){Gc.damageFx.t+=dt;if(Gc.damageFx.t>=DAMAGE_DURATION)Gc.damageFx=null;}
-     const simdt=dt*(braking?.45:1);Gc.elapsed+=simdt;
+     const launchFactor=Gc.phase==='starting'?startSpeedFactor(Gc.startElapsed-dt*.5):1;
+     const simdt=dt*launchFactor*(braking?.45:1);Gc.elapsed+=simdt;
      const a=(-90+Gc.angleIndex*22.5)*Math.PI/180,vx=Math.sin(a)*MAX_SPEED,vy=Math.max(Math.cos(a)*MAX_SPEED,MIN_VY),dx=vx*simdt,dy=vy*simdt,steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)/SUBSTEP));
      let crashed=false;
      for(let s=0;s<steps;s++){
