@@ -32,7 +32,7 @@ const SKINS=[
 ];
 const SKIN_MAP=Object.fromEntries(SKINS.map(s=>[s[0],s]));
 const UPGRADE_LIST=[
-{id:'magnet',name:'Coin Magnet',desc:'Wider coin pickup radius',prices:[25,50,75,100,150],icon:'magnet'},
+{id:'magnet',name:'Coin Magnet',desc:'Pulls nearby coins to you',prices:[25,50,75,100,150],icon:'magnet'},
 {id:'life',name:'Extra Life',desc:'One extra hit per level',prices:[50,100,200,350,500],icon:'heart'},
 {id:'brake',name:'Air Brake',desc:'Two fingers · slow flight',prices:[500],icon:'brake'}
 ];
@@ -94,9 +94,25 @@ function genCoins(G){
   }
   G.coins=G.coins.filter(c=>!c.collected&&c.y>G.cameraY-60);
 }
-function collectCoins(G,progress){
-  let n=0;const radius=17+progress.upgrades.magnet*6;
-  for(const c of G.coins){if(!c.collected&&Math.hypot(G.planeX-c.x,G.planeY-c.y)<=radius){c.collected=true;n++;G.coinFx.push({x:c.x,y:c.y,t:0});}}
+// Magnet is a visible homing effect, not an enlarged instant pickup radius.
+function magnetRange(level){return level>0?45+15*level:0;}
+function collectCoins(G,progress,dt=0){
+  let n=0;const level=progress.upgrades.magnet,range=magnetRange(level);
+  for(const c of G.coins){
+    if(c.collected)continue;
+    let dx=G.planeX-c.x,dy=G.planeY-c.y,d=Math.hypot(dx,dy);
+    if(level>0&&!c.attracted&&d>17&&d<=range){c.attracted=true;c.pullAge=0;}
+    if(c.attracted){
+      c.pullAge+=dt;
+      const speed=Math.min(650,150+level*32+c.pullAge*850);
+      const move=Math.min(d,speed*dt);
+      if(d>0){c.x+=dx/d*move;c.y+=dy/d*move;}
+      d=Math.hypot(G.planeX-c.x,G.planeY-c.y);
+    }
+    if(d<=(c.attracted?8:17)){
+      c.collected=true;n++;G.coinFx.push({x:c.x,y:c.y,t:0});
+    }
+  }
   if(n){G.runCoins+=n;progress.coins+=n;}
   return n;
 }
@@ -106,12 +122,12 @@ function drawCoins(ctx,G){
   ctx.restore();
 }
 function initRun(G,p){G.skin=p.equipped;G.lives=p.upgrades.life;G.brakeReady=!!p.upgrades.brake;G.brakeTime=0;G.invulnerable=0;G.damageFx=null;G.coins=[];G.coinFx=[];G.runCoins=0;genCoins(G);}
-const DAMAGE_DURATION=.55;
+const DAMAGE_DURATION=1, DAMAGE_RING_DURATION=.55;
 // Visual-only damped elastic response; the collision shape and position are unchanged.
-function damageJiggle(t){if(!Number.isFinite(t)||t>=DAMAGE_DURATION)return {rotation:0,x:0,y:0,sx:1,sy:1};const decay=Math.exp(-t*7.5)*(1-clamp(t/DAMAGE_DURATION,0,1)),wave=Math.cos(t*39),wobble=Math.sin(t*43+0.85);return {rotation:.72*wobble*decay,x:5.5*Math.sin(t*52+1)*decay,y:3*Math.cos(t*45)*decay,sx:1+.56*wave*decay,sy:1-.40*wave*decay};}
+function damageJiggle(t){if(!Number.isFinite(t)||t>=DAMAGE_DURATION)return {rotation:0,x:0,y:0,sx:1,sy:1};const decay=Math.exp(-t*2.8)*Math.pow(1-clamp(t/DAMAGE_DURATION,0,1),.65),wave=Math.cos(t*32),wobble=Math.sin(t*36+0.85);return {rotation:.72*wobble*decay,x:5.5*Math.sin(t*52+1)*decay,y:3*Math.cos(t*45)*decay,sx:1+.56*wave*decay,sy:1-.40*wave*decay};}
 function drawDamageFx(ctx,G){
  const fx=G.damageFx;if(!fx)return;
- const p=clamp(fx.t/DAMAGE_DURATION,0,1);if(p>=1)return;
+ const p=clamp(fx.t/DAMAGE_RING_DURATION,0,1);if(p>=1)return;
  const e=easeOutCubic(p),fade=1-p,x=fx.x,y=fx.y-G.cameraY;
  ctx.save();ctx.strokeStyle='#E03438';ctx.lineWidth=1.5;ctx.globalAlpha=.65*fade*fade;ctx.beginPath();ctx.arc(x,y,12+35*e,0,Math.PI*2);ctx.stroke();
  ctx.globalAlpha=.28*fade;ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,8+24*e,0,Math.PI*2);ctx.stroke();
@@ -316,7 +332,7 @@ function mountGame(){
          if(absorbHit(Gc)){sfx.impact();sfx.tone(190,.09,.05,0,'triangle');try{navigator.vibrate?.(20);}catch{}updateHud();break;}
          crashed=true;break;
        }
-       if(collectCoins(Gc,progress)){persist();sfx.coin();updateHud();}
+       if(collectCoins(Gc,progress,simdt/steps)){persist();sfx.coin();updateHud();}
        for(const f of Gc.floors){if(!f.passed&&Gc.planeY>f.y+f.thickness){f.passed=true;Gc.score++;updateHud();if(Gc.score%10===0){sfx.milestone();milestone();}else sfx.floor();}}
      }
      Gc.cameraY=Gc.planeY-Gc.anchorY;Gc.trail.push({x:Gc.planeX,y:Gc.planeY});if(Gc.trail.length>10)Gc.trail.splice(0,Gc.trail.length-10);genAhead(Gc);genCoins(Gc);
@@ -329,8 +345,15 @@ function mountGame(){
    drawScene(ctx,Gc);
  }
  function sideFromEvent(e){const rect=stage.getBoundingClientRect();return e.clientX-rect.left<rect.width/2?-1:1;}
+ // Suppress browser text selection and iOS long-press callouts without blocking shop buttons.
+ const suppressNativeGesture=e=>{if(e.cancelable)e.preventDefault();};
+ for(const type of ['selectstart','contextmenu','dragstart'])frame.addEventListener(type,suppressNativeGesture);
+ const suppressPlayTouch=e=>{if(collection.hidden&&['ready','starting','playing','crashed'].includes(G.phase)&&!e.target.closest?.('button'))suppressNativeGesture(e);};
+ stage.addEventListener('touchstart',suppressPlayTouch,{passive:false});
+ stage.addEventListener('touchmove',suppressPlayTouch,{passive:false});
  stage.addEventListener('pointerdown',e=>{
    if(e.target.closest('button')||!collection.hidden||G.phase==='over'||G.phase==='crashed')return;
+   suppressNativeGesture(e);
    touches.add(e.pointerId);if(!e.isPrimary||touches.size>1){activateBrake();return;}
    sfx.resume();hold.pointerId=e.pointerId;try{stage.setPointerCapture(e.pointerId);}catch{}beginHold(sideFromEvent(e));
  });
