@@ -95,7 +95,7 @@ function genCoins(G){
   G.coins=G.coins.filter(c=>!c.collected&&c.y>G.cameraY-60);
 }
 // Magnet is a visible homing effect, not an enlarged instant pickup radius.
-function magnetRange(level){return level>0?45+15*level:0;}
+function magnetRange(level){return level>0?33+12*level:0;}
 function collectCoins(G,progress,dt=0){
   let n=0;const level=progress.upgrades.magnet,range=magnetRange(level);
   for(const c of G.coins){
