@@ -273,14 +273,18 @@ function fillScreenDither(ctx,dpr,path){
  const pattern=screenDitherPattern(ctx,dpr);if(!pattern)return;ctx.fillStyle=pattern;if(path)ctx.fill(path);else ctx.fill();
 }
 function drawPlaneShadow(ctx,G,x,y,rotation,jiggle,scale){
+  const pattern=ditherPattern(ctx);if(!pattern)return;
   const skin=SKIN_MAP[G.skin]||SKINS[0];
   ctx.save();ctx.translate(x+shadowSettings.x,y+shadowSettings.y);ctx.rotate(rotation);ctx.translate(jiggle.x,jiggle.y);ctx.scale(scale*jiggle.sx,scale*jiggle.sy);
+  ctx.fillStyle=pattern;
   if(typeof Path2D==='undefined'||skin[0]==='classic'){
-    ctx.beginPath();ctx.moveTo(0,14);ctx.lineTo(11,-4);ctx.lineTo(3,-8);ctx.lineTo(0,-6);ctx.lineTo(-3,-8);ctx.lineTo(-11,-4);ctx.closePath();fillScreenDither(ctx,G.dpr);
+    ctx.beginPath();ctx.moveTo(0,14);ctx.lineTo(11,-4);ctx.lineTo(3,-8);ctx.lineTo(0,-6);ctx.lineTo(-3,-8);ctx.lineTo(-11,-4);ctx.closePath();ctx.fill();
   }else{
     let art=skinCache[skin[0]];if(!art)art=skinCache[skin[0]]={outline:new Path2D(skin[5]),layers:skinLayers(skin).map(l=>({...l,path:new Path2D(l.d)}))};
     ctx.scale(.55,.55);ctx.translate(-24,-24);
-    fillScreenDither(ctx,G.dpr,art.outline);
+    // Compensate the art scale so the stipple remains comparable to the classic plane.
+    if(typeof DOMMatrix!=='undefined'&&pattern.setTransform){pattern.setTransform(new DOMMatrix().scale(1/.55));ctx.fill(art.outline);pattern.setTransform(new DOMMatrix());}
+    else ctx.fill(art.outline);
   }
   ctx.restore();
 }
