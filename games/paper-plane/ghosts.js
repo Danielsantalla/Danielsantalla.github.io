@@ -6,11 +6,17 @@
 const PAPER_PLANE_REALTIME = Object.freeze({"url":"https://bkjjdprhvyronvaceaui.supabase.co","key":"sb_publishable_u16AAQOvOcdT23Oc-YFAIQ_LA-1aaWI","topic":"paper-plane-dev-ghosts-v1"});
 const GHOST_TTL=6000,GHOST_DELAY=140,GHOST_LIMIT=32,GHOST_DRAW_LIMIT=12;
 const ghostClamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const PILOT_NAME_KEY='paper-plane-pilot-name-v1';
+function cleanPilotName(value,fallback='Pilot'){
+ const safe=typeof value==='string'?Array.from(value.normalize('NFC').replace(/[^\p{L}\p{M}\p{N} _.-]/gu,'').replace(/\s+/g,' ').trim()).slice(0,16).join('').trim():'';
+ return safe||fallback;
+}
+function loadPilotName(){try{return cleanPilotName(window.localStorage.getItem(PILOT_NAME_KEY),'');}catch{return '';}}
 function ghostPacket(p){
  if(!p||p.v!==1||typeof p.id!=='string'||!/^[a-zA-Z0-9-]{8,64}$/.test(p.id)||!Number.isSafeInteger(p.seq)||p.seq<0||!Number.isSafeInteger(p.run)||p.run<0)return null;
  if(!['idle','fly','dead','leave'].includes(p.phase)||!['none','hit','death'].includes(p.fx))return null;
  if(![p.x,p.y,p.a,p.score].every(Number.isFinite)||p.x<0||p.x>375||p.y<0||p.y>1e8||p.a<0||p.a>8||!Number.isSafeInteger(p.score)||p.score<0||p.score>1e7||typeof p.skin!=='string'||p.skin.length>24)return null;
- return {v:1,id:p.id,seq:p.seq,run:p.run,phase:p.phase,fx:p.fx,x:p.x,y:p.y,a:p.a,skin:p.skin,score:p.score};
+ return {v:1,id:p.id,seq:p.seq,run:p.run,phase:p.phase,fx:p.fx,x:p.x,y:p.y,a:p.a,skin:p.skin,score:p.score,name:cleanPilotName(p.name)};
 }
 class GhostPeers{
  constructor(id){this.id=id;this.peers=new Map();}
@@ -21,7 +27,7 @@ class GhostPeers{
   if(!peer&&this.peers.size>=GHOST_LIMIT)return false;
   const reset=!peer||peer.run!==p.run||peer.phase==='idle'||now-peer.last>900;
   if(reset){peer={id:p.id,run:p.run,samples:[],last:now,seq:-1,phase:p.phase,fx:null};this.peers.set(p.id,peer);}
-  peer.seq=p.seq;peer.last=now;peer.phase=p.phase;peer.skin=p.skin;peer.score=p.score;
+  peer.seq=p.seq;peer.last=now;peer.phase=p.phase;peer.skin=p.skin;peer.score=p.score;peer.name=p.name;
   peer.samples.push({x:p.x,y:p.y,a:p.a,t:now});if(peer.samples.length>8)peer.samples.shift();
   if(p.fx!=='none')peer.fx={type:p.fx,x:p.x,y:p.y,start:now,seq:p.seq};
   return true;
@@ -49,7 +55,7 @@ class GhostPeers{
 class PaperPlaneGhostWorld{
  constructor(config=PAPER_PLANE_REALTIME){
   this.config=config;this.id=globalThis.crypto?.randomUUID?.()||('pilot-'+Date.now()+'-'+Math.random().toString(36).slice(2));this.store=new GhostPeers(this.id);
-  this.seq=0;this.run=0;this.lastSend=-Infinity;this.lastPrune=0;this.lastPacket=null;this.mode='offline';this.connected=false;this.ws=null;this.retryAt=0;this.retryDelay=1000;this.ref=0;this.joinRef=null;this.heartbeatAt=0;this.awaitHeartbeat=null;
+  this.name=loadPilotName();this.seq=0;this.run=0;this.lastSend=-Infinity;this.lastPrune=0;this.lastPacket=null;this.mode='offline';this.connected=false;this.ws=null;this.retryAt=0;this.retryDelay=1000;this.ref=0;this.joinRef=null;this.heartbeatAt=0;this.awaitHeartbeat=null;
   this.remote=typeof config.url==='string'&&/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(config.url)&&typeof config.key==='string'&&(config.key.startsWith('sb_publishable_')||/^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(config.key));
   // Refuse legacy privileged JWTs rather than accidentally transmitting them.
   if(this.remote&&config.key.startsWith('eyJ')){try{const role=JSON.parse(atob(config.key.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).role;if(role!=='anon')this.remote=false;}catch{this.remote=false;}}
@@ -71,10 +77,11 @@ class PaperPlaneGhostWorld{
    ws.onclose=()=>{if(this.ws!==ws)return;this.ws=null;this.connected=false;this.mode='connecting';this.awaitHeartbeat=null;this.retryAt=performance.now()+this.retryDelay;this.retryDelay=Math.min(30000,this.retryDelay*2);};
   }catch{this.retryAt=performance.now()+this.retryDelay;this.retryDelay=Math.min(30000,this.retryDelay*2);}
  }
+ setName(name){this.name=cleanPilotName(name,'');try{window.localStorage.setItem(PILOT_NAME_KEY,this.name);}catch{}this.lastSend=-Infinity;return this.name;}
  nextRun(){this.run++;this.lastSend=-Infinity;}
  publish(g,now,fx='none',forcedPhase){
   const phase=forcedPhase||(['playing','starting'].includes(g.phase)?'fly':g.phase==='crashed'?'dead':'idle');
-  const packet={v:1,id:this.id,seq:++this.seq,run:this.run,phase,fx,x:ghostClamp(g.planeX,0,375),y:ghostClamp(g.planeY,0,1e8),a:g.angleIndex,skin:g.skin||'classic',score:g.score};
+  const packet={v:1,id:this.id,seq:++this.seq,run:this.run,phase,fx,x:ghostClamp(g.planeX,0,375),y:ghostClamp(g.planeY,0,1e8),a:g.angleIndex,skin:g.skin||'classic',score:g.score,name:this.name||'Pilot'};
   this.lastPacket=packet;this.lastSend=now;
   if(this.local){try{this.local.postMessage(packet);}catch{}}
   if(this.connected&&this.ws?.bufferedAmount<16000)this.wire('realtime:'+this.config.topic,'broadcast',{type:'broadcast',event:'pilot',payload:packet},this.joinRef);
