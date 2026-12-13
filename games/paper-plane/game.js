@@ -95,9 +95,10 @@ function genCoins(G){
   G.coins=G.coins.filter(c=>!c.collected&&(c.attracted||c.y>G.cameraY-60));
 }
 // Magnet is a visible homing effect, not an enlarged instant pickup radius.
-const MAGNET_CAPACITY=5,MAGNET_RANGES=[0,45,57,69,81,93],MAGNET_COOLDOWNS=[0,10,7.5,5,2.5,0];
+const MAGNET_CAPACITY=5,MAGNET_RANGES=[0,45,57,69,81,93],MAGNET_COOLDOWNS=[0,15,11.25,7.5,3.75,0];
 function magnetRange(level){return MAGNET_RANGES[level]||0;}
 function tickMagnet(G,dt){if(G.magnetCooldown>0){G.magnetCooldown=Math.max(0,G.magnetCooldown-dt);if(G.magnetCooldown<1e-6){G.magnetCooldown=0;G.magnetUsed=0;}}}
+function magnetSegments(fill){return Array.from({length:MAGNET_CAPACITY},(_,i)=>clamp(fill*MAGNET_CAPACITY-i,0,1));}
 function magnetIndicator(G,level){const cooling=G.magnetCooldown>0,unlimited=level===5;return {cooling,unlimited,fill:unlimited?1:cooling?1-G.magnetCooldown/MAGNET_COOLDOWNS[level]:clamp(1-G.magnetUsed/MAGNET_CAPACITY,0,1),label:unlimited?'∞':cooling?Math.ceil(G.magnetCooldown)+'s':String(MAGNET_CAPACITY-G.magnetUsed),description:unlimited?'Magnet always active':cooling?'Magnet recharging: '+Math.ceil(G.magnetCooldown)+' seconds':(MAGNET_CAPACITY-G.magnetUsed)+' magnet charges remaining'};}
 function collectCoins(G,progress,dt=0){
   let n=0;const level=progress.upgrades.magnet,range=magnetRange(level);
@@ -290,7 +291,7 @@ function mountGame(){
    const brake=progress.upgrades.brake?(G.brakeTime>0?'SLOW '+G.brakeTime.toFixed(1)+'s':G.brakeReady?'BRAKE READY':'BRAKE USED'):'';
    if(abilities.textContent!==brake)abilities.textContent=brake;
    const level=progress.upgrades.magnet,el=$('magnet-hud');el.hidden=!level||G.phase==='over'||G.phase==='crashed';
-   if(!el.hidden){const m=magnetIndicator(G,level);el.classList.toggle('cooling',m.cooling);el.classList.toggle('unlimited',m.unlimited);$('magnet-arc').setAttribute('stroke-dasharray',(m.fill*100).toFixed(2)+' 100');if($('magnet-count').textContent!==m.label){$('magnet-count').textContent=m.label;el.setAttribute('aria-label',m.description);}}
+   if(!el.hidden){const m=magnetIndicator(G,level);el.classList.toggle('cooling',m.cooling);el.classList.toggle('unlimited',m.unlimited);const fills=magnetSegments(m.fill);for(let i=0;i<fills.length;i++){const pip=$('magnet-pip-'+i),width=(fills[i]*100).toFixed(1)+'%';if(pip.style.width!==width)pip.style.width=width;}if(el.getAttribute('aria-label')!==m.description)el.setAttribute('aria-label',m.description);}
  }
  function renderShop(){
    $('earned').textContent='+'+G.runCoins;$('collection-button').textContent='COLLECTION  ·  '+String(progress.owned.length).padStart(2,'0')+' / 17';
