@@ -124,9 +124,12 @@ function collectCoins(G,progress,dt=0){
   return n;
 }
 function drawCoins(ctx,G){
-  ctx.save();const shadow=ditherPattern(ctx);
-  if(shadow){const d=shadowOffset(5/6,6/7);ctx.fillStyle=shadow;ctx.beginPath();for(const c of G.coins){if(c.collected)continue;const y=c.y-G.cameraY;if(y<-10||y>G.H+10)continue;ctx.moveTo(c.x+d.x+6,y+d.y);ctx.arc(c.x+d.x,y+d.y,6,0,Math.PI*2);}ctx.fill();}
-  for(const c of G.coins){if(c.collected)continue;const y=c.y-G.cameraY;if(y<-10||y>G.H+10)continue;ctx.beginPath();ctx.arc(c.x,y,6,0,Math.PI*2);ctx.fillStyle='#F2C548';ctx.fill();}
+  ctx.save();const shadow=objectDitherPattern(ctx,G.dpr),d=shadowOffset(5/6,6/7);
+  for(const c of G.coins){if(c.collected)continue;const y=c.y-G.cameraY;if(y<-10||y>G.H+10)continue;const p=stableRenderOrigin(G,c.x,y);
+    ctx.save();ctx.translate(p.x,p.y);
+    if(shadow){ctx.fillStyle=shadow;ctx.beginPath();ctx.arc(d.x,d.y,6,0,Math.PI*2);ctx.fill();}
+    ctx.beginPath();ctx.arc(0,0,6,0,Math.PI*2);ctx.fillStyle='#F2C548';ctx.fill();ctx.restore();
+  }
   for(const c of G.coinFx){const t=clamp(c.t/.28,0,1);ctx.globalAlpha=1-t;ctx.strokeStyle='#F2C548';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(c.x,c.y-G.cameraY,7+12*t,0,Math.PI*2);ctx.stroke();}
   ctx.restore();
 }
@@ -221,17 +224,35 @@ function ditherPattern(ctx){
   }
   ditherPatterns.set(ctx,pattern);return pattern;
 }
+// Object-local stipple: bake the tile at backing-buffer resolution and keep its
+// phase attached to the geometry. Snap only render origins, not camera/physics.
+const objectDitherCache=new WeakMap();
+function objectDitherPattern(ctx,dpr){
+  const cached=objectDitherCache.get(ctx);if(cached?.dpr===dpr)return cached.pattern;
+  let pattern=null;
+  if(typeof document!=='undefined'&&typeof DOMMatrix!=='undefined'&&typeof ctx.createPattern==='function'){
+    const tile=document.createElement('canvas'),size=Math.max(4,Math.round(4*dpr)),half=size/2;tile.width=tile.height=size;
+    const t=tile.getContext('2d');if(t){t.fillStyle='#555';t.fillRect(0,0,size*.375,size*.375);t.fillRect(half,half,size*.375,size*.375);pattern=ctx.createPattern(tile,'repeat');
+      if(pattern?.setTransform)pattern.setTransform(new DOMMatrix().scale(1/dpr));else pattern=null;}
+  }
+  if(!pattern)pattern=ditherPattern(ctx);
+  objectDitherCache.set(ctx,{dpr,pattern});return pattern;
+}
+function stableRenderOrigin(G,x,y){
+  const d=G.dpr||1;return {x:G.wallL+Math.round((x-G.wallL)*d)/d,y:Math.round(y*d)/d};
+}
 function drawFloorLayer(ctx,G,shadow=false){
-  const pattern=shadow?ditherPattern(ctx):null;if(shadow&&!pattern)return;
+  const pattern=shadow?objectDitherPattern(ctx,G.dpr):null;if(shadow&&!pattern)return;
   ctx.save();ctx.fillStyle=shadow?pattern:'#111111';
   const dx=shadow?shadowSettings.x:0,dy=shadow?shadowSettings.y:0;
   for(const f of G.floors){const off=floorOffset(f,G.elapsed);for(const r of f.rects){
     if(r.w<=0)continue;const ry=f.y+(r.dy||0),rh=r.h||f.thickness,sy=ry-G.cameraY;
     if(sy>G.H+30||sy+rh<-30)continue;
-    const rx=clamp(r.x+off,G.wallL,G.wallR-r.w);
-    if(r.poly){const delta=rx-r.x;ctx.beginPath();ctx.moveTo(r.poly[0].x+delta+dx,sy+r.poly[0].y+dy);for(let i=1;i<r.poly.length;i++)ctx.lineTo(r.poly[i].x+delta+dx,sy+r.poly[i].y+dy);ctx.closePath();}
-    else ledgePath(ctx,rx+dx,sy+dy,r.w,rh,r.side,3,r.kind,r.dy);
-    ctx.fill();
+    const rx=clamp(r.x+off,G.wallL,G.wallR-r.w),p=stableRenderOrigin(G,rx,sy);
+    ctx.save();ctx.translate(p.x,p.y);
+    if(r.poly){ctx.beginPath();ctx.moveTo(r.poly[0].x-r.x+dx,r.poly[0].y+dy);for(let i=1;i<r.poly.length;i++)ctx.lineTo(r.poly[i].x-r.x+dx,r.poly[i].y+dy);ctx.closePath();}
+    else ledgePath(ctx,dx,dy,r.w,rh,r.side,3,r.kind,r.dy);
+    ctx.fill();ctx.restore();
   }}ctx.restore();
 }
 function drawPlaneShadow(ctx,G,x,y,rotation,jiggle,scale){
