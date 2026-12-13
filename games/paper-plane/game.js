@@ -58,7 +58,7 @@ function pushCand(G,c,gap,baseThickness){const cp=G.nextCheckpointIndex,n=cp+1,y
 function genPatternFloor(G,gapIn,thicknessIn){const cp=G.nextCheckpointIndex,sec=sectionOf(cp),secStep=cp%10,pattern=sec<10?sec+1:sec%2===0?9:10,tight=sec>=9;let gap=gapIn;if(pattern===2&&secStep%4<3)gap*=0.94;const isBoundary=secStep===0&&G.floors.length>0;if(sec===7){const tunnelCand=secStep===9?makeTunnelExitCand(G,gap):makeTunnelCand(G,gap,tight);if(isBoundary)G.nextFloorY+=TRANSITION_CLEARANCE;pushCand(G,tunnelCand,gap,thicknessIn);return;}const exit=exitInfo(G),transitionGap=gap+TRANSITION_CLEARANCE,prevFloor=G.floors.length?G.floors[G.floors.length-1]:null,prevTunnelExit=!!prevFloor?.tunnelExit,reachGap=prevTunnelExit?(G.wallR-G.wallL)+gap:(isBoundary?transitionGap:gap);let cand=null,lastCand=null;for(let attempt=0;attempt<24;attempt++){const c=makePatternCand(G,pattern,gap,thicknessIn,tight);lastCand=c;if(isBoundary&&Math.abs(c.openingCenter-exit.center)>130)continue;if(sequenceOk(G,c,reachGap)){cand=c;break;}}if(!cand){for(let attempt=0;attempt<12;attempt++){const c=alternateCand(G,pattern,gap,thicknessIn,tight);lastCand=c;if(isBoundary&&Math.abs(c.openingCenter-exit.center)>130)continue;if(sequenceOk(G,c,reachGap)){cand=c;break;}}}if(!cand){if(isBoundary)cand=makeTransitionWindowCand(G);else cand=sec===0?makeZigzagFallback(G):lastCand||makeWindowCand(G,120,false,3);}if(isBoundary){const prevSectionTunnel=cp>0&&sectionOf(cp-1)===7,boundaryClearance=secStep===0&&prevSectionTunnel?0:TRANSITION_CLEARANCE;G.nextFloorY+=boundaryClearance;}pushCand(G,cand,gap,thicknessIn);}
 function genOneFloor(G){const cp=G.nextCheckpointIndex,n=cp+1,rng=G.rng,mid=(G.wallL+G.wallR)/2,pw=G.wallR-G.wallL,y=G.nextFloorY,thickness=thicknessFor(n,rng),gap=gapFor(n,rng,pw);if(sectionOf(cp)>0){genPatternFloor(G,gap,thickness);return;}let chosenSide;if(G.lastSide===null)chosenSide=rng()<0.5?'left':'right';else if(G.sameCount>=2)chosenSide=G.lastSide==='left'?'right':'left';else{const opposite=G.lastSide==='left'?'right':'left';chosenSide=rng()<0.72?opposite:G.lastSide;}const prevFloor=G.floors.length?G.floors[G.floors.length-1]:null,prevPrevFloor=G.floors.length>1?G.floors[G.floors.length-2]:null,safeOf=f=>[f.openingCenter-f.openingWidth/2+15,f.openingCenter+f.openingWidth/2-15],prevSafe=prevFloor?safeOf(prevFloor):null,prevPrevSafe=prevPrevFloor?safeOf(prevPrevFloor):null,prevSide=prevFloor&&prevFloor.rects.length?prevFloor.rects[0].side:G.lastSide;let side=chosenSide,center=mid,openingWidth=pw*0.36;for(let attempt=0;attempt<24;attempt++){const isLast=attempt===23;if(isLast&&G.lastSide!==null)side=G.lastSide==='left'?'right':'left';else side=chosenSide;const ledgeLength=pw*ledgeFraction(n,rng);openingWidth=Math.max(62,pw-ledgeLength);const lo=G.wallL+openingWidth/2+8,hi=G.wallR-openingWidth/2-8;if(isLast)center=side==='left'?hi:lo;else if(side==='left')center=hi-rng()*26;else center=lo+rng()*26;center=clamp(center,lo,hi);if(side==='left'&&center<=mid+18)center=clamp(hi-rng()*26,lo,hi);if(side==='right'&&center>=mid-18)center=clamp(lo+rng()*26,lo,hi);center=clamp(center,lo,hi);if(isLast)break;const openL=center-openingWidth/2,openR=center+openingWidth/2,safe=[openL+15,openR-15];let ok=true;if(prevFloor&&prevSafe){const shift=Math.abs(center-G.prevCenter);if(shift>150)ok=false;if(prevSide!==null&&side!==prevSide){if(!(safe[1]<=prevSafe[0]||safe[0]>=prevSafe[1]))ok=false;}else if(prevSide!==null&&side===prevSide){if(shift<34)ok=false;}}if(ok&&prevSafe&&prevPrevSafe){const interLo=Math.max(safe[0],prevSafe[0],prevPrevSafe[0]),interHi=Math.min(safe[1],prevSafe[1],prevPrevSafe[1]);if(interLo<interHi)ok=false;}if(ok)break;}
 const openL=center-openingWidth/2,openR=center+openingWidth/2,rects=side==='left'?[{x:G.wallL,w:Math.max(0,openL-G.wallL),side:'left'}]:[{x:openR,w:Math.max(0,G.wallR-openR),side:'right'}];G.floors.push({index:cp,checkpointIndex:cp,y,thickness,rects,openingCenter:center,openingWidth,passed:false});if(n%6===0){const decoX=clamp(center,G.wallL+20,G.wallR-20);G.decos.push({y:y-gap/2,x:decoX,kind:n%3,size:16+rng()*10});}G.prevCenter=center;if(G.lastSide===side)G.sameCount+=1;else G.sameCount=1;G.lastSide=side;const secStep0=cp%10;if(secStep0===0){G.sectionSide=null;G.sectionCount=0;}G.sectionStep=secStep0;G.sectionCount=secStep0+1;G.sectionSide=side==='left'?'right':'left';G.patternHist.push(1);G.nextCheckpointIndex+=1;G.nextFloorIndex+=1;G.nextFloorY=y+gap;}
-function createState(W,H,seed){const wallL=W*0.0747,wallR=W-wallL;const G={W,H,dpr:1,wallL,wallR,anchorY:H*0.3,phase:'ready',planeX:W/2,planeY:0,angleIndex:4,cameraY:-H*0.3,floors:[],decos:[],nextFloorY:300,nextFloorIndex:1,nextCheckpointIndex:0,tunnelPlan:null,lastFunnelZone:null,prevCenter:W/2,lastSide:null,sameCount:0,elapsed:0,sectionStep:0,sectionSide:null,sectionCount:0,patternHist:[],labSide:null,rng:mulberry32(seed),score:0,trail:[],trailEnabled:TRAIL_ON,fragments:[],crashElapsed:0,overShown:false,idleTime:0,startElapsed:0,transitionStartScale:1};while(G.nextFloorY<G.planeY+1700)genOneFloor(G);return G;}
+function createState(W,H,seed){const wallL=W*0.0747,wallR=W-wallL;const G={W,H,dpr:1,wallL,wallR,anchorY:H*0.3,phase:'ready',planeX:W/2,planeY:0,angleIndex:4,cameraY:-H*0.3,floors:[],decos:[],nextFloorY:300,nextFloorIndex:1,nextCheckpointIndex:0,tunnelPlan:null,lastFunnelZone:null,prevCenter:W/2,lastSide:null,sameCount:0,elapsed:0,sectionStep:0,sectionSide:null,sectionCount:0,patternHist:[],labSide:null,rng:mulberry32(seed),score:0,trail:[],trailEnabled:TRAIL_ON,fragments:[],impactFx:null,crashElapsed:0,overShown:false,idleTime:0,startElapsed:0,transitionStartScale:1};while(G.nextFloorY<G.planeY+1700)genOneFloor(G);return G;}
 function genAhead(G){while(G.nextFloorY<G.planeY+1700)genOneFloor(G);if(G.floors.length&&floorBottom(G.floors[0])<G.cameraY-60)G.floors=G.floors.filter(f=>floorBottom(f)>G.cameraY-60);if(G.decos.length&&G.decos[0].y<G.cameraY-80)G.decos=G.decos.filter(d=>d.y>G.cameraY-80);}
 function planeCorners(G){const deg=-90+G.angleIndex*22.5,a=deg*Math.PI/180,dx=Math.sin(a),dy=Math.cos(a),px=Math.cos(a),py=-Math.sin(a),cx=G.planeX,cy=G.planeY;return[{x:cx+dx*13,y:cy+dy*13},{x:cx+px*9,y:cy+py*9},{x:cx-dx*13,y:cy-dy*13},{x:cx-px*9,y:cy-py*9}];}
 function project(pts,ax,ay){let mn=Infinity,mx=-Infinity;for(const p of pts){const d=p.x*ax+p.y*ay;if(d<mn)mn=d;if(d>mx)mx=d;}return{mn,mx};}
@@ -69,10 +69,70 @@ function ledgePath(ctx,x,y,w,h,side,r,kind,dy){const rr=Math.min(r,h/2,w/2);ctx.
 function drawScene(ctx,G){const{W,H}=G;ctx.setTransform(G.dpr,0,0,G.dpr,-G.wallL*G.dpr,0);ctx.fillStyle='#FFFFFF';ctx.fillRect(0,0,W,H);const spacing=24,off=((G.cameraY%spacing)+spacing)%spacing;ctx.fillStyle='#E5E5E5';ctx.beginPath();for(let sy=-off;sy<H+spacing;sy+=spacing){for(let sx=12;sx<W;sx+=spacing){ctx.moveTo(sx+1.5,sy);ctx.arc(sx,sy,1.5,0,Math.PI*2);}}ctx.fill();/* Background decorations intentionally not rendered; keep generator RNG sequence unchanged. */
 ctx.fillStyle='#111111';for(const f of G.floors){const off=floorOffset(f,G.elapsed);for(const r of f.rects){if(r.w<=0)continue;const ry=f.y+(r.dy||0),rh=r.h||f.thickness,sy=ry-G.cameraY;if(sy>H+30||sy+rh<-30)continue;const rx=clamp(r.x+off,G.wallL,G.wallR-r.w);if(r.poly){const delta=rx-r.x;ctx.beginPath();ctx.moveTo(r.poly[0].x+delta,sy+r.poly[0].y);for(let i=1;i<r.poly.length;i++)ctx.lineTo(r.poly[i].x+delta,sy+r.poly[i].y);ctx.closePath();ctx.fill();}else{ledgePath(ctx,rx,sy,r.w,rh,r.side,3,r.kind,r.dy);ctx.fill();}}}
 if(G.trailEnabled&&G.trail.length>1&&G.phase!=='crashed'&&G.phase!=='over'){const n=G.trail.length;for(let i=0;i<n;i++){const t=G.trail[i],sy=t.y-G.cameraY,frac=n<=1?1:i/(n-1),radius=0.5+frac*1.5,trailFade=G.phase==='starting'?clamp((G.startElapsed-0.3)/0.3,0,1):1;ctx.globalAlpha=(0.2+frac*0.6)*trailFade;ctx.fillStyle='#B8B8B8';ctx.beginPath();ctx.arc(t.x,sy,radius,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=1;}
+if(G.impactFx)drawImpactFx(ctx,G);
 if(G.fragments.length){ctx.fillStyle='#111111';for(const fr of G.fragments){const sy=fr.y-G.cameraY;ctx.save();ctx.translate(fr.x,sy);ctx.rotate(fr.rot);ctx.beginPath();ctx.moveTo(fr.pts[0][0],fr.pts[0][1]);for(let i=1;i<fr.pts.length;i++)ctx.lineTo(fr.pts[i][0],fr.pts[i][1]);ctx.closePath();ctx.fill();ctx.restore();}return;}
 const deg=-90+G.angleIndex*22.5,a=deg*Math.PI/180,sx=G.planeX,sy=G.planeY-G.cameraY;let planeScale=1;if(G.phase==='ready')planeScale=1+0.015*(1-Math.cos(2*Math.PI*G.idleTime/2.5));else if(G.phase==='starting')planeScale=1+(G.transitionStartScale-1)*(1-easeOutCubic(Math.min(G.startElapsed/0.1,1)));ctx.save();ctx.translate(sx,sy);ctx.rotate(-a);ctx.scale(planeScale,planeScale);ctx.fillStyle='#111111';ctx.beginPath();ctx.moveTo(0,14);ctx.lineTo(11,-4);ctx.lineTo(3,-8);ctx.lineTo(0,-6);ctx.lineTo(-3,-8);ctx.lineTo(-11,-4);ctx.closePath();ctx.fill();ctx.strokeStyle='#FFFFFF';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,12);ctx.lineTo(0,-7);ctx.stroke();ctx.restore();}
 function makeFragments(G){const shapes=[[[0,0],[9,-3],[2,-8]],[[0,0],[-9,-3],[-2,-8]],[[0,0],[6,6],[-2,8]],[[0,0],[-6,6],[2,8]],[[-3,-2],[3,-2],[3,3],[-3,3]]],frags=[];for(let i=0;i<5;i++){const ang=i/5*Math.PI*2+0.4,speed=42+G.rng()*48;frags.push({x:G.planeX,y:G.planeY,vx:Math.cos(ang)*speed,vy:Math.sin(ang)*speed*0.6+18,rot:G.rng()*Math.PI,vr:(G.rng()-0.5)*5,pts:shapes[i],kind:i});}return frags;}
 
+/* Minimal monochrome impact: one expanding ring and eight graphic accents.
+   Independent visual RNG leaves procedural generation unchanged. */
+const IMPACT_DURATION=0.5;
+function makeImpactFx(G){
+  const rng=mulberry32((Date.now()^Math.round(G.planeX*71)^Math.round(G.planeY*37))>>>0);
+  const shapes=[],count=8,offset=rng()*Math.PI*2;
+  for(let i=0;i<count;i++){
+    const angle=offset+i/count*Math.PI*2+(rng()-0.5)*0.28;
+    shapes.push({kind:i%3,angle,distance:27+rng()*31,size:2.2+rng()*2.4,rotation:rng()*Math.PI*2,spin:(rng()-0.5)*2.4,alpha:0.48+rng()*0.32});
+  }
+  return {x:clamp(G.planeX,G.wallL,G.wallR),y:G.planeY,shapes};
+}
+function drawImpactFx(ctx,G){
+  const fx=G.impactFx;
+  if(!fx||G.phase!=='crashed')return;
+  const p=clamp(G.crashElapsed/IMPACT_DURATION,0,1);
+  if(p>=1)return;
+  const travel=easeOutCubic(p),fade=1-p,sy=fx.y-G.cameraY;
+  ctx.save();
+  ctx.strokeStyle='#111111';
+  ctx.lineWidth=1.55*(1-p*0.45);
+  ctx.globalAlpha=0.62*Math.pow(fade,1.4);
+  ctx.beginPath();
+  ctx.arc(fx.x,sy,9+travel*53,0,Math.PI*2);
+  ctx.stroke();
+  ctx.restore();
+  for(const s of fx.shapes){
+    const d=7+s.distance*travel;
+    const size=s.size*(1-p*0.45);
+    ctx.save();
+    ctx.translate(fx.x+Math.cos(s.angle)*d,sy+Math.sin(s.angle)*d);
+    ctx.rotate(s.rotation+s.spin*p);
+    ctx.globalAlpha=s.alpha*Math.pow(fade,1.1);
+    ctx.fillStyle='#111111';
+    ctx.strokeStyle='#444444';
+    ctx.lineWidth=1.05;
+    ctx.lineCap='round';
+    ctx.beginPath();
+    if(s.kind===0){
+      ctx.moveTo(0,-size);
+      ctx.lineTo(size*0.85,size*0.65);
+      ctx.lineTo(-size*0.85,size*0.65);
+      ctx.closePath();
+      ctx.fill();
+    }else if(s.kind===1){
+      ctx.moveTo(0,-size);
+      ctx.lineTo(size*0.72,0);
+      ctx.lineTo(0,size);
+      ctx.lineTo(-size*0.72,0);
+      ctx.closePath();
+      ctx.stroke();
+    }else{
+      ctx.moveTo(-size,0);
+      ctx.lineTo(size,0);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
 /* Browser integration */
 function mountGame(){
 const $=id=>document.getElementById(id),frame=$('frame'),stage=$('stage'),canvas=$('canvas'),ctx=canvas.getContext('2d'),intro=$('intro'),hud=$('hud'),scoreEl=$('score'),ring=$('ring'),bestEl=$('best'),over=$('over'),overScore=$('over-score'),overBest=$('over-best'),newBestEl=$('new-best'),retry=$('retry');
@@ -87,7 +147,7 @@ function beginHold(dir){const pid=hold.pointerId,k=hold.key;endHold();hold.point
 function resetGame(){endHold();scoreAnim?.cancel();ringAnim?.cancel();scoreEl.style.transform='';ring.style.transform='';ring.style.opacity='0';const old=G;G=createState(old.W,old.H,(Date.now()^Math.floor(Math.random()*1e9))>>>0);G.dpr=old.dpr;G.trailEnabled=TRAIL_ON;isNewBest=false;intro.style.opacity='';intro.style.transform='';updateHud();setPhase('ready');}
 function milestone(){scoreAnim?.cancel();ringAnim?.cancel();if(scoreEl.animate){scoreAnim=scoreEl.animate([{transform:'scale(1)'},{transform:'scale(1.2)',offset:0.25},{transform:'scale(1)'}],{duration:400,easing:'cubic-bezier(0.34,1.56,0.64,1)'});ringAnim=ring.animate([{transform:'scale(1)',opacity:0.9},{transform:'scale(1.6)',opacity:0}],{duration:450,easing:'ease-out'});}}
 let last=performance.now();
-function loop(now){requestAnimationFrame(loop);const dt=Math.min((now-last)/1000,1/30);last=now;const Gc=G;if(Gc.phase==='ready')Gc.idleTime+=dt;if(Gc.phase==='playing'||Gc.phase==='starting'){if(Gc.phase==='starting'){Gc.startElapsed+=dt;const p=clamp(Gc.startElapsed/0.6,0,1);intro.style.opacity=String(1-p);intro.style.transform='translateY('+(-12*easeOutCubic(p))+'px)';if(Gc.startElapsed>=0.6)setPhase('playing');}Gc.elapsed+=dt;const deg=-90+Gc.angleIndex*22.5,a=deg*Math.PI/180,vx=Math.sin(a)*MAX_SPEED,vy=Math.max(Math.cos(a)*MAX_SPEED,MIN_VY),dx=vx*dt,dy=vy*dt,dist=Math.hypot(dx,dy),steps=Math.max(1,Math.ceil(dist/SUBSTEP));let crashed=false;for(let s=0;s<steps;s++){Gc.planeX+=dx/steps;Gc.planeY+=dy/steps;if(checkCollision(Gc)){crashed=true;break;}for(const f of Gc.floors){if(!f.passed&&Gc.planeY>f.y+f.thickness){f.passed=true;Gc.score+=1;updateHud();if(Gc.score%10===0){sfx.milestone();milestone();}else sfx.floor();}}}Gc.cameraY=Gc.planeY-Gc.anchorY;Gc.trail.push({x:Gc.planeX,y:Gc.planeY});if(Gc.trail.length>10)Gc.trail.splice(0,Gc.trail.length-10);genAhead(Gc);if(crashed){setPhase('crashed');endHold();Gc.fragments=makeFragments(Gc);Gc.crashElapsed=0;Gc.overShown=false;try{navigator.vibrate?.(30);}catch{}sfx.impact();if(Gc.score>best){best=Gc.score;isNewBest=true;try{window.localStorage.setItem(BEST_KEY,String(best));}catch{}updateHud();}else isNewBest=false;}}else if(Gc.phase==='crashed'){if(Gc.crashElapsed<0.5){Gc.crashElapsed+=dt;for(const fr of Gc.fragments){fr.x+=fr.vx*dt;fr.y+=fr.vy*dt;fr.vx*=0.94;fr.vy*=0.94;fr.rot+=fr.vr*dt;}}else if(!Gc.overShown){Gc.overShown=true;setPhase('over');if(isNewBest)sfx.best();}}drawScene(ctx,Gc);}
+function loop(now){requestAnimationFrame(loop);const dt=Math.min((now-last)/1000,1/30);last=now;const Gc=G;if(Gc.phase==='ready')Gc.idleTime+=dt;if(Gc.phase==='playing'||Gc.phase==='starting'){if(Gc.phase==='starting'){Gc.startElapsed+=dt;const p=clamp(Gc.startElapsed/0.6,0,1);intro.style.opacity=String(1-p);intro.style.transform='translateY('+(-12*easeOutCubic(p))+'px)';if(Gc.startElapsed>=0.6)setPhase('playing');}Gc.elapsed+=dt;const deg=-90+Gc.angleIndex*22.5,a=deg*Math.PI/180,vx=Math.sin(a)*MAX_SPEED,vy=Math.max(Math.cos(a)*MAX_SPEED,MIN_VY),dx=vx*dt,dy=vy*dt,dist=Math.hypot(dx,dy),steps=Math.max(1,Math.ceil(dist/SUBSTEP));let crashed=false;for(let s=0;s<steps;s++){Gc.planeX+=dx/steps;Gc.planeY+=dy/steps;if(checkCollision(Gc)){crashed=true;break;}for(const f of Gc.floors){if(!f.passed&&Gc.planeY>f.y+f.thickness){f.passed=true;Gc.score+=1;updateHud();if(Gc.score%10===0){sfx.milestone();milestone();}else sfx.floor();}}}Gc.cameraY=Gc.planeY-Gc.anchorY;Gc.trail.push({x:Gc.planeX,y:Gc.planeY});if(Gc.trail.length>10)Gc.trail.splice(0,Gc.trail.length-10);genAhead(Gc);if(crashed){setPhase('crashed');endHold();Gc.fragments=makeFragments(Gc);Gc.impactFx=makeImpactFx(Gc);Gc.crashElapsed=0;Gc.overShown=false;try{navigator.vibrate?.(30);}catch{}sfx.impact();if(Gc.score>best){best=Gc.score;isNewBest=true;try{window.localStorage.setItem(BEST_KEY,String(best));}catch{}updateHud();}else isNewBest=false;}}else if(Gc.phase==='crashed'){if(Gc.crashElapsed<IMPACT_DURATION){Gc.crashElapsed+=dt;for(const fr of Gc.fragments){fr.x+=fr.vx*dt;fr.y+=fr.vy*dt;fr.vx*=0.94;fr.vy*=0.94;fr.rot+=fr.vr*dt;}}else if(!Gc.overShown){Gc.overShown=true;Gc.impactFx=null;setPhase('over');if(isNewBest)sfx.best();}}drawScene(ctx,Gc);}
 function sideFromEvent(e){const rect=stage.getBoundingClientRect();return e.clientX-rect.left<rect.width/2?-1:1;}
 stage.addEventListener('pointerdown',e=>{if(G.phase==='over'||G.phase==='crashed'||!e.isPrimary)return;sfx.resume();hold.pointerId=e.pointerId;try{stage.setPointerCapture(e.pointerId);}catch{}beginHold(sideFromEvent(e));});
 stage.addEventListener('pointermove',e=>{if(hold.pointerId!==e.pointerId||!['playing','ready','starting'].includes(G.phase))return;const dir=sideFromEvent(e);if(dir!==hold.side)beginHold(dir);});
