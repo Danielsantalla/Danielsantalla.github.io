@@ -60,7 +60,7 @@ function skinLayers(s){
 }
 let svgSerial=0;
 function skinSvg(id){const s=SKIN_MAP[id]||SKINS[0],clip='skinClip'+(++svgSerial),layers=skinLayers(s).map(l=>'<path d="'+l.d+'" fill="'+l.fill+'" stroke="'+l.stroke+'" stroke-width="'+l.width+'"/>').join('');
-return '<svg aria-hidden="true" viewBox="0 0 56 56" xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="'+clip+'"><path d="'+s[5]+'"/></clipPath><pattern id="'+clip+'Shadow" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 0h1.5v1.5H0zM2 2h1.5v1.5H2z" fill="#555"/></pattern></defs><path d="'+s[5]+'" fill="url(#'+clip+'Shadow)" transform="translate(7 8)"/><g transform="translate(4 4)" stroke-linejoin="round" stroke-linecap="round"><path d="'+s[5]+'" fill="'+s[3]+'"/><g clip-path="url(#'+clip+')">'+layers+'</g><path d="'+s[5]+'" fill="none" stroke="#111" stroke-width="2.8"/></g></svg>';}
+return '<svg aria-hidden="true" viewBox="0 0 56 56" xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="'+clip+'"><path d="'+s[5]+'"/></clipPath><pattern id="'+clip+'Shadow" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 0h1.5v1.5H0zM2 2h1.5v1.5H2z" fill="#555"/></pattern></defs><path d="'+s[5]+'" fill="url(#'+clip+'Shadow)" transform="translate(-1 10)"/><g transform="translate(4 4)" stroke-linejoin="round" stroke-linecap="round"><path d="'+s[5]+'" fill="'+s[3]+'"/><g clip-path="url(#'+clip+')">'+layers+'</g><path d="'+s[5]+'" fill="none" stroke="#111" stroke-width="2.8"/></g></svg>';}
 const skinCache={};
 function drawSkin(ctx,id,damaged=false){
   const s=SKIN_MAP[id]||SKINS[0];
@@ -123,7 +123,7 @@ function collectCoins(G,progress,dt=0){
 }
 function drawCoins(ctx,G){
   ctx.save();const shadow=ditherPattern(ctx);
-  if(shadow){ctx.fillStyle=shadow;ctx.beginPath();for(const c of G.coins){if(c.collected)continue;const y=c.y-G.cameraY;if(y<-10||y>G.H+10)continue;ctx.moveTo(c.x+9,y+4);ctx.arc(c.x+3,y+4,6,0,Math.PI*2);}ctx.fill();}
+  if(shadow){ctx.fillStyle=shadow;ctx.beginPath();for(const c of G.coins){if(c.collected)continue;const y=c.y-G.cameraY;if(y<-10||y>G.H+10)continue;ctx.moveTo(c.x+1,y+6);ctx.arc(c.x-5,y+6,6,0,Math.PI*2);}ctx.fill();}
   for(const c of G.coins){if(c.collected)continue;const y=c.y-G.cameraY;if(y<-10||y>G.H+10)continue;ctx.beginPath();ctx.arc(c.x,y,6,0,Math.PI*2);ctx.fillStyle='#F2C548';ctx.fill();}
   for(const c of G.coinFx){const t=clamp(c.t/.28,0,1);ctx.globalAlpha=1-t;ctx.strokeStyle='#F2C548';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(c.x,c.y-G.cameraY,7+12*t,0,Math.PI*2);ctx.stroke();}
   ctx.restore();
@@ -211,7 +211,7 @@ function ditherPattern(ctx){
 function drawFloorLayer(ctx,G,shadow=false){
   const pattern=shadow?ditherPattern(ctx):null;if(shadow&&!pattern)return;
   ctx.save();ctx.fillStyle=shadow?pattern:'#111111';
-  const dx=shadow?4:0,dy=shadow?5:0;
+  const dx=shadow?-6:0,dy=shadow?7:0;
   for(const f of G.floors){const off=floorOffset(f,G.elapsed);for(const r of f.rects){
     if(r.w<=0)continue;const ry=f.y+(r.dy||0),rh=r.h||f.thickness,sy=ry-G.cameraY;
     if(sy>G.H+30||sy+rh<-30)continue;
@@ -224,7 +224,7 @@ function drawFloorLayer(ctx,G,shadow=false){
 function drawPlaneShadow(ctx,G,x,y,rotation,jiggle,scale){
   const pattern=ditherPattern(ctx);if(!pattern)return;
   const skin=SKIN_MAP[G.skin]||SKINS[0];
-  ctx.save();ctx.translate(x+4,y+5);ctx.rotate(rotation);ctx.translate(jiggle.x,jiggle.y);ctx.scale(scale*jiggle.sx,scale*jiggle.sy);
+  ctx.save();ctx.translate(x-6,y+7);ctx.rotate(rotation);ctx.translate(jiggle.x,jiggle.y);ctx.scale(scale*jiggle.sx,scale*jiggle.sy);
   ctx.fillStyle=pattern;
   if(typeof Path2D==='undefined'||skin[0]==='classic'){
     ctx.beginPath();ctx.moveTo(0,14);ctx.lineTo(11,-4);ctx.lineTo(3,-8);ctx.lineTo(0,-6);ctx.lineTo(-3,-8);ctx.lineTo(-11,-4);ctx.closePath();ctx.fill();
@@ -243,7 +243,7 @@ if(G.coins)drawCoins(ctx,G);
 if(G.trailEnabled&&G.trail.length>1&&G.phase!=='crashed'&&G.phase!=='over'){const n=G.trail.length;for(let i=0;i<n;i++){const t=G.trail[i],sy=t.y-G.cameraY,frac=n<=1?1:i/(n-1),radius=0.5+frac*1.5,trailFade=G.phase==='starting'?clamp((G.startElapsed-0.3)/0.3,0,1):1;ctx.globalAlpha=(0.2+frac*0.6)*trailFade;ctx.fillStyle='#B8B8B8';ctx.beginPath();ctx.arc(t.x,sy,radius,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=1;}
 if(G.damageFx)drawDamageFx(ctx,G);
 if(G.impactFx)drawImpactFx(ctx,G);
-if(G.fragments.length){const shadow=ditherPattern(ctx);if(shadow){ctx.save();ctx.fillStyle=shadow;for(const fr of G.fragments){ctx.save();ctx.translate(fr.x+3,fr.y-G.cameraY+4);ctx.rotate(fr.rot);ctx.beginPath();ctx.moveTo(fr.pts[0][0],fr.pts[0][1]);for(let i=1;i<fr.pts.length;i++)ctx.lineTo(fr.pts[i][0],fr.pts[i][1]);ctx.closePath();ctx.fill();ctx.restore();}ctx.restore();}ctx.fillStyle='#111111';for(const fr of G.fragments){const sy=fr.y-G.cameraY;ctx.save();ctx.translate(fr.x,sy);ctx.rotate(fr.rot);ctx.beginPath();ctx.moveTo(fr.pts[0][0],fr.pts[0][1]);for(let i=1;i<fr.pts.length;i++)ctx.lineTo(fr.pts[i][0],fr.pts[i][1]);ctx.closePath();ctx.fill();ctx.restore();}return;}
+if(G.fragments.length){const shadow=ditherPattern(ctx);if(shadow){ctx.save();ctx.fillStyle=shadow;for(const fr of G.fragments){ctx.save();ctx.translate(fr.x-5,fr.y-G.cameraY+6);ctx.rotate(fr.rot);ctx.beginPath();ctx.moveTo(fr.pts[0][0],fr.pts[0][1]);for(let i=1;i<fr.pts.length;i++)ctx.lineTo(fr.pts[i][0],fr.pts[i][1]);ctx.closePath();ctx.fill();ctx.restore();}ctx.restore();}ctx.fillStyle='#111111';for(const fr of G.fragments){const sy=fr.y-G.cameraY;ctx.save();ctx.translate(fr.x,sy);ctx.rotate(fr.rot);ctx.beginPath();ctx.moveTo(fr.pts[0][0],fr.pts[0][1]);for(let i=1;i<fr.pts.length;i++)ctx.lineTo(fr.pts[i][0],fr.pts[i][1]);ctx.closePath();ctx.fill();ctx.restore();}return;}
 const deg=-90+G.angleIndex*22.5,a=deg*Math.PI/180,sx=G.planeX,sy=G.planeY-G.cameraY;let planeScale=1;if(G.phase==='ready')planeScale=1+0.015*(1-Math.cos(2*Math.PI*G.idleTime/2.5));else if(G.phase==='starting')planeScale=1+(G.transitionStartScale-1)*(1-easeOutCubic(Math.min(G.startElapsed/0.1,1)));const damageAge=G.damageFx?.t??Infinity,jiggle=damageJiggle(damageAge);
 drawPlaneShadow(ctx,G,sx,sy,-a+jiggle.rotation,jiggle,planeScale);
 ctx.save();ctx.translate(sx,sy);ctx.rotate(-a+jiggle.rotation);ctx.translate(jiggle.x,jiggle.y);ctx.scale(planeScale*jiggle.sx,planeScale*jiggle.sy);
