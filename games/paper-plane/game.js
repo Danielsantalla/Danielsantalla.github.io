@@ -355,9 +355,16 @@ function mountGame(){
  let progress=loadProgress(),G=createState(WORLD_WIDTH,VIEW_HEIGHT,(Date.now()^0x9e3779b9)>>>0),best=loadBest(),isNewBest=false,hold={timer:null,side:0,pointerId:null,key:null},scoreAnim=null,ringAnim=null,offers=[],touches=new Set();
  initRun(G,progress);
  if(typeof PaperPlaneGhostWorld!=='undefined')ghostWorld=new PaperPlaneGhostWorld();
- const pilotForm=$('pilot-form'),pilotInput=$('pilot-name');pilotInput.value=ghostWorld?.name||'';
- function savePilotName(){if(ghostWorld){pilotInput.value=ghostWorld.setName(pilotInput.value);}else pilotInput.value=pilotInput.value.trim().slice(0,16);}
- pilotInput.addEventListener('blur',savePilotName);pilotForm.addEventListener('submit',e=>{e.preventDefault();savePilotName();pilotInput.blur();});
+ const pilotForm=$('pilot-form'),pilotInput=$('pilot-name'),pilotFooter=$('pilot-footer'),pilotDisplay=$('pilot-display'),pilotEdit=$('pilot-edit');
+ let pilotName=ghostWorld?.name||'';
+ function renderPilotName(){pilotDisplay.textContent=pilotName||'Set pilot name';}
+ function closePilot(){pilotInput.blur();pilotForm.hidden=true;pilotInput.value=pilotName;}
+ function savePilotName(){pilotName=ghostWorld?ghostWorld.setName(pilotInput.value):pilotInput.value.trim().slice(0,16);renderPilotName();closePilot();}
+ pilotEdit.addEventListener('click',()=>{if(G.phase!=='ready'||!collection.hidden)return;endHold();pilotInput.value=pilotName;pilotForm.hidden=false;try{pilotInput.focus({preventScroll:true});}catch{pilotInput.focus();}});
+ $('pilot-cancel').addEventListener('click',closePilot);
+ pilotForm.addEventListener('click',e=>{if(e.target===pilotForm)closePilot();});
+ pilotForm.addEventListener('submit',e=>{e.preventDefault();savePilotName();});
+ renderPilotName();
  const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
  const motion=new WeakMap(),counters=new Map();
  const ease='cubic-bezier(.2,.75,.25,1)',spring='cubic-bezier(.22,1.45,.42,1)';
@@ -391,7 +398,7 @@ function mountGame(){
    if(card){animate(card,[{transform:'scale(.97)',backgroundColor:'#fff5cf',borderColor:'#111'},{transform:'scale(1.025)',offset:.35,backgroundColor:'#fff8dc',borderColor:'#111'},{transform:'scale(1)'}],{duration:480,easing:ease});punch(card.querySelector('svg'),1.18,350);const last=card.querySelector('.levels i.filled:last-of-type')||Array.from(card.querySelectorAll('.levels i.filled')).pop();if(last)punch(last,1.45,300);}
    punch($('over-wallet'),1.10,260);playPurchase();showToast(message);
  }
- function introMotion(){enter(intro.querySelector('h1'),0,11,360);enter(intro.querySelector('.subtitle'),85,8,320);enter(intro.querySelector('.instruction'),155,6,320);animate($('ready-collection'),[{opacity:0,transform:'translate(-50%,7px)'},{opacity:1,transform:'translate(-50%,0)'}],{duration:300,delay:150,fill:'backwards'});enter(hud,40, -6,290);}
+ function introMotion(){enter(intro.querySelector('h1'),0,11,360);enter(intro.querySelector('.subtitle'),85,8,320);enter(intro.querySelector('.instruction'),155,6,320);animate($('ready-collection'),[{opacity:0,transform:'translate(-50%,7px)'},{opacity:1,transform:'translate(-50%,0)'}],{duration:300,delay:150,fill:'backwards'});enter(pilotFooter,170,5,280);enter(hud,40, -6,290);}
  function resultsMotion(){enter(over,0,0,150);enter(over.querySelector('.over-title'),35,7,250);enter(overScore,80,12,360);enter(over.querySelector('.result-meta'),135,6,260);if(isNewBest){enter(newBestEl,230,4,280);punch(newBestEl,1.12,360);}enter(retry,160,8,290);const sections=over.querySelectorAll('.over-inner section');sections.forEach((el,i)=>enter(el,210+i*90,10,300));$('upgrades').querySelectorAll('.upgrade').forEach((el,i)=>enter(el,240+i*40,5,260));$('shop').querySelectorAll('.offer').forEach((el,i)=>enter(el,320+i*45,6,280));enter($('collection-button'),435,6,260);
    countTo(overScore,G.score,formatScore,550,0);countTo($('earned'),G.runCoins,n=>'+'+n,450,0);
  }
@@ -440,9 +447,9 @@ function mountGame(){
  }
  function openCollection(){if(!['ready','over'].includes(G.phase)||!collection.hidden)return;endHold();collectionEpoch++;collectionClosing=false;renderCollection();collection.hidden=false;animate(collection,[{opacity:0},{opacity:1}],{duration:160});animate(collection.querySelector('.collection-panel'),[{opacity:0,transform:'translateY(12px) scale(.96)'},{opacity:1,transform:'translateY(0) scale(1)'}],{duration:310,easing:spring});collectionGrid.querySelectorAll('.collection-item').forEach((el,i)=>enter(el,35+Math.min(i,14)*13,5,220));}
  function closeCollection(immediate=false){if(collection.hidden)return;const epoch=++collectionEpoch;collectionClosing=true;const hide=()=>{if(epoch===collectionEpoch){collection.hidden=true;collectionClosing=false;cancelMotion(collection);cancelMotion(collection.querySelector('.collection-panel'));}};if(immediate===true||reduced){hide();return;}animate(collection.querySelector('.collection-panel'),[{transform:'scale(1)'},{transform:'translateY(6px) scale(.97)'}],{duration:145,fill:'forwards'});const a=animate(collection,[{opacity:1},{opacity:0}],{duration:155,fill:'forwards'});if(a)a.finished.then(hide,()=>{});else hide();}
- function setPhase(p){if(p==='starting'&&G.phase==='ready'){savePilotName();pilotInput.blur();}G.phase=p;pilotForm.hidden=p!=='ready';$('ghost-status').hidden=p!=='ready';intro.hidden=p!=='ready'&&p!=='starting';hud.hidden=p==='over';over.hidden=p!=='over';$('ready-collection').hidden=p!=='ready';abilities.hidden=p==='over'||p==='ready';if(p==='over'){overScore.textContent=formatScore(G.score);overBest.textContent='BEST '+formatScore(best);newBestEl.hidden=!isNewBest;offers=makeOffers(progress);renderShop();resultsMotion();}updateHud();if(p==='ready')introMotion();}
+ function setPhase(p){G.phase=p;closePilot();pilotFooter.hidden=p!=='ready';intro.hidden=p!=='ready'&&p!=='starting';hud.hidden=p==='over';over.hidden=p!=='over';$('ready-collection').hidden=p!=='ready';abilities.hidden=p==='over'||p==='ready';if(p==='over'){overScore.textContent=formatScore(G.score);overBest.textContent='BEST '+formatScore(best);newBestEl.hidden=!isNewBest;offers=makeOffers(progress);renderShop();resultsMotion();}updateHud();if(p==='ready')introMotion();}
  function endHold(){if(hold.timer!==null){clearInterval(hold.timer);hold.timer=null;}hold.pointerId=null;hold.key=null;}
- function doStep(dir){if(document.activeElement===pilotInput||!collection.hidden||G.phase==='crashed'||G.phase==='over')return;if(G.phase==='ready'){sfx.resume();G.transitionStartScale=1+0.015*(1-Math.cos(2*Math.PI*G.idleTime/2.5));G.startElapsed=0;setPhase('starting');}const ni=clamp(G.angleIndex+dir,0,8);if(ni!==G.angleIndex){G.angleIndex=ni;sfx.click();}}
+ function doStep(dir){if(!pilotForm.hidden||!collection.hidden||G.phase==='crashed'||G.phase==='over')return;if(G.phase==='ready'){sfx.resume();G.transitionStartScale=1+0.015*(1-Math.cos(2*Math.PI*G.idleTime/2.5));G.startElapsed=0;setPhase('starting');}const ni=clamp(G.angleIndex+dir,0,8);if(ni!==G.angleIndex){G.angleIndex=ni;sfx.click();}}
  function beginHold(dir){const pid=hold.pointerId,k=hold.key;endHold();hold.pointerId=pid;hold.key=k;hold.side=dir;doStep(dir);hold.timer=setInterval(()=>doStep(dir),REPEAT_MS);}
  function activateBrake(){if(!['starting','playing'].includes(G.phase)||!G.brakeReady)return;G.brakeReady=false;G.brakeTime=1.5;sfx.tone(440,.14,.07);updateHud();}
  function resetGame(){ghostWorld?.nextRun();endHold();touches.clear();closeCollection(true);clearToast();counters.clear();stage.querySelectorAll('.heart-ghost').forEach(e=>e.remove());previousMagnet=null;cancelMotion(scoreEl);cancelMotion(over);scoreAnim?.cancel();ringAnim?.cancel();scoreEl.style.transform='';ring.style.transform='';ring.style.opacity='0';const old=G;G=createState(old.W,old.H,(Date.now()^Math.floor(Math.random()*1e9))>>>0);G.dpr=old.dpr;G.trailEnabled=TRAIL_ON;initRun(G,progress);isNewBest=false;intro.style.opacity='';intro.style.transform='';setPhase('ready');}
@@ -487,7 +494,7 @@ function mountGame(){
  stage.addEventListener('touchstart',suppressPlayTouch,{passive:false});
  stage.addEventListener('touchmove',suppressPlayTouch,{passive:false});
  stage.addEventListener('pointerdown',e=>{
-   if(e.target.closest('button,input,#pilot-form')||!collection.hidden||G.phase==='over'||G.phase==='crashed')return;
+   if(e.target.closest('button,input,#pilot-form')||!pilotForm.hidden||!collection.hidden||G.phase==='over'||G.phase==='crashed')return;
    suppressNativeGesture(e);
    touches.add(e.pointerId);if(!e.isPrimary||touches.size>1){activateBrake();return;}
    sfx.resume();hold.pointerId=e.pointerId;try{stage.setPointerCapture(e.pointerId);}catch{}beginHold(sideFromEvent(e));
@@ -496,7 +503,7 @@ function mountGame(){
  const onPointerEnd=e=>{touches.delete(e.pointerId);if(hold.pointerId===e.pointerId)endHold();};
  for(const type of ['pointerup','pointercancel','lostpointercapture'])stage.addEventListener(type,onPointerEnd);
  window.addEventListener('pointerup',onPointerEnd);window.addEventListener('pointercancel',onPointerEnd);
- window.addEventListener('keydown',e=>{if(e.key==='Escape'){if(document.activeElement===pilotInput){pilotInput.blur();return;}closeCollection();return;}if(!collection.hidden||e.target?.closest?.('button,input,#pilot-form'))return;if(e.code==='Space'&&['playing','starting'].includes(G.phase)){e.preventDefault();activateBrake();return;}if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;e.preventDefault();if(G.phase==='over'||G.phase==='crashed'||hold.key===e.key)return;sfx.resume();hold.key=e.key;beginHold(e.key==='ArrowLeft'?-1:1);});
+ window.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!pilotForm.hidden){closePilot();return;}closeCollection();return;}if(!pilotForm.hidden||!collection.hidden||e.target?.closest?.('button,input,#pilot-form'))return;if(e.code==='Space'&&['playing','starting'].includes(G.phase)){e.preventDefault();activateBrake();return;}if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;e.preventDefault();if(G.phase==='over'||G.phase==='crashed'||hold.key===e.key)return;sfx.resume();hold.key=e.key;beginHold(e.key==='ArrowLeft'?-1:1);});
  window.addEventListener('keyup',e=>{if(e.key===hold.key)endHold();});
  window.addEventListener('pagehide',()=>ghostWorld?.leave(G,performance.now()));window.addEventListener('blur',()=>{endHold();touches.clear();});document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'){endHold();touches.clear();}});
  retry.addEventListener('click',()=>{sfx.resume();sfx.click();resetGame();});$('collection-button').addEventListener('click',openCollection);$('ready-collection').addEventListener('click',openCollection);$('close-collection').addEventListener('click',closeCollection);
