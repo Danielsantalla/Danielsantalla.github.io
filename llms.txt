@@ -7,14 +7,15 @@
 - [Visual portfolio](https://danielsantalla.com/portfolio/)
 - [Party Animals](https://danielsantalla.com/work/party-animals/)
 - [LEGO Party!](https://danielsantalla.com/work/lego-party/)
-- [Desktop Fishes](https://danielsantalla.com/work/desktop-fishes/)
+- [Desktop Fishes](https://danielsantalla.com/work/desktop-fishes/): Windows idle desktop aquarium game on Steam, released November 13, 2025. Fish breeding, rare mutations, over 10,000 genetic combinations, accessories and desktop overlay or wallpaper mode.
 - [Art Studio VR](https://danielsantalla.com/work/art-studio-vr/)
 
 ## Tutorials and games
 - [Under 60 Sec Unity tutorials](https://danielsantalla.com/tutorials/)
 - [Playground](https://danielsantalla.com/playground/)
 - [Paper Plane](https://danielsantalla.com/playground/paper-plane/)
-- [Desktop Fishes press kit](https://danielsantalla.com/desktop-fishes/press-kit/)
+- [Desktop Fishes press kit](https://danielsantalla.com/desktop-fishes/press-kit/): official game facts, publisher credits and media resources.
+- [Desktop Fishes on Steam](https://store.steampowered.com/app/3618880/Desktop_Fishes/): official store listing.
 
 ## Profiles
 - [LinkedIn](https://www.linkedin.com/in/danielsantalla/)
