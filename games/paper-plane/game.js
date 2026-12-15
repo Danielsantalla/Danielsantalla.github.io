@@ -272,27 +272,29 @@ function screenDitherPattern(ctx,dpr,color='#555'){
 function fillScreenDither(ctx,dpr,path){
  const pattern=screenDitherPattern(ctx,dpr);if(!pattern)return;ctx.fillStyle=pattern;if(path)ctx.fill(path);else ctx.fill();
 }
-// Use exactly the same cached tile, scale and pixel-snapped object origin as
-// coins and ledges. Clip the rotating silhouette first, then paint the
-// unrotated stipple in the same coordinate system as those objects.
+// Draw a single transformed silhouette in the same unrotated coordinate
+// system as coins and ledges. Avoid a rotated clip + separate pattern fill,
+// which can introduce raster seams on fractional angles.
 function drawPlaneShadow(ctx,G,x,y,rotation,jiggle,scale){
  const dpr=G.dpr||1,pattern=objectDitherPattern(ctx,dpr);if(!pattern)return;
  const skin=SKIN_MAP[G.skin]||SKINS[0],sx=scale*jiggle.sx,sy=scale*jiggle.sy;
+ const p=stableRenderOrigin(G,x,y),c=Math.cos(rotation),s=Math.sin(rotation);
+ const tx=x+shadowSettings.x-p.x+c*jiggle.x-s*jiggle.y,ty=y+shadowSettings.y-p.y+s*jiggle.x+c*jiggle.y;
+ const a=c*sx,b=s*sx,d=c*sy,e=-s*sy;
  ctx.save();
  try{
-   ctx.translate(x+shadowSettings.x,y+shadowSettings.y);ctx.rotate(rotation);ctx.translate(jiggle.x,jiggle.y);ctx.scale(sx,sy);
-   if(typeof Path2D==='undefined'||skin[0]==='classic'){
-     ctx.beginPath();ctx.moveTo(0,14);ctx.lineTo(11,-4);ctx.lineTo(3,-8);ctx.lineTo(0,-6);ctx.lineTo(-3,-8);ctx.lineTo(-11,-4);ctx.closePath();ctx.clip();
-   }else{
+   ctx.translate(p.x,p.y);ctx.fillStyle=pattern;
+   if(skin[0]!=='classic'&&typeof Path2D!=='undefined'&&typeof DOMMatrix!=='undefined'&&typeof Path2D.prototype.addPath==='function'){
      let art=skinCache[skin[0]];if(!art)art=skinCache[skin[0]]={outline:new Path2D(skin[5]),layers:skinLayers(skin).map(l=>({...l,path:new Path2D(l.d)}))};
-     ctx.scale(.55,.55);ctx.translate(-24,-24);ctx.clip(art.outline);
+     const shape=new Path2D();
+     const matrix=new DOMMatrix([a,b,e,d,tx,ty]).scale(.55,.55).translate(-24,-24);
+     shape.addPath(art.outline,matrix);ctx.fill(shape);
+   }else{
+     // Classic path (also the compatibility fallback), transformed directly
+     // rather than rotating the canvas or the pattern.
+     const points=[[0,14],[11,-4],[3,-8],[0,-6],[-3,-8],[-11,-4]];
+     ctx.beginPath();for(let i=0;i<points.length;i++){const [u,v]=points[i],px=a*u+e*v+tx,py=b*u+d*v+ty;if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}ctx.closePath();ctx.fill();
    }
-   // Canvas clipping is fixed in device space. Reuse the obstacle/coin
-   // drawing transform without scaling, rotating or mutating their tile.
-   const p=stableRenderOrigin(G,x,y),px=Math.round((p.x-G.wallL)*dpr),py=Math.round(p.y*dpr);
-   ctx.setTransform(dpr,0,0,dpr,px,py);
-   ctx.fillStyle=pattern;
-   ctx.fillRect(-px/dpr,-py/dpr,ctx.canvas.width/dpr,ctx.canvas.height/dpr);
  }finally{ctx.restore();}
 }
 // Cosmetic remote planes, drawn behind the local obstacles and never registered as colliders.
