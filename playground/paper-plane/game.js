@@ -80,7 +80,8 @@ const SKINS=[
 ["crown","Crown",175,"#F1C555","#fff","M24 45L8 35L3 9L16 18L24 3L32 18L45 9L40 35Z",[["M8 30H40V35L24 45L8 35Z","#F7DE89","none",0],["M8 30H40","none","#111",1.7],["M24 18L29 24L24 29L19 24Z","#E77B72","none",0],["M10 25a2 2 0 1 0 4 0a2 2 0 1 0 -4 0","#EAF3E4","none",0],["M34 25a2 2 0 1 0 4 0a2 2 0 1 0 -4 0","#EAF3E4","none",0]]],
 ["mask","Mask",145,"#36363E","#fff","M24 44L14 33L4 25L3 7L17 14L24 9L31 14L45 7L44 25L34 33Z",[["M6 19L19 24L18 30L8 26ZM42 19L29 24L30 30L40 26Z","#E8EEF1","none",0],["M24 25L29 34L24 44L19 34Z","#646674","none",0],["M24 9V20","none","#B8BBC5",1.8]]],
 ["dino","Dino",150,"#85C77A","#fff","M24 44L9 36L7 23L3 15L10 14L10 5L19 12L24 3L29 12L38 5L38 14L45 15L41 23L39 36Z",[["M12 28Q24 18 36 28L35 37L24 44L13 37Z","#CDE7A2","none",0],["M15 31a2 2 0 1 0 4 0a2 2 0 1 0 -4 0","#111","none",0],["M29 31a2 2 0 1 0 4 0a2 2 0 1 0 -4 0","#111","none",0],["M20 38H28","none","#111",1.7]]],
-["rubberduck","Duck",110,"#F8D05D","#fff","M24 45Q9 44 8 34L2 24L11 22L13 11Q18 3 27 5Q37 6 38 17L46 23L40 29Q42 43 24 45Z",[["M38 17L46 23L40 29L33 25Z","#F19247","none",0],["M12 31Q24 21 31 33Q24 41 12 31Z","#E9AB3E","none",0],["M28.7 17a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0 -4.6 0","#111","none",0],["M8 34Q24 44 40 34","none","#E9AB3E",1.5]]]
+["rubberduck","Duck",110,"#F8D05D","#fff","M24 45Q9 44 8 34L2 24L11 22L13 11Q18 3 27 5Q37 6 38 17L46 23L40 29Q42 43 24 45Z",[["M38 17L46 23L40 29L33 25Z","#F19247","none",0],["M12 31Q24 21 31 33Q24 41 12 31Z","#E9AB3E","none",0],["M28.7 17a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0 -4.6 0","#111","none",0],["M8 34Q24 44 40 34","none","#E9AB3E",1.5]]],
+["cursor","Cursor",80,"#fff","#fff","M22.58 44L38.27 16.82L26.77 19.53L27.91 4.41L21.13 4L20.25 18.69L9.73 12.61Z",[],"M9.48 4L9.48 37.97L18.79 29.21L25.92 44L32.49 40.71L25.37 26.47L38.52 26.47Z"]
 ];
 const SKIN_MAP=Object.fromEntries(SKINS.map(s=>[s[0],s]));
 const UPGRADE_LIST=[
@@ -116,10 +117,10 @@ function skinLayers(s){
 const skinPreviewSize=Object.freeze({shop:38,collection:32,rank:27});
 let svgSerial=0;
 function skinSvg(id,displaySize=skinPreviewSize.shop){
- const k=displaySize/56,s=SKIN_MAP[id]||SKINS[0],clip='skinClip'+(++svgSerial),shadow=clip+'Shadow',mask=clip+'Silhouette',d=shadowOffset();
+ const k=displaySize/56,s=SKIN_MAP[id]||SKINS[0],outline=s[7]||s[5],clip='skinClip'+(++svgSerial),shadow=clip+'Shadow',mask=clip+'Silhouette',d=shadowOffset();
  const layers=skinLayers(s).map(l=>'<path d="'+l.d+'" fill="'+l.fill+'" stroke="'+l.stroke+'" stroke-width="'+l.width+'"/>').join('');
  const shadowTransform='translate('+(4*k+d.x)+' '+(4*k+d.y)+') scale('+k+')';
- return '<svg aria-hidden="true" viewBox="0 0 '+displaySize+' '+displaySize+'" overflow="visible" xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="'+clip+'"><path d="'+s[5]+'"/></clipPath><clipPath id="'+mask+'" clipPathUnits="userSpaceOnUse"><path d="'+s[5]+'" transform="'+shadowTransform+'"/></clipPath><pattern id="'+shadow+'" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 0h1.5v1.5H0zM2 2h1.5v1.5H2z" fill="#555"/></pattern></defs><rect x="-6" y="-6" width="'+(displaySize+12)+'" height="'+(displaySize+12)+'" fill="url(#'+shadow+')" clip-path="url(#'+mask+')" class="skin-shadow"/><g transform="scale('+k+') translate(4 4)" stroke-linejoin="round" stroke-linecap="round"><path d="'+s[5]+'" fill="'+s[3]+'"/><g clip-path="url(#'+clip+')">'+layers+'</g><path d="'+s[5]+'" fill="none" stroke="#111" stroke-width="2.8"/></g></svg>';
+ return '<svg aria-hidden="true" viewBox="0 0 '+displaySize+' '+displaySize+'" overflow="visible" xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="'+clip+'"><path d="'+outline+'"/></clipPath><clipPath id="'+mask+'" clipPathUnits="userSpaceOnUse"><path d="'+outline+'" transform="'+shadowTransform+'"/></clipPath><pattern id="'+shadow+'" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 0h1.5v1.5H0zM2 2h1.5v1.5H2z" fill="#555"/></pattern></defs><rect x="-6" y="-6" width="'+(displaySize+12)+'" height="'+(displaySize+12)+'" fill="url(#'+shadow+')" clip-path="url(#'+mask+')" class="skin-shadow"/><g transform="scale('+k+') translate(4 4)" stroke-linejoin="round" stroke-linecap="round"><path d="'+outline+'" fill="'+s[3]+'"/><g clip-path="url(#'+clip+')">'+layers+'</g><path d="'+outline+'" fill="none" stroke="#111" stroke-width="2.8"/></g></svg>';
 }
 const skinCache={};
 function drawSkin(ctx,id,damaged=false){
