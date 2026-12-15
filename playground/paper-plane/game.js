@@ -730,7 +730,7 @@ function mountGame(){
    }
    if(fx.end!==null){const elapsed=now-fx.end;earnedLabel.style.opacity=String(1-clamp((elapsed-1900)/350,0,1));if(elapsed>=2250)finishResultReward();}
  }
- function resultsMotion(){enter(over,0,0,150);enter(over.querySelector('.over-title'),35,7,250);enter(overScore,80,12,360);enter(over.querySelector('.result-meta'),135,6,260);if(isNewBest){enter(newBestEl,230,4,280);punch(newBestEl,1.12,360);}enter(retry,160,8,290);const sections=over.querySelectorAll('.over-inner section');sections.forEach((el,i)=>enter(el,210+i*90,10,300));$('upgrades').querySelectorAll('.upgrade').forEach((el,i)=>enter(el,240+i*40,5,260));$('shop').querySelectorAll('.offer').forEach((el,i)=>enter(el,320+i*45,6,280));enter($('over-nav'),435,6,260);enter($('more-games'),495,6,260);enter($('result-rank'),190,4,260);
+ function resultsMotion(){enter(over,0,0,150);enter(over.querySelector('.over-title'),35,7,250);enter(overScore,80,12,360);enter(over.querySelector('.result-meta'),135,6,260);if(isNewBest){enter(newBestEl,230,4,280);punch(newBestEl,1.12,360);}enter($('result-actions'),160,8,290);const sections=over.querySelectorAll('.over-inner section');sections.forEach((el,i)=>enter(el,210+i*90,10,300));$('upgrades').querySelectorAll('.upgrade').forEach((el,i)=>enter(el,240+i*40,5,260));$('shop').querySelectorAll('.offer').forEach((el,i)=>enter(el,320+i*45,6,280));enter($('over-nav'),435,6,260);enter($('more-games'),495,6,260);enter($('result-rank'),190,4,260);
    countTo(overScore,G.score,formatScore,550,0);queueResultReward();
  }
  const coin='<span class="coin-icon" aria-hidden="true"></span>';
@@ -859,6 +859,36 @@ function mountGame(){
    }
  });
  window.addEventListener('pagehide',()=>ghostWorld?.leave(G,performance.now()));window.addEventListener('blur',()=>{endHold();touches.clear();arrowKeys.clear();});document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'){endHold();touches.clear();arrowKeys.clear();}});
+ const shareScoreButton=$('share-score');
+ let sharingScore=false;
+ shareScoreButton.addEventListener('click',async()=>{
+   if(G.phase!=='over'||sharingScore)return;
+   sharingScore=true;
+   const score=G.score,skin=G.skin;
+   const url='https://danielsantalla.com/playground/paper-plane/?utm_source=paper_plane_share';
+   const text='I scored '+score+' in Paper Plane! Can you beat my score?';
+   const message=text+'\n'+url;
+   gameAnalytics('score_share_open',{score,skin});
+   sfx.resume();sfx.click();
+   try{
+     if(typeof navigator.share==='function'){
+       try{
+         await navigator.share({title:'Paper Plane',text,url});
+         gameAnalytics('score_share_native',{score,skin});
+         return;
+       }catch(err){if(err?.name==='AbortError')return;}
+     }
+     if(navigator.clipboard?.writeText){
+       try{
+         await navigator.clipboard.writeText(message);
+         gameAnalytics('score_share_copy',{score,skin});
+         if(G.phase==='over')showToast('CHALLENGE COPIED');
+         return;
+       }catch{}
+     }
+     window.prompt('Copy your challenge:',message);
+   }finally{sharingScore=false;}
+ });
  retry.addEventListener('click',()=>{gameAnalytics('play_again',{previous_score:G.score});sfx.resume();sfx.click();resetGame();});$('collection-button').addEventListener('click',openCollection);$('ready-collection').addEventListener('click',openCollection);$('close-collection').addEventListener('click',closeCollection);
  collection.addEventListener('click',e=>{if(e.target===collection)closeCollection();});
  collectionGrid.addEventListener('click',e=>{const id=e.target.closest('[data-equip]')?.dataset.equip;if(collectionClosing||!id||!progress.owned.includes(id)||progress.equipped===id)return;progress.equipped=id;gameAnalytics('skin_equip',{skin:id});if(G.phase==='ready')G.skin=id;persist();renderCollection();sfx.resume();sfx.tone(880,.08,.05);punch(collectionGrid.querySelector('[data-equip="'+id+'"]'),1.09,280);});
