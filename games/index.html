@@ -9,6 +9,7 @@
   <meta name="robots" content="index,follow">
   <link rel="stylesheet" href="../style.css">
   <link rel="stylesheet" href="./games.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@700&amp;display=swap">
   <link rel="canonical" href="https://danielsantalla.com/games/">
   <meta property="og:title" content="Games &amp; Experiments | Daniel Santalla">
   <meta property="og:description" content="A little playground of independent games, VR experiments and tiny worlds.">
@@ -56,20 +57,26 @@
       <div class="games-grid">
         <a class="game-tile" href="./paper-plane/" aria-label="Play Paper Plane in your browser">
           <div class="game-art game-art--paper" aria-hidden="true">
-            <span class="paper-topline">001 / ARCADE</span>
-            <span class="paper-logo">paper<br>plane<span class="paper-dot">.</span></span>
-            <svg class="paper-scene" viewBox="0 0 600 340" preserveAspectRatio="xMidYMid slice" focusable="false">
-              <path class="paper-route" d="M490 -16 Q535 84 472 139 T478 265 T439 372" fill="none" stroke="#65635e" stroke-width="2.8" stroke-dasharray="6 13"/>
-              <g class="paper-airplane" stroke="#171717" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M420 106 L570 71 L488 163 L474 139 L450 158 L455 122 Z" fill="#fff"/>
-                <path d="M455 122 L570 71 L474 139" fill="none"/>
-                <path d="M488 163 L474 139 L450 158" fill="#d6d6d3"/>
+            <svg class="paper-scene" viewBox="0 0 600 337.5" preserveAspectRatio="xMidYMid slice" focusable="false">
+              <defs>
+                <pattern id="paper-grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="12" cy="12" r="1.5" fill="#e5e5e5"/></pattern>
+                <pattern id="paper-shadow" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 0h1.5v1.5H0zM2 2h1.5v1.5H2z" fill="#777"/></pattern>
+                <path id="paper-classic" d="M0 14L11-4 3-8 0-6-3-8-11-4Z"/>
+              </defs>
+              <rect width="600" height="338" fill="#fff"/>
+              <rect width="600" height="338" fill="url(#paper-grid)"/>
+              <g class="paper-airplane">
+                <g transform="translate(453 139) scale(3.5)">
+                  <use href="#paper-classic" transform="translate(-3 3)" fill="url(#paper-shadow)"/>
+                  <use href="#paper-classic" fill="#111"/>
+                  <path d="M0 12V-7" fill="none" stroke="#fff" stroke-width="1"/>
+                </g>
               </g>
-              <path d="M284 277 H376 L394 263 L412 277 H586" fill="none" stroke="#171717" stroke-width="9" stroke-linecap="square"/>
-              <path d="M294 337 L311 307 L329 337 Z M341 337 L359 307 L376 337 Z M386 337 L404 307 L421 337 Z" fill="#d95032" stroke="#171717" stroke-width="3"/>
-              <path d="M278 340 V298 H339" stroke="#171717" stroke-width="8" fill="none"/>
+              <g fill="#f2c548"><circle cx="452" cy="216" r="6"/><circle cx="452" cy="237" r="6"/></g>
+              <g fill="url(#paper-shadow)" transform="translate(-5 5)"><path d="M0 268H389Q395 268 395 274V281H0Z"/><path d="M504 268H600V281H504Q498 281 498 275V274Q498 268 504 268Z"/><path d="M0 318H155V332H0Z"/></g>
+              <g fill="#111"><path d="M0 268H389Q395 268 395 274V281H0Z"/><path d="M504 268H600V281H504Q498 281 498 275V274Q498 268 504 268Z"/><path d="M0 318H155V332H0Z"/></g>
             </svg>
-            <span class="paper-bottomline">HOW FAR CAN YOU FALL? &darr;</span>
+            <div class="paper-cover-copy"><span class="paper-cover-title">Paper plane</span><span class="paper-cover-tagline">How far can you fall?</span></div>
           </div>
           <div class="game-info">
             <div class="game-text"><span class="game-platform"><svg class="platform-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M5 7.5h14M5 16.5h14"/></svg>Browser game</span><h2>Paper Plane</h2><p>Dodge, dive, and beat your best run.</p></div>
