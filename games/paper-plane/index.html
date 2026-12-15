@@ -136,13 +136,16 @@ button:not(:disabled):active{transform:scale(.96)}
 .rank-tabs button[aria-pressed=true]{color:#fff;background:#111;border-color:#111}
 .rank-labels{display:flex;justify-content:space-between;color:#888;font-size:9px;font-weight:700;padding:0 4px}
 #rank-rows{min-height:0;max-height:300px;flex:0 1 auto;overflow-y:auto;overflow-x:hidden;touch-action:pan-y;overscroll-behavior-y:contain;scroll-snap-type:y proximity}
-.rank-row{height:30px;scroll-snap-align:start;display:flex;align-items:center;gap:6px;border-bottom:1px solid #eee;padding:0 4px;font-size:11px}
+.rank-row{height:30px;scroll-snap-align:start;display:flex;align-items:center;gap:6px;border-bottom:1px solid #eee;padding:0 4px 0 15px;font-size:11px}
 .rank-row .rank-pos{width:24px;color:#777;font-variant-numeric:tabular-nums}
 .rank-row .rank-art{width:27px;height:27px;flex:none}
 .rank-art svg{width:100%;height:100%;display:block}
 .rank-row .rank-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650}
 .rank-row .rank-score{font-weight:800;font-variant-numeric:tabular-nums}
 .rank-row.is-you{background:#efefef;border-radius:4px}
+.rank-row.is-you::before{content:"";position:absolute;left:3px;top:50%;width:7px;height:8px;background:#111;clip-path:polygon(0 0,100% 50%,0 100%);transform:translateY(-50%);pointer-events:none;animation:rank-pointer-bounce .85s ease-in-out infinite}
+@keyframes rank-pointer-bounce{0%,100%{transform:translate(0,-50%)}50%{transform:translate(3px,-50%)}}
+@media(prefers-reduced-motion:reduce){.rank-row.is-you::before{animation:none}}
 #rank-me .rank-row{height:34px;border:0}
 .rank-message{font-size:11px;color:#777;text-align:center;padding:24px 4px;line-height:1.5}
 #rank-record{background:#f4f4f4;border:1px solid #ddd;border-radius:5px;padding:8px;text-align:center;flex:none}#rank-record-score{font-size:11px;font-weight:800;letter-spacing:.065em}#rank-record-status{font-size:10px;color:#555;margin-top:4px;line-height:1.35}#rank-name-form{display:flex;flex-direction:column;gap:6px;flex:none}#rank-name-input{width:100%;height:34px;padding:6px 9px;border:1px solid #111;border-radius:4px;background:#fff;color:#111;font:16px inherit;font-size:16px;touch-action:manipulation;user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}#rank-name-save,#rank-continue{height:34px;flex:none;border:1px solid #111;border-radius:4px;background:#111;color:white;font-size:10px;font-weight:800;letter-spacing:.07em}#rank-continue:disabled{opacity:.4}#rank-me{flex:none}#rank-me:empty{display:none}.rank-row.is-you{position:relative;z-index:1}.rank-pos{font-variant-numeric:tabular-nums}
