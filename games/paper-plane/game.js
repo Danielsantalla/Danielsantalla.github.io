@@ -272,47 +272,27 @@ function screenDitherPattern(ctx,dpr,color='#555'){
 function fillScreenDither(ctx,dpr,path){
  const pattern=screenDitherPattern(ctx,dpr);if(!pattern)return;ctx.fillStyle=pattern;if(path)ctx.fill(path);else ctx.fill();
 }
-// Plane stipple is rasterized in backing-buffer pixels, just like the other
-// shadows. Its phase follows the pilot, but rotation and squash/stretch only
-// affect the silhouette, not the individual dots.
-const planeDitherCache=new WeakMap();
-function planeDitherTile(ctx,dpr){
- const n=Math.max(4,Math.round(4*dpr)),cached=planeDitherCache.get(ctx);
- if(cached?.size===n)return cached.pattern;
- if(typeof document==='undefined'||typeof ctx.createPattern!=='function')return null;
- const tile=document.createElement('canvas');tile.width=tile.height=n;
- const t=tile.getContext('2d');if(!t)return null;
- const half=Math.round(n/2),dot=Math.max(1,Math.min(n-half,Math.round(n*.375)));
- t.fillStyle='#555';t.fillRect(0,0,dot,dot);t.fillRect(half,half,dot,dot);
- const pattern=ctx.createPattern(tile,'repeat');if(!pattern?.setTransform)return null;
- planeDitherCache.set(ctx,{size:n,pattern});return pattern;
-}
+// Use exactly the same cached tile, scale and pixel-snapped object origin as
+// coins and ledges. Clip the rotating silhouette first, then paint the
+// unrotated stipple in the same coordinate system as those objects.
 function drawPlaneShadow(ctx,G,x,y,rotation,jiggle,scale){
+ const dpr=G.dpr||1,pattern=objectDitherPattern(ctx,dpr);if(!pattern)return;
  const skin=SKIN_MAP[G.skin]||SKINS[0],sx=scale*jiggle.sx,sy=scale*jiggle.sy;
- const tile=planeDitherTile(ctx,G.dpr||1);
- const pattern=tile||ditherPattern(ctx);if(!pattern)return;
- ctx.save();ctx.translate(x+shadowSettings.x,y+shadowSettings.y);ctx.rotate(rotation);ctx.translate(jiggle.x,jiggle.y);ctx.scale(sx,sy);
+ ctx.save();
  try{
-   const anchor=typeof ctx.getTransform==='function'?ctx.getTransform():null;
-   let outline=null;
+   ctx.translate(x+shadowSettings.x,y+shadowSettings.y);ctx.rotate(rotation);ctx.translate(jiggle.x,jiggle.y);ctx.scale(sx,sy);
    if(typeof Path2D==='undefined'||skin[0]==='classic'){
-     ctx.beginPath();ctx.moveTo(0,14);ctx.lineTo(11,-4);ctx.lineTo(3,-8);ctx.lineTo(0,-6);ctx.lineTo(-3,-8);ctx.lineTo(-11,-4);ctx.closePath();
+     ctx.beginPath();ctx.moveTo(0,14);ctx.lineTo(11,-4);ctx.lineTo(3,-8);ctx.lineTo(0,-6);ctx.lineTo(-3,-8);ctx.lineTo(-11,-4);ctx.closePath();ctx.clip();
    }else{
      let art=skinCache[skin[0]];if(!art)art=skinCache[skin[0]]={outline:new Path2D(skin[5]),layers:skinLayers(skin).map(l=>({...l,path:new Path2D(l.d)}))};
-     ctx.scale(.55,.55);ctx.translate(-24,-24);outline=art.outline;
+     ctx.scale(.55,.55);ctx.translate(-24,-24);ctx.clip(art.outline);
    }
-   if(tile&&anchor&&typeof DOMMatrix!=='undefined'){
-     const inverse=ctx.getTransform().inverse();
-     if(![inverse.a,inverse.b,inverse.c,inverse.d,inverse.e,inverse.f].every(Number.isFinite))return;
-     // The resulting device-space transform is an integer translation only:
-     // no filtered texture scaling, fractional sampling or rotated dots.
-     const origin=new DOMMatrix().translate(Math.round(anchor.e),Math.round(anchor.f));
-     pattern.setTransform(inverse.multiply(origin));
-     ctx.imageSmoothingEnabled=false;
-   }else if(outline&&typeof DOMMatrix!=='undefined'&&pattern.setTransform){
-     pattern.setTransform(new DOMMatrix().scale(1/.55));
-   }
-   ctx.fillStyle=pattern;if(outline)ctx.fill(outline);else ctx.fill();
+   // Canvas clipping is fixed in device space. Reuse the obstacle/coin
+   // drawing transform without scaling, rotating or mutating their tile.
+   const p=stableRenderOrigin(G,x,y),px=Math.round((p.x-G.wallL)*dpr),py=Math.round(p.y*dpr);
+   ctx.setTransform(dpr,0,0,dpr,px,py);
+   ctx.fillStyle=pattern;
+   ctx.fillRect(-px/dpr,-py/dpr,ctx.canvas.width/dpr,ctx.canvas.height/dpr);
  }finally{ctx.restore();}
 }
 // Cosmetic remote planes, drawn behind the local obstacles and never registered as colliders.
