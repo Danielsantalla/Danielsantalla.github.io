@@ -3,6 +3,7 @@
 from pathlib import Path
 import shutil
 import sys
+import importlib.util
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ['.nojekyll', 'CNAME', '404.html', 'index.html', 'robots.txt', 'sitemap.xml', 'llms.txt', '44b66c7090fcc23bdec2126ace276fe1.txt', 'rss.xml', 'style.css', 'tweet-metrics.js', 'social.js']
 DIRECTORIES = ['about', 'desktop-fishes', 'artstudiovr-comingsoon', 'artstudiovrprivacypolicy', 'assets', 'games', 'games-1', 'portfolio', 'privacy', 'say-hi', 'tools-projects', 'tutorials', 'work']
@@ -27,6 +28,10 @@ def build(output):
                 target = output / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, target)
+    spec = importlib.util.spec_from_file_location('site_sitemaps', ROOT / 'scripts/site_sitemaps.py')
+    sitemaps = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sitemaps)
+    sitemaps.generate(output)
     (output / 'data').mkdir(exist_ok=True)
     shutil.copy2(ROOT / 'data/social-sources.json', output / 'data/social-sources.json')
 
