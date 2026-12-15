@@ -169,6 +169,8 @@ class SfxEngine{
  // Separate arcade cues: a recoverable hit versus the end of a flight.
  damage(){this.impact();this.tone(330,.075,.072,0,'triangle');this.tone(196,.13,.065,.045,'triangle');}
  death(){this.impact();this.tone(294,.10,.075,0,'triangle');this.tone(196,.13,.068,.075,'triangle');this.tone(98,.24,.075,.16,'triangle');}
+ rankStep(fraction){const notes=[523,659,784,880,1047,1319],i=Math.min(5,Math.floor(Math.max(0,fraction)*6));this.tone(notes[i],.055,.047,0,'triangle');}
+ rankLand(){this.tone(784,.10,.055,0,'triangle');this.tone(1047,.13,.05,.065,'triangle');this.tone(1319,.19,.046,.135);this.tone(1568,.23,.025,.19);}
  best(){this.tone(523,0.12,0.08,0);this.tone(659,0.12,0.08,0.09);this.tone(784,0.18,0.08,0.18);}
 }
 const sfx=new SfxEngine();
@@ -457,14 +459,65 @@ function mountGame(){
  async function loadRanking(){const epoch=++rankEpoch,rows=$('rank-rows'),me=$('rank-me');updateRankTabs();rankMessage(rows,'Loading…');me.replaceChildren();try{if(!rankClient)throw Error();if(rankPending)await rankPending.catch(()=>{});const data=await rankClient.read(rankPeriod);if(epoch!==rankEpoch||rankModal.hidden||recordView)return;showRankRows(data);}catch{if(epoch===rankEpoch&&!rankModal.hidden&&!recordView)rankMessage(rows,'Ranking unavailable. Try again.');}}
  function updateRecordControls(){recordBanner.hidden=!recordView;recordForm.hidden=!recordView||!!pilotName;recordContinue.hidden=!recordView||!pilotName;recordContinue.disabled=!recordSettled;rankClose.hidden=recordView;updateRankTabs();fitRankRows();}
  function openRanking(record=false){const special=record===true&&!!recordRank;if(!['ready','over'].includes(G.phase)||!pilotForm.hidden||!collection.hidden||!rankModal.hidden)return;endHold();rankPeriod='all';recordView=special;recordSettled=false;rankModal.hidden=false;gameAnalytics('leaderboard_open',{phase:G.phase});updateRecordControls();enter(rankModal,0,0,170);enter(rankModal.querySelector('.rank-panel'),0,8,260);if(special){$('rank-record-score').textContent='NEW PERSONAL BEST · '+formatScore(recordRank.score);recordStatus.hidden=false;recordStatus.textContent=pilotName?'Finding your new position…':'Choose a public nickname to post your score.';recordInput.value='';recordInput.setCustomValidity('');rankMessage($('rank-rows'),pilotName?'Updating leaderboard…':'Your new score is ready!');$('rank-me').replaceChildren();if(pilotName)revealRecord();else{const epoch=++rankEpoch;recordRank.before.then(data=>{if(epoch!==rankEpoch||rankModal.hidden||!recordView||pilotName||!data)return;showRankRows(data);});}}else loadRanking();}
- function closeRanking(){if(recordView&&(!pilotName||!recordSettled))return;rankEpoch++;rankModal.hidden=true;recordView=false;recordSettled=false;updateRecordControls();}
+ function closeRanking(){if(recordView&&(!pilotName||!recordSettled))return;clearRankCelebration();rankEpoch++;rankModal.hidden=true;recordView=false;recordSettled=false;updateRecordControls();}
  function showRankResult(data,epoch){if(epoch!==rankResultEpoch)return;$('result-rank-text').textContent=data?.me?'GLOBAL RANK #'+data.me.rank+' / '+data.total:data?'UNRANKED':'GLOBAL RANK · UNAVAILABLE';}
  function sendRank(run,name){const epoch=++rankResultEpoch;$('result-rank-text').textContent='GLOBAL RANK · CHECKING…';const p=(rankClient&&name&&run.session?rankClient.finish(run.session,name,run.skin,run.score).then(()=>rankClient.read('all')):Promise.reject(Error('Ranking unavailable'))).then(data=>{showRankResult(data,epoch);return data;}).catch(()=>{showRankResult(null,epoch);return null;});rankPending=p;return p;}
  function beginRecordSubmission(record){if(!record.result){record.result=record.before.then(()=>sendRank(record,pilotName));}return record.result;}
- function animateRecordRow(row,before,after){if(!row||!after)return;const oldRank=before?.me?.rank,oldScore=before?.me?.score;const newRank=after.rank;const delta=Number.isFinite(oldRank)?Math.max(0,Math.min(9,oldRank-newRank)):3;const shift=Math.max(12,delta*30);animate(row,[{opacity:.15,transform:'translateY('+shift+'px)',backgroundColor:'#fff'},{opacity:1,transform:'translateY(0)',backgroundColor:'#f2c548',offset:.72},{opacity:1,transform:'translateY(0)',backgroundColor:'#efefef'}],{duration:850,easing:ease});if(Number.isFinite(oldRank))countTo(row.querySelector('.rank-pos'),newRank,n=>String(n).padStart(2,'0'),720,oldRank);if(Number.isFinite(oldScore))countTo(row.querySelector('.rank-score'),after.score,formatScore,720,oldScore);}
+ function clearRankCelebration(){
+   rankCelebration=null;rankConfetti.replaceChildren();
+ }
+ function burstRankConfetti(row){
+   if(reduced||!row?.isConnected)return;
+   const p=stagePoint(row),w=row.getBoundingClientRect().width/(stage.getBoundingClientRect().width/VIEW_WIDTH||1);
+   rankConfetti.replaceChildren();
+   const rng=mulberry32((Date.now()^Math.round(p.y*73))>>>0),colors=['#F2C548','#111111','#F2C548','#E03438'];
+   for(let i=0;i<28;i++){
+     const el=document.createElement('i'),side=i%2===0?-1:1,x=p.x+side*w*.28,y=p.y,dx=side*(20+rng()*64)+(rng()-.5)*24,dy=-(24+rng()*65),rot=(rng()-.5)*540;
+     el.className='rank-confetti-piece'+(i%3===0?' is-dot':'');el.style.left=x+'px';el.style.top=y+'px';el.style.backgroundColor=colors[i%colors.length];el.style.setProperty('--dx',dx+'px');el.style.setProperty('--dy',dy+'px');el.style.setProperty('--fall',(dy+60+rng()*75)+'px');el.style.setProperty('--spin',rot+'deg');el.style.animationDelay=(rng()*65)+'ms';rankConfetti.append(el);
+   }
+ }
+ function tickRankCelebration(now){
+   const fx=rankCelebration;if(!fx)return;
+   if(rankModal.hidden||!recordView||fx.epoch!==rankEpoch||!fx.row.isConnected){clearRankCelebration();return;}
+   const elapsed=now-fx.start;
+   if(!fx.landed){
+     // The rank counter uses the same easing/duration. Play a short tick only
+     // when the displayed position improves, with a cap for large jumps.
+     const pos=Number(fx.row.querySelector('.rank-pos').textContent);
+     if(fx.climbing&&Number.isFinite(pos)&&pos<fx.lastRank&&elapsed<850&&now-fx.lastTick>=75&&fx.ticks<6){
+       fx.lastRank=pos;fx.lastTick=now;fx.ticks++;sfx.rankStep((fx.oldRank-pos)/(fx.oldRank-fx.newRank));
+     }
+     if(elapsed>=850||reduced){
+       fx.landed=true;fx.end=now;sfx.rankLand();try{navigator.vibrate?.(14);}catch{}
+       burstRankConfetti(fx.row);punch(fx.row.querySelector('.rank-score'),1.12,280);
+     }
+   }else if(now-fx.end>=1150)clearRankCelebration();
+ }
+ function animateRecordRow(row,before,after){
+   if(!row||!after)return;
+   clearRankCelebration();
+   const oldRank=before?.me?.rank,oldScore=before?.me?.score,newRank=after.rank;
+   const delta=Number.isFinite(oldRank)?Math.max(0,Math.min(9,oldRank-newRank)):3;
+   const rows=$('rank-rows');let shift=Math.max(12,delta*30);
+   // Make the player's final position visible without scrolling the whole page.
+   if(row.parentElement===rows){
+     const top=row.offsetTop-rows.offsetTop;
+     rows.scrollTop=Math.max(0,Math.min(top-row.offsetHeight*2,rows.scrollHeight-rows.clientHeight));
+     const rr=row.getBoundingClientRect(),vr=rows.getBoundingClientRect(),scale=stage.getBoundingClientRect().width/VIEW_WIDTH||1;
+     if(rr.top<vr.top)rows.scrollTop+= (rr.top-vr.top)/scale;
+     else if(rr.bottom>vr.bottom)rows.scrollTop+=(rr.bottom-vr.bottom)/scale;
+     const space=(rows.getBoundingClientRect().bottom-row.getBoundingClientRect().bottom)/scale;
+     shift=Math.max(0,Math.min(shift,space));
+   }
+   animate(row,[{opacity:.15,transform:'translateY('+shift+'px)',backgroundColor:'#fff'},{opacity:1,transform:'translateY(0)',backgroundColor:'#f2c548',offset:.72},{opacity:1,transform:'translateY(0)',backgroundColor:'#efefef'}],{duration:850,easing:ease});
+   if(Number.isFinite(oldRank))countTo(row.querySelector('.rank-pos'),newRank,n=>String(n).padStart(2,'0'),720,oldRank);
+   if(Number.isFinite(oldScore))countTo(row.querySelector('.rank-score'),after.score,formatScore,720,oldScore);
+   rankCelebration={row,epoch:rankEpoch,start:performance.now(),oldRank,newRank,lastRank:oldRank,lastTick:-Infinity,ticks:0,climbing:Number.isFinite(oldRank)&&oldRank>newRank,landed:false,end:null};
+   if(reduced)tickRankCelebration(performance.now());
+ }
  async function revealRecord(){const record=recordRank,epoch=++rankEpoch;if(!record||!pilotName)return;recordStatus.hidden=false;recordStatus.textContent='Finding your new position…';recordSettled=false;updateRecordControls();rankMessage($('rank-rows'),'Updating leaderboard…');$('rank-me').replaceChildren();const [before,data]=await Promise.all([record.before,beginRecordSubmission(record)]);if(epoch!==rankEpoch||rankModal.hidden||!recordView)return;if(!data?.me){if(data)showRankRows(data);else rankMessage($('rank-rows'),'Ranking unavailable. Your personal best is saved on this device.');recordStatus.textContent='PERSONAL BEST SAVED';recordSettled=true;updateRecordControls();return;}const row=showRankRows(data);recordStatus.textContent='';recordStatus.hidden=true;fitRankRows();animateRecordRow(row,before,data.me);const unlock=()=>{if(epoch===rankEpoch&&!rankModal.hidden){recordSettled=true;updateRecordControls();}};if(reduced)unlock();else setTimeout(unlock,900);}
  recordInput.addEventListener('input',()=>recordInput.setCustomValidity(''));
- recordForm.addEventListener('submit',e=>{e.preventDefault();if(!recordView||!recordRank)return;if(!storePilotName(recordInput.value)){recordInput.setCustomValidity('Choose a name first.');recordInput.reportValidity();return;}recordInput.blur();forgetRecord();updateRecordControls();revealRecord();});
+ recordForm.addEventListener('submit',e=>{e.preventDefault();if(!recordView||!recordRank)return;if(!storePilotName(recordInput.value)){recordInput.setCustomValidity('Choose a name first.');recordInput.reportValidity();return;}recordInput.blur();sfx.resume();forgetRecord();updateRecordControls();revealRecord();});
  recordContinue.addEventListener('click',closeRanking);
  for(const id of ['ready-ranking','over-ranking','result-rank'])$(id).addEventListener('click',()=>openRanking());rankClose.addEventListener('click',closeRanking);rankModal.addEventListener('click',e=>{if(e.target===rankModal)closeRanking();const b=e.target.closest('[data-period]');if(b&&!recordView){rankPeriod=b.dataset.period;loadRanking();}});
  function submitRank(Gc){const session=rankSession;rankSession=null;const run={session,skin:Gc.skin,score:Gc.score};recordRank=null;if(isNewBest){recordRank={...run,before:readPreviousRank(),result:null};if(pilotName)beginRecordSubmission(recordRank);else{rememberRecord(recordRank);$('result-rank-text').textContent='GLOBAL RANK · ADD YOUR NAME';}return;}if(pilotName)sendRank(run,pilotName);else{$('result-rank-text').textContent='GLOBAL RANK · SET A NAME';rankPending=null;}}
@@ -473,7 +526,8 @@ function mountGame(){
  const motion=new WeakMap(),counters=new Map();
  const ease='cubic-bezier(.2,.75,.25,1)',spring='cubic-bezier(.22,1.45,.42,1)';
  let collectionClosing=false,collectionEpoch=0,toastEpoch=0,previousScore=G.score,previousCoins=progress.coins,previousMagnet=null;
- let rewardFx=null,lastPickupHaptic=-Infinity;
+ let rewardFx=null,lastPickupHaptic=-Infinity,rankCelebration=null;
+ const rankConfetti=$('rank-confetti');
  const purchaseCanvas=$('purchase-impact'),purchaseCtx=purchaseCanvas.getContext('2d');
  const purchaseBursts=[];
  const overBalance=$('over-wallet-value'),earnedLabel=$('earned'),dooberLayer=$('coin-doobers');
@@ -666,7 +720,7 @@ function mountGame(){
  function crash(Gc){gameAnalytics('game_over',{skin:Gc.skin,score:Gc.score,coins:Gc.runCoins,duration_seconds:Math.round(Gc.elapsed)});setPhase('crashed');endHold();Gc.damageFx=null;Gc.fragments=makeFragments(Gc);Gc.impactFx=makeImpactFx(Gc);Gc.crashElapsed=0;Gc.overShown=false;try{navigator.vibrate?.(30);}catch{}sfx.death();if(Gc.score>best){best=Gc.score;isNewBest=true;try{window.localStorage.setItem(BEST_KEY,String(best));}catch{}updateHud();}else isNewBest=false;submitRank(Gc);}
  let last=performance.now();
  function loop(now){
-   requestAnimationFrame(loop);advanceCounters(now);tickResultReward(now);tickPurchaseImpacts(now);const dt=clamp((now-last)/1000,0,1/30);last=now;const Gc=G;
+   requestAnimationFrame(loop);advanceCounters(now);tickRankCelebration(now);tickResultReward(now);tickPurchaseImpacts(now);const dt=clamp((now-last)/1000,0,1/30);last=now;const Gc=G;
    if(Gc.phase==='ready')tickIdleFlight(Gc,dt);
    if(Gc.phase==='playing'||Gc.phase==='starting'){
      if(Gc.phase==='starting'){Gc.startElapsed+=dt;const p=clamp(Gc.startElapsed/.6,0,1);intro.style.opacity=String(1-p);intro.style.transform='translateY('+(-12*easeOutCubic(p))+'px)';if(Gc.startElapsed>=.6)setPhase('playing');}
