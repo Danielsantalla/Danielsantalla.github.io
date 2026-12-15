@@ -7,8 +7,8 @@
   <title>Games &amp; Experiments | Daniel Santalla</title>
   <meta name="description" content="A little playground of independent games, VR experiments and tiny worlds made by Daniel Santalla. Play Paper Plane or discover Art Studio VR and Desktop Fishes.">
   <meta name="robots" content="index,follow">
-  <link rel="stylesheet" href="/style.css">
-  <link rel="stylesheet" href="/games/games.css">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="./games.css">
   <link rel="canonical" href="https://danielsantalla.com/games/">
   <meta property="og:title" content="Games &amp; Experiments | Daniel Santalla">
   <meta property="og:description" content="A little playground of independent games, VR experiments and tiny worlds.">
@@ -21,7 +21,19 @@
   <meta name="twitter:title" content="Games &amp; Experiments | Daniel Santalla">
   <meta name="twitter:description" content="A little playground of games and experiments by Daniel Santalla.">
   <meta name="twitter:image" content="https://danielsantalla.com/assets/art-studio-vr.png">
-  <script defer src="/assets/site-analytics.js?v=17"></script>
+  <script defer src="../assets/site-analytics.js?v=17"></script>
+  <script>
+    // Raw Githack serves files, not directory indexes. Keep production URLs unchanged.
+    if (location.hostname.endsWith('githack.com')) {
+      document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('a[href^="/"]').forEach(function (a) {
+          a.href = 'https://danielsantalla.com' + a.getAttribute('href');
+        });
+        document.querySelector('nav [aria-current="page"]').href = './index.html';
+        document.querySelector('.game-tile[href="./paper-plane/"]').href = './paper-plane/index.html';
+      });
+    }
+  </script>
 </head>
 <body class="games-gallery-page">
   <a class="skip" href="#main">Skip to content</a>
@@ -43,7 +55,7 @@
 
     <section class="games-collection" aria-label="Independent games and projects">
       <div class="games-grid">
-        <a class="game-tile" href="/games/paper-plane/" aria-label="Play Paper Plane in your browser">
+        <a class="game-tile" href="./paper-plane/" aria-label="Play Paper Plane in your browser">
           <div class="game-art game-art--paper" aria-hidden="true">
             <span class="paper-topline">001 / ARCADE</span>
             <span class="paper-logo">paper<br>plane<span class="paper-dot">.</span></span>
@@ -68,7 +80,7 @@
 
         <a class="game-tile" href="/work/art-studio-vr/" aria-label="Explore Art Studio VR for Meta Quest">
           <div class="game-art game-art--studio">
-            <img src="/assets/art-studio-vr.png" alt="" loading="eager" decoding="async" width="720" height="405">
+            <img src="../assets/art-studio-vr.png" alt="" loading="eager" decoding="async" width="720" height="405">
           </div>
           <div class="game-info">
             <div class="game-text"><span class="game-platform">META QUEST / VR</span><h2>Art Studio VR</h2><p>Your own little painting studio in VR.</p></div>
@@ -78,7 +90,7 @@
 
         <a class="game-tile" href="/work/desktop-fishes/" aria-label="Explore Desktop Fishes for PC">
           <div class="game-art game-art--fishes">
-            <img src="/assets/desktop-fishes.jpg" alt="" loading="eager" decoding="async" width="460" height="215">
+            <img src="../assets/desktop-fishes.jpg" alt="" loading="eager" decoding="async" width="460" height="215">
           </div>
           <div class="game-info">
             <div class="game-text"><span class="game-platform">PC / STEAM</span><h2>Desktop Fishes</h2><p>A tiny aquarium for your desktop.</p></div>
