@@ -454,6 +454,20 @@ function mountGame(){
  let progress=loadProgress(),G=createState(WORLD_WIDTH,VIEW_HEIGHT,(Date.now()^0x9e3779b9)>>>0),best=loadBest(),isNewBest=false,hold={timer:null,side:0,pointerId:null,key:null},scoreAnim=null,ringAnim=null,offers=[],touches=new Set(),arrowKeys=new Set();
  initRun(G,progress);
  if(typeof PaperPlaneGhostWorld!=='undefined')ghostWorld=new PaperPlaneGhostWorld();
+ const coach=$('steer-coach'),steerDemo=$('steer-demo'),instruction=$('steer-instruction');
+ const tutorialKey='paper-plane-hold-learned-v1',brakeTutorialKey='paper-plane-brake-learned-v1';
+ function tutorialRead(key){try{return localStorage.getItem(key)==='1';}catch{return false;}}
+ function tutorialWrite(key){try{localStorage.setItem(key,'1');}catch{}}
+ let holdLearned=tutorialRead(tutorialKey),brakeLearned=tutorialRead(brakeTutorialKey),tutorialInput=window.matchMedia?.('(pointer: coarse)').matches?'touch':'keyboard',tutorialHold=null,tapTimes=[],coachUntil=0,coachKind='',nextBrakeHint=Infinity;
+ function setTutorialInput(mode){tutorialInput=mode;steerDemo.classList.toggle('is-keyboard',mode==='keyboard');instruction.textContent=mode==='keyboard'?'Hold ← or → to steer.':'Hold either side to steer.';}
+ setTutorialInput(tutorialInput);
+ function hideCoach(){coach.hidden=true;coachKind='';coachUntil=0;}
+ function showCoach(kind,message,now,duration){coachKind=kind;coach.textContent=message;coach.hidden=false;coachUntil=now+duration;if(!reduced&&coach.animate)coach.animate([{opacity:0,transform:'translate(-50%,5px)'},{opacity:1,transform:'translate(-50%,0)'}],{duration:180,easing:'ease-out'});}
+ function tutorialStart(mode,id){setTutorialInput(mode);if(!holdLearned)tutorialHold={id,started:performance.now()};}
+ function tutorialFinish(id,cancel=false){if(!tutorialHold||tutorialHold.id!==id)return;const now=performance.now(),duration=now-tutorialHold.started;tutorialHold=null;if(cancel||holdLearned||!['starting','playing'].includes(G.phase))return;if(duration>=350){learnHold();return;}if(duration<180){tapTimes=tapTimes.filter(t=>now-t<2600);tapTimes.push(now);if(tapTimes.length>=3){showCoach('hold',tutorialInput==='keyboard'?'Try holding an arrow key.':'Try holding instead of tapping.',now,3000);tapTimes=[];}}}
+ function learnHold(){if(holdLearned)return;holdLearned=true;tutorialWrite(tutorialKey);tapTimes=[];tutorialHold=null;if(coachKind==='hold')hideCoach();steerDemo.hidden=true;}
+ function tickTutorial(now){if(tutorialHold&&!holdLearned&&hold.timer!==null&&now-tutorialHold.started>=350&&['starting','playing'].includes(G.phase))learnHold();if(!coach.hidden&&now>=coachUntil)hideCoach();if(G.phase==='playing'&&G.brakeReady&&!brakeLearned&&holdLearned&&now>=nextBrakeHint&&coach.hidden){nextBrakeHint=Infinity;showCoach('brake',tutorialInput==='keyboard'?'Air Brake: hold both arrow keys.':'Air Brake: press with two fingers.',now,4000);}}
+ steerDemo.hidden=holdLearned;
  const pilotForm=$('pilot-form'),pilotInput=$('pilot-name'),pilotFooter=$('pilot-footer'),pilotDisplay=$('pilot-display'),pilotEdit=$('pilot-edit');
  let pilotName=ghostWorld?.name||loadLocalPilotName();
  function loadLocalPilotName(){try{return safePilotName(localStorage.getItem('paper-plane-pilot-name-v1'));}catch{return '';}}
@@ -768,17 +782,17 @@ function mountGame(){
  }
  function openCollection(){if(!['ready','over'].includes(G.phase)||!rankModal.hidden||!collection.hidden)return;endHold();collectionEpoch++;collectionClosing=false;renderCollection();collection.hidden=false;gameAnalytics('collection_open',{phase:G.phase});animate(collection,[{opacity:0},{opacity:1}],{duration:160});animate(collection.querySelector('.collection-panel'),[{opacity:0,transform:'translateY(12px) scale(.96)'},{opacity:1,transform:'translateY(0) scale(1)'}],{duration:310,easing:spring});collectionGrid.querySelectorAll('.collection-item').forEach((el,i)=>enter(el,35+Math.min(i,14)*13,5,220));}
  function closeCollection(immediate=false){if(collection.hidden)return;const epoch=++collectionEpoch;collectionClosing=true;const hide=()=>{if(epoch===collectionEpoch){collection.hidden=true;collectionClosing=false;cancelMotion(collection);cancelMotion(collection.querySelector('.collection-panel'));}};if(immediate===true||reduced){hide();return;}animate(collection.querySelector('.collection-panel'),[{transform:'scale(1)'},{transform:'translateY(6px) scale(.97)'}],{duration:145,fill:'forwards'});const a=animate(collection,[{opacity:1},{opacity:0}],{duration:155,fill:'forwards'});if(a)a.finished.then(hide,()=>{});else hide();}
- function setPhase(p){if(p!=='over'){finishResultReward();clearPurchaseImpacts();}G.phase=p;$('game-credit').hidden=p!=='ready';closePilot();pilotFooter.hidden=p!=='ready';intro.hidden=p!=='ready'&&p!=='starting';hud.hidden=p==='over';over.hidden=p!=='over';$('ready-nav').hidden=p!=='ready';if(p!=='ready'&&p!=='over')closeRanking();abilities.hidden=p==='over'||p==='ready';if(p==='over'){overScore.textContent=formatScore(G.score);overBest.textContent='BEST '+formatScore(best);newBestEl.hidden=!isNewBest;offers=makeOffers(progress);renderShop();resultsMotion();}updateHud();if(p==='ready')introMotion();}
+ function setPhase(p){if(p!=='over'){finishResultReward();clearPurchaseImpacts();}G.phase=p;if(p==='ready'||p==='over'||p==='crashed'){hideCoach();tutorialHold=null;tapTimes=[];}if(p==='ready'){steerDemo.hidden=holdLearned;nextBrakeHint=Infinity;}if(p==='playing'&&G.brakeReady&&!brakeLearned)nextBrakeHint=performance.now()+1800;$('game-credit').hidden=p!=='ready';closePilot();pilotFooter.hidden=p!=='ready';intro.hidden=p!=='ready'&&p!=='starting';hud.hidden=p==='over';over.hidden=p!=='over';$('ready-nav').hidden=p!=='ready';if(p!=='ready'&&p!=='over')closeRanking();abilities.hidden=p==='over'||p==='ready';if(p==='over'){overScore.textContent=formatScore(G.score);overBest.textContent='BEST '+formatScore(best);newBestEl.hidden=!isNewBest;offers=makeOffers(progress);renderShop();resultsMotion();}updateHud();if(p==='ready')introMotion();}
  function endHold(){if(hold.timer!==null){clearInterval(hold.timer);hold.timer=null;}hold.pointerId=null;hold.key=null;}
  function doStep(dir){if(!rankModal.hidden||!pilotForm.hidden||!collection.hidden||G.phase==='crashed'||G.phase==='over')return;if(G.phase==='ready'){sfx.resume();G.transitionStartScale=1+0.015*(1-Math.cos(2*Math.PI*G.idleTime/2.5));G.startElapsed=0;rankSession=rankClient?.begin()||null;gameAnalytics('game_start',{skin:G.skin});setPhase('starting');}const ni=clamp(G.angleIndex+dir,0,8);if(ni!==G.angleIndex){G.angleIndex=ni;sfx.click();}}
  function beginHold(dir){const pid=hold.pointerId,k=hold.key;endHold();hold.pointerId=pid;hold.key=k;hold.side=dir;doStep(dir);hold.timer=setInterval(()=>doStep(dir),REPEAT_MS);}
- function activateBrake(){if(!['starting','playing'].includes(G.phase)||!G.brakeReady)return;G.brakeReady=false;G.brakeTime=5;sfx.tone(440,.14,.07);updateHud();}
+ function activateBrake(){if(!['starting','playing'].includes(G.phase)||!G.brakeReady)return;G.brakeReady=false;G.brakeTime=5;brakeLearned=true;tutorialWrite(brakeTutorialKey);if(coachKind==='brake')hideCoach();sfx.tone(440,.14,.07);updateHud();}
  function resetGame(){if(!rankModal.hidden)return;rankResultEpoch++;closeRanking();recordRank=null;ghostWorld?.nextRun();endHold();touches.clear();arrowKeys.clear();closeCollection(true);clearToast();lastPickupHaptic=-Infinity;counters.clear();stage.querySelectorAll('.heart-ghost').forEach(e=>e.remove());previousMagnet=null;cancelMotion(scoreEl);cancelMotion(over);scoreAnim?.cancel();ringAnim?.cancel();scoreEl.style.transform='';ring.style.transform='';ring.style.opacity='0';const old=G;G=createState(old.W,old.H,(Date.now()^Math.floor(Math.random()*1e9))>>>0);G.dpr=old.dpr;G.trailEnabled=TRAIL_ON;initRun(G,progress);isNewBest=false;intro.style.opacity='';intro.style.transform='';setPhase('ready');}
  function milestone(){scoreAnim?.cancel();ringAnim?.cancel();if(scoreEl.animate){scoreAnim=scoreEl.animate([{transform:'scale(1)'},{transform:'scale(1.2)',offset:.25},{transform:'scale(1)'}],{duration:400,easing:'cubic-bezier(.34,1.56,.64,1)'});ringAnim=ring.animate([{transform:'scale(1)',opacity:.9},{transform:'scale(1.6)',opacity:0}],{duration:450,easing:'ease-out'});}}
  function crash(Gc){arrowKeys.clear();gameAnalytics('game_over',{skin:Gc.skin,score:Gc.score,coins:Gc.runCoins,duration_seconds:Math.round(Gc.elapsed)});setPhase('crashed');endHold();Gc.damageFx=null;Gc.fragments=makeFragments(Gc);Gc.impactFx=makeImpactFx(Gc);Gc.crashElapsed=0;Gc.overShown=false;try{navigator.vibrate?.(30);}catch{}sfx.death();if(Gc.score>best){best=Gc.score;isNewBest=true;try{window.localStorage.setItem(BEST_KEY,String(best));}catch{}updateHud();}else isNewBest=false;submitRank(Gc);}
  let last=performance.now();
  function loop(now){
-   requestAnimationFrame(loop);advanceCounters(now);tickRankCelebration(now);tickResultReward(now);tickPurchaseImpacts(now);const dt=clamp((now-last)/1000,0,1/30);last=now;const Gc=G;
+   requestAnimationFrame(loop);tickTutorial(now);advanceCounters(now);tickRankCelebration(now);tickResultReward(now);tickPurchaseImpacts(now);const dt=clamp((now-last)/1000,0,1/30);last=now;const Gc=G;
    if(Gc.phase==='ready')tickIdleFlight(Gc,dt);
    if(Gc.phase==='playing'||Gc.phase==='starting'){
      if(Gc.phase==='starting'){Gc.startElapsed+=dt;const p=clamp(Gc.startElapsed/.6,0,1);intro.style.opacity=String(1-p);intro.style.transform='translateY('+(-12*easeOutCubic(p))+'px)';if(Gc.startElapsed>=.6)setPhase('playing');}
@@ -818,11 +832,11 @@ function mountGame(){
  stage.addEventListener('pointerdown',e=>{
    if(e.target.closest('button,input,a,#pilot-form,#ranking')||!rankModal.hidden||!pilotForm.hidden||!collection.hidden||G.phase==='over'||G.phase==='crashed')return;
    suppressNativeGesture(e);
-   touches.add(e.pointerId);if(!e.isPrimary||touches.size>1){activateBrake();return;}
+   touches.add(e.pointerId);if(!e.isPrimary||touches.size>1){tutorialHold=null;activateBrake();return;}tutorialStart('touch',e.pointerId);
    sfx.resume();hold.pointerId=e.pointerId;try{stage.setPointerCapture(e.pointerId);}catch{}beginHold(sideFromEvent(e));
  });
  stage.addEventListener('pointermove',e=>{if(hold.pointerId!==e.pointerId||!['playing','ready','starting'].includes(G.phase))return;const dir=sideFromEvent(e);if(dir!==hold.side)beginHold(dir);});
- const onPointerEnd=e=>{touches.delete(e.pointerId);if(hold.pointerId===e.pointerId)endHold();};
+ const onPointerEnd=e=>{tutorialFinish(e.pointerId,e.type!=='pointerup');touches.delete(e.pointerId);if(hold.pointerId===e.pointerId)endHold();};
  for(const type of ['pointerup','pointercancel','lostpointercapture'])stage.addEventListener(type,onPointerEnd);
  window.addEventListener('pointerup',onPointerEnd);window.addEventListener('pointercancel',onPointerEnd);
  window.addEventListener('keydown',e=>{
@@ -834,19 +848,19 @@ function mountGame(){
    e.preventDefault();
    if(G.phase==='over'||G.phase==='crashed'||e.repeat||arrowKeys.has(e.key))return;
    arrowKeys.add(e.key);sfx.resume();
-   if(arrowKeys.size===2){endHold();activateBrake();return;}
+   if(arrowKeys.size===2){tutorialHold=null;endHold();activateBrake();return;}tutorialStart('keyboard',e.key);
    hold.key=e.key;beginHold(e.key==='ArrowLeft'?-1:1);
  });
  window.addEventListener('keyup',e=>{
    if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
-   const wasChord=arrowKeys.size===2;
+   tutorialFinish(e.key);const wasChord=arrowKeys.size===2;
    arrowKeys.delete(e.key);
    if(e.key===hold.key)endHold();
    if(wasChord&&arrowKeys.size===1&&['ready','starting','playing'].includes(G.phase)&&rankModal.hidden&&pilotForm.hidden&&collection.hidden){
      const key=arrowKeys.values().next().value;hold.key=key;beginHold(key==='ArrowLeft'?-1:1);
    }
  });
- window.addEventListener('pagehide',()=>ghostWorld?.leave(G,performance.now()));window.addEventListener('blur',()=>{endHold();touches.clear();arrowKeys.clear();});document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'){endHold();touches.clear();arrowKeys.clear();}});
+ window.addEventListener('pagehide',()=>ghostWorld?.leave(G,performance.now()));window.addEventListener('blur',()=>{tutorialHold=null;endHold();touches.clear();arrowKeys.clear();});document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'){tutorialHold=null;endHold();touches.clear();arrowKeys.clear();}});
  retry.addEventListener('click',()=>{gameAnalytics('play_again',{previous_score:G.score});sfx.resume();sfx.click();resetGame();});$('collection-button').addEventListener('click',openCollection);$('ready-collection').addEventListener('click',openCollection);$('close-collection').addEventListener('click',closeCollection);
  collection.addEventListener('click',e=>{if(e.target===collection)closeCollection();});
  collectionGrid.addEventListener('click',e=>{const id=e.target.closest('[data-equip]')?.dataset.equip;if(collectionClosing||!id||!progress.owned.includes(id)||progress.equipped===id)return;progress.equipped=id;gameAnalytics('skin_equip',{skin:id});if(G.phase==='ready')G.skin=id;persist();renderCollection();sfx.resume();sfx.tone(880,.08,.05);punch(collectionGrid.querySelector('[data-equip="'+id+'"]'),1.09,280);});
