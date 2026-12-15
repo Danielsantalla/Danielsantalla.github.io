@@ -621,7 +621,7 @@ function mountGame(){
    if(!purchaseBursts.length)clearPurchaseImpacts();
  }
  function purchaseFeedback(card,message){
-   if(card){spawnPurchaseImpact(card.querySelector('svg')||card);animate(card,[{transform:'scale(.97)',backgroundColor:'#fff5cf',borderColor:'#111'},{transform:'scale(1.025)',offset:.35,backgroundColor:'#fff8dc',borderColor:'#111'},{transform:'scale(1)'}],{duration:480,easing:ease});punch(card.querySelector('svg'),1.18,350);const last=card.querySelector('.levels i.filled:last-of-type')||Array.from(card.querySelectorAll('.levels i.filled')).pop();if(last)punch(last,1.45,300);}
+   if(card){const target=card.querySelector('button[data-upgrade]')||card.querySelector('svg')||card;spawnPurchaseImpact(target);animate(card,[{transform:'scale(.97)',backgroundColor:'#fff5cf',borderColor:'#111'},{transform:'scale(1.025)',offset:.35,backgroundColor:'#fff8dc',borderColor:'#111'},{transform:'scale(1)'}],{duration:480,easing:ease});punch(target,1.18,350);const last=card.querySelector('.levels i.filled:last-of-type')||Array.from(card.querySelectorAll('.levels i.filled')).pop();if(last)punch(last,1.45,300);}
    punch($('over-wallet'),1.10,260);playPurchase();showToast(message);
  }
  function introMotion(){enter(intro.querySelector('h1'),0,11,360);enter(intro.querySelector('.subtitle'),85,8,320);enter(intro.querySelector('.instruction'),155,6,320);animate($('ready-nav'),[{opacity:0,transform:'translate(-50%,7px)'},{opacity:1,transform:'translate(-50%,0)'}],{duration:300,delay:150,fill:'backwards'});enter(pilotFooter,170,5,280);enter(hud,40, -6,290);}
