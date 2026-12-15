@@ -109,24 +109,56 @@ const row=buildRow(y,idx,spec);if(!validateRow(row,isRest)){ok=false;break}row.c
 if(ok&&rows.length===size)return rows}
 const rows=[];for(let i=0;i<4;i++){const idx=firstIdx+i,gx0=rand(10,Math.max(11,shaftW-150));const row=buildRow(firstY+i*spacing,idx,{gaps:[{x0:gx0,x1:gx0+140}],forceWhite:[],forceBlack:[],blackProb:0,phase:rand(0,shaftW),dir:1});row.coins=generateCoinsForRow(row);rows.push(row)}return rows}
 function ensureRows(){let last=G.rows.length?G.rows[G.rows.length-1].y:240-spacing;while(last<G.ballY+750){const group=generateGroup(last+spacing,G.nextRowIndex);for(const r of group){r.id=G.nextRowId++;for(const coin of r.coins)coin.rowId=r.id;G.rows.push(r);G.nextRowIndex++}last=G.rows[G.rows.length-1].y}}
-function reset(){nextCoinId=1;G={ballY:82,ballVy:0,cameraY:0,rows:[],nextRowId:0,nextRowIndex:0,score:0,consecutive:0,powered:0,poweredFalls:0,squash:0,impact:0,shake:0,frags:[],trail:[],collecting:[],pointers:new Map(),steerPointer:null,beltOffset:0,runTime:0,deathElapsed:0,deathReason:null,livesLeft:prog.extraLifeLevel,damage:0,invuln:0,shield:0,warning:0,smash:false,charge:0,hidden:false};ensureRows();runCoins=0;runBest=best;shareClaimed=false;lastResult=null;updateHud()}
+function reset(){nextCoinId=1;G={ballY:82,ballVy:0,cameraY:120,rows:[],nextRowId:0,nextRowIndex:0,score:0,consecutive:0,powered:0,poweredFalls:0,squash:0,impact:0,shake:0,frags:[],trail:[],collecting:[],pointers:new Map(),steerPointer:null,beltOffset:0,runTime:0,deathElapsed:0,deathReason:null,livesLeft:prog.extraLifeLevel,damage:0,invuln:0,shield:0,warning:0,smash:false,charge:0,hidden:false};ensureRows();runCoins=0;runBest=best;shareClaimed=false;lastResult=null;updateHud()}
 const keySet=new Set();
 function analytics(event,props={}){if(location.hostname!=='danielsantalla.com')return;try{window.SiteAnalytics?.capture(event,{game:'dropball',...props})}catch{}}
 function showToast(t){$('ui-toast').textContent=t;$('ui-toast').hidden=false;clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>$('ui-toast').hidden=true,1700)}
 function start(){if(phase==='playing'||phase==='dying')return;sfx.resume();reset();phase='playing';lastTime=performance.now();acc=0;$('intro').hidden=true;$('ready-nav').hidden=true;$('game-credit').hidden=true;$('over').hidden=true;$('collection').hidden=true;$('ranking').hidden=true;$('abilities').hidden=!prog.fastFallUnlocked;$('abilities').textContent='TWO FINGERS / SPACE · SMASH';$('steer-coach').textContent=matchMedia('(pointer:coarse)').matches?'Drag to move platforms':'Drag or use ← →';$('steer-coach').hidden=best>5;analytics('game_start',{skin:prog.equippedSkin})}
 function coinScreenPos(row,coin){const off=rowOffset(row,G.beltOffset),sx=wrap(coin.patternX+off+coin.ox,shaftW);return{x:wallL+sx,shaftX:sx,y:row.y+coin.yOffset+coin.oy}}
+const toScreen=y=>y-G.cameraY+H*.30;
+const ceilingY=()=>G.cameraY-H*.30;
 function frag(x,y,n,color,life=300){for(let i=0;i<n;i++)G.frags.push({x,y,vx:rand(-2.5,2.5),vy:rand(-3.4,.3),rot:rand(0,TAU),vr:rand(-.2,.2),w:rand(3,7),h:rand(3,7),life,maxLife:life,color})}
 function pulse(el,cls='pulse'){el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls)}
 function coinFly(x,y){const b=document.createElement('i'),scale=318.975/W,target=$('wallet'),tx=target.offsetLeft;const sr=stage.getBoundingClientRect(),tr=target.getBoundingClientRect(),sc=sr.width/318.975,xx=(tr.right-sr.left)/sc-7,yy=(tr.top-sr.top)/sc+5;b.className='coin-fly';b.style.left=x*scale+'px';b.style.top=y*scale+'px';stage.append(b);const anim=b.animate?.([{transform:'translate(0,0) scale(1)'},{transform:'translate('+((xx-x*scale)*.45)+'px,'+((yy-y*scale)*.25-20)+'px) scale(1.25)',offset:.35},{transform:'translate('+(xx-x*scale)+'px,'+(yy-y*scale)+'px) scale(.75)'}],{duration:360,easing:'cubic-bezier(.3,.1,.5,1)',fill:'forwards'});if(anim)anim.onfinish=()=>{b.remove();pulse(target,'coin-pulse')};else b.remove()}
-function collectCoin(row,coin,pos){if(coin.collected)return;coin.collected=true;for(let i=0;i<5;i++)G.frags.push({x:pos.x,y:pos.y,vx:rand(-2,2),vy:rand(-2.4,-.2),rot:rand(0,TAU),vr:rand(-.2,.2),w:rand(4,6),h:rand(4,6),life:300,maxLife:300,color:'#FFCF27'});sfx.coin();haptic('light');prog.wallet++;runCoins++;save();coinFly(pos.x,pos.y-G.cameraY);updateHud()}
+function collectCoin(row,coin,pos){
+if(coin.collected)return;coin.collected=true;G.collecting.push({shaftX:pos.shaftX,y:pos.y,elapsed:0});
+for(let i=0;i<5;i++)G.frags.push({x:pos.x,y:pos.y,vx:rand(-2,2),vy:rand(-2.4,-.2),rot:rand(0,TAU),vr:rand(-.2,.2),w:rand(4,6),h:rand(4,6),life:300,maxLife:300,yellow:true,dangerous:false});
+sfx.coin();haptic('light');prog.wallet++;runCoins++;save();updateHud()
+}
 function checkCoins(prevY,newY){const radius=30*(1+.20*prog.magnetLevel),ballShaft=shaftW/2;for(const row of G.rows){if(row.removed)continue;for(const coin of row.coins){if(coin.collected)continue;let pos=coinScreenPos(row,coin),delta=wrap(ballShaft-pos.shaftX+shaftW/2,shaftW)-shaftW/2,lo=Math.min(prevY,newY),hi=Math.max(prevY,newY),dySeg=pos.y<lo?lo-pos.y:pos.y>hi?pos.y-hi:0,dist=Math.hypot(delta,dySeg);if(dist<=radius*2){coin.ox+=delta*.18;coin.oy+=(G.ballY-pos.y)*.18;pos=coinScreenPos(row,coin);delta=wrap(ballShaft-pos.shaftX+shaftW/2,shaftW)-shaftW/2;dySeg=pos.y<lo?lo-pos.y:pos.y>hi?pos.y-hi:0;dist=Math.hypot(delta,dySeg)}if(dist<=radius)collectCoin(row,coin,pos)}}}
 function updateHud(){$('score').textContent=fmt(G.score);$('best').textContent='BEST '+fmt(Math.max(best,G.score));$('wallet-value').textContent=prog.wallet;$('hearts').innerHTML=Array.from({length:G.livesLeft},()=>HEART).join('');$('charge').classList.toggle('power',G.powered>0);[...$('charge').children].forEach((i,n)=>i.classList.toggle('on',G.charge>n));$('sound').classList.toggle('muted',!sfx.enabled);$('sound').setAttribute('aria-pressed',String(sfx.enabled))}
 const HEART='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.6C6.2 15.7 2.6 12.5 2.6 8.8C2.6 5.6 5.1 3.1 8.1 3.1C9.8 3.1 11.3 3.9 12 5.3C12.7 3.9 14.2 3.1 15.9 3.1C18.9 3.1 21.4 5.6 21.4 8.8C21.4 12.5 17.8 15.7 12 20.6Z" fill="#E8212E"/></svg>';
-function rowScore(row,broken=false){if(row.scored)return;row.scored=true;G.score++;G.consecutive++;if(G.powered>0){if(++G.poweredFalls>=4){G.powered=0;G.charge=0}}else{G.charge=Math.min(5,G.charge+1);sfx.charge(G.charge-1);if(G.charge>=5){G.powered=2600;G.poweredFalls=0;sfx.overdrive();G.impact=220;G.shake=4;haptic('medium')}}if(G.score%10===0){sfx.milestone();G.impact=200;haptic('medium')}else sfx.tick();if(G.score>3)$('steer-coach').hidden=true;updateHud();pulse($('score'))}
-function breakRow(row,seg){if(seg){const off=rowOffset(row,G.beltOffset);for(const p of worldPieces(seg,off)){for(let x=p.x0;x<p.x1;x+=9)frag(wallL+x,row.y,1,seg.dangerous?'#111':'#aaa',400)}row.segments=row.segments.filter(s=>s!==seg)}else row.removed=true;G.impact=180;G.shake=4;G.squash=100;sfx.breakSfx();haptic('medium');rowScore(row,true)}
-function hurt(reason,row){if(G.invuln>0){if(row&&reason!=='spikes')row.removed=true;return false}if(G.livesLeft>0){G.livesLeft--;G.damage=300;G.invuln=1050;G.shield=1050;G.shake=7;G.impact=180;frag(CX,G.ballY,10,'#E8212E',400);if(row){row.removed=true;rowScore(row)}if(reason==='ceiling')G.ballY=G.cameraY+100;G.ballVy=Math.max(G.ballVy,3);sfx.damage();sfx.shield();haptic('medium');updateHud();return false}phase='dying';G.deathReason=reason;G.deathElapsed=0;G.hidden=true;G.shake=9;G.impact=300;frag(CX,G.ballY,24,reason==='spikes'?'#E8212E':'#111',650);sfx.thud();sfx.breakSfx(90);haptic('medium');G.pointers.clear();keySet.clear();return true}
+function rowScore(row,broken=false){if(row.scored)return;row.scored=true;G.score++;G.consecutive++;if(G.powered>0){if(++G.poweredFalls>=4){G.powered=0;G.charge=0}}else{G.charge=Math.min(5,G.charge+1);sfx.charge(G.charge-1);if(G.charge>=5){G.powered=2600;G.poweredFalls=0;sfx.overdrive();G.impact=90;haptic('medium')}}if(G.score%10===0){sfx.milestone();haptic('medium')}else sfx.tick();if(G.score>3)$('steer-coach').hidden=true;updateHud();pulse($('score'))}
+function spawnFragmentsForRow(row){
+const off=rowOffset(row,G.beltOffset),pieces=row.segments.flatMap(seg=>worldPieces(seg,off).map(p=>({...p,dangerous:seg.dangerous}))),total=pieces.reduce((sum,p)=>sum+p.x1-p.x0,0);
+if(total<=0)return;
+const count=6+Math.floor(Math.random()*5);
+for(let i=0;i<count;i++){let sample=rand(0,total),p=pieces[pieces.length-1];for(const piece of pieces){if(sample<piece.x1-piece.x0){p=piece;break}sample-=piece.x1-piece.x0}
+const x=wallL+p.x0+clamp(sample,0,p.x1-p.x0),life=rand(380,450);G.frags.push({x,y:row.y+rowH/2,vx:(x<CX?-1:1)*rand(.7,2.5),vy:rand(.67,2),rot:rand(0,TAU),vr:rand(-.2,.2),w:rand(12,26),h:rand(6,10),life,maxLife:life,dangerous:p.dangerous})}
+}
+function spawnSplash(){for(let i=0;i<10;i++){const a=i*TAU/10+rand(-.16,.16),speed=rand(1.2,3.5),life=rand(380,450);G.frags.push({x:CX+Math.cos(a)*R,y:G.ballY+Math.sin(a)*R,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,rot:rand(0,TAU),vr:rand(-.2,.2),w:rand(4,9),h:rand(4,9),life,maxLife:life,dangerous:true})}}
+function breakRow(row,seg){if(row.removed)return;spawnFragmentsForRow(row);row.removed=true;G.impact=90;G.shake=2;G.squash=90;sfx.breakSfx();haptic('medium');rowScore(row,true)}
+function hurt(reason,row){
+if(G.invuln>0){if(row&&reason!=='spikes')row.removed=true;if(reason==='ceiling'){G.ballY=ceilingY()+56;G.ballVy=Math.max(G.ballVy,3)}return false}
+if(G.livesLeft>0){G.livesLeft--;G.damage=350;G.invuln=1200;G.shield=300;if(row){row.removed=true;rowScore(row)}if(reason==='ceiling')G.ballY=ceilingY()+56;G.ballVy=Math.max(G.ballVy,3);sfx.damage();sfx.shield();haptic('medium');updateHud();return false}
+phase='dying';G.deathReason=reason;G.deathElapsed=0;G.hidden=true;G.shake=3;G.impact=90;spawnSplash();sfx.thud();sfx.breakSfx(90);haptic('medium');G.pointers.clear();keySet.clear();return true
+}
 function hitsSpike(row,px){return row.spikes.some(s=>{for(const d of [-R*.65,0,R*.65]){const x=wrap(px+d,shaftW);if(x>=s.x0&&x<s.x1)return true}return false})}
-function updateParticles(){for(const f of G.frags){f.x+=f.vx;f.y+=f.vy;f.vy+=.12;f.rot+=f.vr;f.life-=STEP}G.frags=G.frags.filter(f=>f.life>0);for(const t of G.trail)t.life-=STEP;G.trail=G.trail.filter(t=>t.life>0);G.shake*=.82;G.impact=Math.max(0,G.impact-STEP)}
+function updateParticles(){
+for(const f of G.frags){f.x+=f.vx;f.y+=f.vy;f.vy+=.15;f.rot+=f.vr;f.life-=STEP}G.frags=G.frags.filter(f=>f.life>0);
+for(const t of G.trail)t.life-=STEP;G.trail=G.trail.filter(t=>t.life>0);
+for(const c of G.collecting){c.elapsed+=STEP;if(c.elapsed>=120&&c.elapsed-STEP<120&&phase==='playing')coinFly(CX,toScreen(G.ballY))}G.collecting=G.collecting.filter(c=>c.elapsed<120);
+G.shake=Math.max(0,G.shake-STEP*(phase==='playing'?.02:.015));G.impact=Math.max(0,G.impact-STEP)
+}
+const CAMERA_POINTS=[[0,.05],[30,.10],[60,.16],[120,.25],[240,.30]];
+function cameraFraction(seconds){for(let i=1;i<CAMERA_POINTS.length;i++){const [b,v]=CAMERA_POINTS[i],[a,u]=CAMERA_POINTS[i-1];if(seconds<=b)return u+(v-u)*clamp((seconds-a)/(b-a),0,1)}return CAMERA_POINTS[CAMERA_POINTS.length-1][1]}
+function stepCamera(st){
+G.cameraY+=cameraFraction(G.runTime/1000)*st.slowFactor*H*(STEP/1000);
+const target=G.ballY+(G.smash?18:0);if(target>G.cameraY)G.cameraY+=(target-G.cameraY)*.22;
+const dist=G.ballY-R-ceilingY();if(dist<=0&&hurt('ceiling',null))return false;
+if(dist<110&&G.invuln<=0){G.warning+=STEP;const interval=140+360*clamp(dist/110,0,1);if(G.warning>=interval){G.warning=0;sfx.warnPulse()}}else G.warning=0;
+return true
+}
 function update(){updateParticles();if(phase==='dying'){G.deathElapsed+=STEP;if(G.deathElapsed>=580)finish();return}if(phase!=='playing')return;G.runTime+=STEP;
 const st=stats(prog.magnetLevel);G.damage=Math.max(0,G.damage-STEP);G.invuln=Math.max(0,G.invuln-STEP);G.shield=Math.max(0,G.shield-STEP);G.squash=Math.max(0,G.squash-STEP);if(G.powered>0){G.powered=Math.max(0,G.powered-STEP);if(G.powered===0){G.charge=0;updateHud()}}
 if(keySet.has('ArrowLeft')||keySet.has('a'))G.beltOffset-=5.8;if(keySet.has('ArrowRight')||keySet.has('d'))G.beltOffset+=5.8;
@@ -137,25 +169,33 @@ if(prev+R<=row.y-12&&next+R>=row.y-12&&hitsSpike(row,px)&&G.invuln<=0){G.ballY=r
 if(prev+R<=row.y&&next+R>=row.y){let seg=segmentAtPattern(row,px);if(!seg)for(const d of [-R*.7,R*.7]){seg=segmentAtPattern(row,wrap(px+d,shaftW));if(seg)break}
 if(seg){if(seg.dangerous){if(G.invuln>0||G.powered>0){breakRow(row,seg);continue}G.ballY=row.y-R;if(hurt('black',row))return;next=Math.max(next,G.ballY+1);continue}
 if(G.smash||G.powered>0){breakRow(row,seg);continue}
-next=row.y-R-.01;G.ballVy=st.bounceVel;G.squash=135;G.impact=90;G.consecutive=0;G.charge=0;sfx.bounce();updateHud();break}}
+next=row.y-R-.01;G.ballVy=st.bounceVel;G.squash=90;G.impact=90;G.consecutive=0;G.charge=0;sfx.bounce();updateHud();break}}
 }}
 G.ballY=next;checkCoins(prev,next);for(const row of G.rows)if(!row.scored&&!row.removed&&G.ballY-R>row.y+rowH)rowScore(row);
-const target=G.ballY-H*.33;const creep=G.runTime>1700?Math.min(1.55,.48+G.score*.018):0;G.cameraY=Math.max(G.cameraY+creep,G.cameraY+(target-G.cameraY)*.13);
-if(G.ballY-G.cameraY<R+48){if(G.runTime>1800&&hurt('ceiling',null))return}
-if(G.ballY-G.cameraY<115&&G.runTime>1500&&G.invuln<=0){G.warning+=STEP;if(G.warning>420){G.warning=0;sfx.warnPulse()}}
-if(G.smash||G.powered>0||G.ballVy>8)G.trail.push({x:CX,y:G.ballY,life:160});
-G.rows=G.rows.filter(r=>r.y>G.cameraY-100);ensureRows()
+if(!stepCamera(st))return;
+if(G.smash||G.powered>0){G.trail.push({x:CX,y:G.ballY-R-8,life:rand(200,260)});if(G.powered>0)G.trail.push({x:CX,y:G.ballY-R-18,life:rand(200,260)});while(G.trail.length>14)G.trail.shift()}else G.trail.shift();
+G.rows=G.rows.filter(r=>r.y>ceilingY()-100);ensureRows()
 }
-function draw(){ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);ctx.save();if(G.shake>.1)ctx.translate(rand(-G.shake,G.shake),rand(-G.shake,G.shake));const cy=G.cameraY;
+function draw(){ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);ctx.save();if(G.shake>0)ctx.translate(rand(-G.shake,G.shake),rand(-G.shake,G.shake));const cy=ceilingY();
 ctx.fillStyle='#f6f6f6';ctx.fillRect(0,0,wallL,H);ctx.fillRect(wallR,0,wallL,H);ctx.strokeStyle='#111';ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(wallL,0);ctx.lineTo(wallL,H);ctx.moveTo(wallR,0);ctx.lineTo(wallR,H);ctx.stroke();
 ctx.save();ctx.beginPath();ctx.rect(wallL,0,shaftW,H);ctx.clip();for(let y=wrap(-cy,26);y<H;y+=26){ctx.fillStyle='#ececec';ctx.fillRect(CX-.5,y,1,2)}
 for(const row of G.rows){if(row.removed)continue;const sy=row.y-cy;if(sy<-30||sy>H+35)continue;const off=rowOffset(row,G.beltOffset);for(const seg of row.segments){for(const p of worldPieces(seg,off)){const x=wallL+p.x0,w=p.x1-p.x0;ctx.fillStyle=seg.dangerous?'#111':'#fff';ctx.fillRect(x,sy,w,rowH);ctx.strokeStyle='#111';ctx.lineWidth=1.5;ctx.strokeRect(x+.75,sy+.75,Math.max(0,w-1.5),rowH-1.5);if(seg.dangerous){ctx.save();ctx.beginPath();ctx.rect(x,sy,w,rowH);ctx.clip();ctx.strokeStyle='#fff';ctx.lineWidth=1;for(let a=x-6;a<x+w+8;a+=12){ctx.beginPath();ctx.moveTo(a,sy+rowH-2);ctx.lineTo(a+6,sy+2);ctx.stroke()}ctx.restore()}}}
 for(const sp of row.spikes){const width=(sp.x1-sp.x0)/sp.count;for(let i=0;i<sp.count;i++){const bx=wrap(sp.x0+i*width+off,shaftW);for(const x of [wallL+bx,wallL+bx-shaftW]){ctx.beginPath();ctx.moveTo(x,sy);ctx.lineTo(x+width/2,sy-12);ctx.lineTo(x+width,sy);ctx.closePath();ctx.fillStyle='#E8212E';ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=1;ctx.stroke()}}}
 for(const coin of row.coins){if(coin.collected)continue;const p=coinScreenPos(row,coin);ctx.beginPath();ctx.arc(p.x,p.y-cy,5,0,TAU);ctx.fillStyle='#FFCF27';ctx.fill();ctx.strokeStyle='#EAB308';ctx.lineWidth=1;ctx.stroke()}}
-for(const t of G.trail){ctx.globalAlpha=t.life/160*.35;ctx.fillStyle=G.powered?'#FFCF27':'#111';ctx.beginPath();ctx.arc(t.x,t.y-cy,R*(.3+.35*t.life/160),0,TAU);ctx.fill()}ctx.globalAlpha=1;
-for(const f of G.frags){ctx.save();ctx.globalAlpha=clamp(f.life/f.maxLife,0,1);ctx.translate(f.x,f.y-cy);ctx.rotate(f.rot);ctx.fillStyle=f.color;ctx.fillRect(-f.w/2,-f.h/2,f.w,f.h);ctx.restore()}
-if(!G.hidden){const y=G.ballY-cy;ctx.save();ctx.translate(CX,y);if(G.shield>0){ctx.strokeStyle='#53B5F9';ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(0,0,R+5+Math.sin(G.runTime*.02)*1.5,0,TAU);ctx.stroke()}if(G.powered>0){ctx.strokeStyle='#FFCF27';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,R+4,0,TAU);ctx.stroke()}if(G.impact>0){ctx.strokeStyle=G.damage?'#E8212E':'#111';ctx.globalAlpha=G.impact/350;ctx.beginPath();ctx.arc(0,0,R+16*(1-G.impact/350),0,TAU);ctx.stroke();ctx.globalAlpha=1}const squ=G.squash/135;ctx.scale(1+.22*squ,1-.25*squ);if(G.damage>0){ctx.fillStyle='#E8212E';ctx.beginPath();ctx.arc(0,0,R,0,TAU);ctx.fill();ctx.strokeStyle='#111';ctx.stroke()}else drawSkinArt(ctx,prog.equippedSkin,R);ctx.restore()}
-ctx.restore();if(phase==='playing'||phase==='dying'){ctx.fillStyle='#111';ctx.fillRect(wallL,40,shaftW,6);if(G.ballY-cy<115&&G.runTime>1500){ctx.fillStyle='rgba(232,33,46,'+(.08+.06*Math.sin(G.runTime*.02))+')';ctx.fillRect(wallL,46,shaftW,30)}}ctx.restore()}
+for(const t of G.trail){ctx.globalAlpha=clamp(t.life/260,0,1)*.7;ctx.fillStyle='#111';ctx.fillRect(t.x-1.5,toScreen(t.y),3,12)}ctx.globalAlpha=1;
+for(const f of G.frags){ctx.save();ctx.globalAlpha=clamp(f.life/100,0,1);ctx.translate(f.x,toScreen(f.y));ctx.rotate(f.rot);ctx.fillStyle=f.yellow?'#FFCF27':f.dangerous?'#111':'#fff';ctx.fillRect(-f.w/2,-f.h/2,f.w,f.h);ctx.strokeStyle='#111';ctx.lineWidth=1;ctx.strokeRect(-f.w/2,-f.h/2,f.w,f.h);ctx.restore()}
+for(const c of G.collecting){const t=clamp(c.elapsed/120,0,1),delta=wrap(shaftW/2-c.shaftX+shaftW/2,shaftW)-shaftW/2,x=wallL+wrap(c.shaftX+delta*t,shaftW),y=toScreen(c.y+(G.ballY-c.y)*t);ctx.save();ctx.globalAlpha=1-t;ctx.fillStyle='#FFCF27';ctx.strokeStyle='#111';ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,5*(1-.3*t),0,TAU);ctx.fill();ctx.stroke();ctx.restore()}
+if(!G.hidden){
+const y=toScreen(G.ballY);ctx.save();ctx.translate(CX,y);
+if(G.shield>0){const p=1-G.shield/300;ctx.save();ctx.globalAlpha=1-p;ctx.strokeStyle='#111';ctx.lineWidth=1.5;for(const offset of [0,5]){ctx.beginPath();ctx.arc(0,0,R+6+p*22+offset,0,TAU);ctx.stroke()}ctx.restore()}
+if(G.damage>0){const p=1-G.damage/350,rr=R+3+p*24;ctx.save();ctx.strokeStyle='#E53935';ctx.lineWidth=1.4;ctx.globalAlpha=1-p;ctx.beginPath();ctx.arc(0,0,rr,0,TAU);ctx.stroke();for(let i=0;i<8;i++){const a=i*TAU/8;ctx.beginPath();ctx.moveTo(Math.cos(a)*(rr+2),Math.sin(a)*(rr+2));ctx.lineTo(Math.cos(a)*(rr+7),Math.sin(a)*(rr+7));ctx.stroke()}ctx.restore()}
+if(G.smash||G.powered>0){const off=(performance.now()/18)%16;ctx.strokeStyle='#111';ctx.lineWidth=1.5;for(const side of [-1,1]){const x=side*(R+6);ctx.beginPath();ctx.moveTo(x,-R-20+off);ctx.lineTo(x,-R-9+off);ctx.stroke()}}
+if(G.impact>0){ctx.save();ctx.globalAlpha=G.impact/90;ctx.strokeStyle='#111';ctx.lineWidth=1.4;for(const x of [-5,0,5]){ctx.beginPath();ctx.moveTo(x,R+3);ctx.lineTo(x*1.5,R+8);ctx.stroke()}ctx.restore()}
+ctx.save();if(G.invuln>0&&G.damage<=0)ctx.globalAlpha=Math.floor(G.runTime/120)%2===0?1:.45;
+let sx=1,sy=1;if(G.squash>0){const tq=G.squash/90;sx=1+.22*tq;sy=1-.22*tq}else if(G.smash||G.powered>0){sx=.9;sy=1.2}ctx.scale(sx,sy);drawSkinArt(ctx,prog.equippedSkin,R);
+if(G.damage>0){ctx.globalAlpha=G.damage/350;ctx.fillStyle='#E53935';ctx.beginPath();ctx.arc(0,0,R,0,TAU);ctx.fill()}ctx.restore();ctx.restore()}
+ctx.restore();if(phase==='playing'||phase==='dying'){const dist=G.ballY-R-ceilingY();ctx.fillStyle='#111';ctx.fillRect(wallL,0,shaftW,6);if(dist<110){ctx.fillStyle='rgba(232,33,46,'+(.55*(1-clamp(dist/110,0,1)))+')';ctx.fillRect(wallL,6,shaftW,30)}}ctx.restore()}
+
 function generateOffers(){let a=SKINS.filter(s=>!prog.ownedSkins.includes(s.id));for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}prog.pendingSkinOffers=a.slice(0,3).map(s=>s.id);save()}
 function coinImpact(el){pulse(el,'purchase-pop');const sr=stage.getBoundingClientRect(),r=el.getBoundingClientRect(),sc=sr.width/318.975,layer=$('coin-doobers'),b=document.createElement('div');b.className='coin-arrival-burst is-final';b.style.left=(r.left+r.width/2-sr.left)/sc+'px';b.style.top=(r.top+r.height/2-sr.top)/sc+'px';for(const cls of ['coin-impact-ring','coin-impact-flash']){const i=document.createElement('i');i.className=cls;b.append(i)}for(let n=0;n<8;n++){const i=document.createElement('i');i.className='coin-impact-spark';i.style.setProperty('--spark-x',Math.cos(n*TAU/8)*20+'px');i.style.setProperty('--spark-y',Math.sin(n*TAU/8)*20+'px');b.append(i)}layer.append(b);setTimeout(()=>b.remove(),450)}
 const priceHtml=n=>n===null?'MAX':String(n)+' <span class="coin-icon"></span>';
