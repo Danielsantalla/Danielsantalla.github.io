@@ -825,9 +825,25 @@ function mountGame(){
  function resetGame(){if(!rankModal.hidden)return;rankResultEpoch++;closeRanking();recordRank=null;ghostWorld?.nextRun();endHold();touches.clear();arrowKeys.clear();closeCollection(true);clearToast();lastPickupHaptic=-Infinity;counters.clear();stage.querySelectorAll('.heart-ghost').forEach(e=>e.remove());previousMagnet=null;cancelMotion(scoreEl);cancelMotion(over);scoreAnim?.cancel();ringAnim?.cancel();scoreEl.style.transform='';ring.style.transform='';ring.style.opacity='0';const old=G;G=createState(old.W,old.H,(Date.now()^Math.floor(Math.random()*1e9))>>>0);G.dpr=old.dpr;G.trailEnabled=TRAIL_ON;initRun(G,progress);isNewBest=false;intro.style.opacity='';intro.style.transform='';setPhase('ready');}
  function milestone(){scoreAnim?.cancel();ringAnim?.cancel();if(scoreEl.animate){scoreAnim=scoreEl.animate([{transform:'scale(1)'},{transform:'scale(1.2)',offset:.25},{transform:'scale(1)'}],{duration:400,easing:'cubic-bezier(.34,1.56,.64,1)'});ringAnim=ring.animate([{transform:'scale(1)',opacity:.9},{transform:'scale(1.6)',opacity:0}],{duration:450,easing:'ease-out'});}}
  function crash(Gc){arrowKeys.clear();gameAnalytics('game_over',{skin:Gc.skin,score:Gc.score,coins:Gc.runCoins,duration_seconds:Math.round(Gc.elapsed)});setPhase('crashed');endHold();Gc.damageFx=null;Gc.fragments=makeFragments(Gc);Gc.impactFx=makeImpactFx(Gc);Gc.crashElapsed=0;Gc.overShown=false;try{navigator.vibrate?.(30);}catch{}sfx.death();if(Gc.score>best){best=Gc.score;isNewBest=true;try{window.localStorage.setItem(BEST_KEY,String(best));}catch{}updateHud();}else isNewBest=false;submitRank(Gc);}
- let last=performance.now();
+ // Safari can throttle animation frames in Low Power Mode. Keep simulation
+ // time separate from the browser's presentation rate, without catching up
+ // large background/suspension gaps.
+ const MAX_FRAME_DT=.1, SIM_STEP=1/60, STEP_TOLERANCE=.001;
+ let last=null;
  function loop(now){
-   requestAnimationFrame(loop);tickTutorial(now);advanceCounters(now);tickRankCelebration(now);tickResultReward(now);tickPurchaseImpacts(now);const dt=clamp((now-last)/1000,0,1/30);last=now;const Gc=G;
+   requestAnimationFrame(loop);
+   if(document.visibilityState==='hidden'){last=null;return;}
+   const frameDt=last===null?0:clamp((now-last)/1000,0,MAX_FRAME_DT);last=now;
+   tickTutorial(now);advanceCounters(now);tickRankCelebration(now);tickResultReward(now);tickPurchaseImpacts(now);
+   const Gc=G;
+   if(frameDt>0){
+     const steps=Math.max(1,Math.ceil(frameDt/(SIM_STEP+STEP_TOLERANCE))),dt=frameDt/steps;
+     for(let i=0;i<steps;i++)simulateFrame(Gc,dt,now);
+   }
+   if(ghostWorld){ghostWorld.tick(Gc,now);const status=$('ghost-status'),n=ghostWorld.store.peers.size;const label=ghostWorld.mode==='online'?(n+1)+' ONLINE':ghostWorld.mode==='local'?'LOCAL TEST · '+(n+1)+' TAB'+(n?'S':''):ghostWorld.mode==='connecting'?'CONNECTING…':'OFFLINE';status.classList.toggle('is-online',ghostWorld.mode==='online');if(status.textContent!==label)status.textContent=label;}
+   drawScene(ctx,Gc);
+ }
+ function simulateFrame(Gc,dt,now){
    if(Gc.phase==='ready')tickIdleFlight(Gc,dt);
    if(Gc.phase==='playing'||Gc.phase==='starting'){
      if(Gc.phase==='starting'){Gc.startElapsed+=dt;const p=clamp(Gc.startElapsed/.6,0,1);intro.style.opacity=String(1-p);intro.style.transform='translateY('+(-12*easeOutCubic(p))+'px)';if(Gc.startElapsed>=.6)setPhase('playing');}
@@ -851,11 +867,9 @@ function mountGame(){
      for(const c of Gc.coinFx)c.t+=dt;Gc.coinFx=Gc.coinFx.filter(c=>c.t<.28);
      if(crashed){crash(Gc);ghostWorld?.publish(Gc,now,'death');updateHud();}
    }else if(Gc.phase==='crashed'){
-     if(Gc.crashElapsed<IMPACT_DURATION){Gc.crashElapsed+=dt;for(const fr of Gc.fragments){fr.x+=fr.vx*dt;fr.y+=fr.vy*dt;fr.vx*=.94;fr.vy*=.94;fr.rot+=fr.vr*dt;}for(const c of Gc.coinFx)c.t+=dt;Gc.coinFx=Gc.coinFx.filter(c=>c.t<.28);}
+     if(Gc.crashElapsed<IMPACT_DURATION){Gc.crashElapsed+=dt;for(const fr of Gc.fragments){fr.x+=fr.vx*dt;fr.y+=fr.vy*dt;const drag=Math.pow(.94,dt*60);fr.vx*=drag;fr.vy*=drag;fr.rot+=fr.vr*dt;}for(const c of Gc.coinFx)c.t+=dt;Gc.coinFx=Gc.coinFx.filter(c=>c.t<.28);}
      else if(!Gc.overShown){Gc.overShown=true;Gc.impactFx=null;setPhase('over');if(isNewBest){sfx.best();openRanking(true);}}
    }
-   if(ghostWorld){ghostWorld.tick(Gc,now);const status=$('ghost-status'),n=ghostWorld.store.peers.size;const label=ghostWorld.mode==='online'?(n+1)+' ONLINE':ghostWorld.mode==='local'?'LOCAL TEST · '+(n+1)+' TAB'+(n?'S':''):ghostWorld.mode==='connecting'?'CONNECTING…':'OFFLINE';status.classList.toggle('is-online',ghostWorld.mode==='online');if(status.textContent!==label)status.textContent=label;}
-   drawScene(ctx,Gc);
  }
  function sideFromEvent(e){const rect=stage.getBoundingClientRect();return e.clientX-rect.left<rect.width/2?-1:1;}
  // Suppress browser text selection and iOS long-press callouts without blocking shop buttons.
@@ -895,7 +909,7 @@ function mountGame(){
      const key=arrowKeys.values().next().value;hold.key=key;beginHold(key==='ArrowLeft'?-1:1);
    }
  });
- window.addEventListener('pagehide',()=>ghostWorld?.leave(G,performance.now()));window.addEventListener('blur',()=>{endHold();touches.clear();arrowKeys.clear();});document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'){endHold();touches.clear();arrowKeys.clear();}});
+ window.addEventListener('pagehide',()=>ghostWorld?.leave(G,performance.now()));window.addEventListener('blur',()=>{endHold();touches.clear();arrowKeys.clear();});document.addEventListener('visibilitychange',()=>{last=null;if(document.visibilityState!=='visible'){endHold();touches.clear();arrowKeys.clear();}});
  const shareScoreButton=$('share-score'),shareBadge=$('share-bonus'),shareLabel=$('share-bonus-label');
  let sharingScore=false;
  function updateShareBonus(){
