@@ -4,7 +4,7 @@ from pathlib import Path
 import shutil
 import sys
 ROOT = Path(__file__).resolve().parents[1]
-FILES = ['.nojekyll', 'CNAME', '404.html', 'index.html', 'robots.txt', 'sitemap.xml', 'llms.txt', 'rss.xml', 'style.css', 'tweet-metrics.js', 'social.js']
+FILES = ['.nojekyll', 'CNAME', '404.html', 'index.html', 'robots.txt', 'sitemap.xml', 'llms.txt', '44b66c7090fcc23bdec2126ace276fe1.txt', 'rss.xml', 'style.css', 'tweet-metrics.js', 'social.js']
 DIRECTORIES = ['about', 'desktop-fishes', 'artstudiovr-comingsoon', 'artstudiovrprivacypolicy', 'assets', 'games', 'games-1', 'portfolio', 'privacy', 'say-hi', 'tools-projects', 'tutorials', 'work']
 EXTENSIONS = {'.html', '.css', '.js', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.ico', '.mp4', '.webm', '.woff', '.woff2', '.ttf', '.pdf', '.txt', '.json'}
 
