@@ -454,7 +454,7 @@ function mountGame(){
    const w=stage.clientWidth,h=stage.clientHeight,dpr=Math.min(2,window.devicePixelRatio||1);
    layer.width=Math.round(w*dpr);layer.height=Math.round(h*dpr);c.scale(dpr,dpr);
    const rand=(a,b)=>a+Math.random()*(b-a),pieces=[],rings=[];
-   const palette=['#111111','#444444','#D5A52B','#F2C548'];
+   const palette=['#FF496C','#FFB52E','#F9D84A','#38C98A','#35A7FF','#7965F2','#F36FC5'];
    const sources=[[.08,.24],[.92,.35],[.12,.76],[.88,.83],[.5,.48]];
    sources.forEach(([x,y],j)=>{
      const delay=j*.13;
