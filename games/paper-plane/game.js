@@ -212,19 +212,29 @@ function genPatternFloor(G,gapIn,thicknessIn){const cp=G.nextCheckpointIndex,sec
 function genOneFloor(G){const cp=G.nextCheckpointIndex,n=cp+1,rng=G.rng,mid=(G.wallL+G.wallR)/2,pw=G.wallR-G.wallL,y=G.nextFloorY,thickness=thicknessFor(n,rng),gap=gapFor(n,rng,pw);if(sectionOf(cp)>0){genPatternFloor(G,gap,thickness);return;}let chosenSide;if(G.lastSide===null)chosenSide=rng()<0.5?'left':'right';else if(G.sameCount>=2)chosenSide=G.lastSide==='left'?'right':'left';else{const opposite=G.lastSide==='left'?'right':'left';chosenSide=rng()<0.72?opposite:G.lastSide;}const prevFloor=G.floors.length?G.floors[G.floors.length-1]:null,prevPrevFloor=G.floors.length>1?G.floors[G.floors.length-2]:null,safeOf=f=>[f.openingCenter-f.openingWidth/2+15,f.openingCenter+f.openingWidth/2-15],prevSafe=prevFloor?safeOf(prevFloor):null,prevPrevSafe=prevPrevFloor?safeOf(prevPrevFloor):null,prevSide=prevFloor&&prevFloor.rects.length?prevFloor.rects[0].side:G.lastSide;let side=chosenSide,center=mid,openingWidth=pw*0.36;for(let attempt=0;attempt<24;attempt++){const isLast=attempt===23;if(isLast&&G.lastSide!==null)side=G.lastSide==='left'?'right':'left';else side=chosenSide;const ledgeLength=pw*ledgeFraction(n,rng);openingWidth=Math.max(62,pw-ledgeLength);const lo=G.wallL+openingWidth/2+8,hi=G.wallR-openingWidth/2-8;if(isLast)center=side==='left'?hi:lo;else if(side==='left')center=hi-rng()*26;else center=lo+rng()*26;center=clamp(center,lo,hi);if(side==='left'&&center<=mid+18)center=clamp(hi-rng()*26,lo,hi);if(side==='right'&&center>=mid-18)center=clamp(lo+rng()*26,lo,hi);center=clamp(center,lo,hi);if(isLast)break;const openL=center-openingWidth/2,openR=center+openingWidth/2,safe=[openL+15,openR-15];let ok=true;if(prevFloor&&prevSafe){const shift=Math.abs(center-G.prevCenter);if(shift>150)ok=false;if(prevSide!==null&&side!==prevSide){if(!(safe[1]<=prevSafe[0]||safe[0]>=prevSafe[1]))ok=false;}else if(prevSide!==null&&side===prevSide){if(shift<34)ok=false;}}if(ok&&prevSafe&&prevPrevSafe){const interLo=Math.max(safe[0],prevSafe[0],prevPrevSafe[0]),interHi=Math.min(safe[1],prevSafe[1],prevPrevSafe[1]);if(interLo<interHi)ok=false;}if(ok)break;}
 const openL=center-openingWidth/2,openR=center+openingWidth/2,rects=side==='left'?[{x:G.wallL,w:Math.max(0,openL-G.wallL),side:'left'}]:[{x:openR,w:Math.max(0,G.wallR-openR),side:'right'}];G.floors.push({index:cp,checkpointIndex:cp,y,thickness,rects,openingCenter:center,openingWidth,passed:false});if(n%6===0){const decoX=clamp(center,G.wallL+20,G.wallR-20);G.decos.push({y:y-gap/2,x:decoX,kind:n%3,size:16+rng()*10});}G.prevCenter=center;if(G.lastSide===side)G.sameCount+=1;else G.sameCount=1;G.lastSide=side;const secStep0=cp%10;if(secStep0===0){G.sectionSide=null;G.sectionCount=0;}G.sectionStep=secStep0;G.sectionCount=secStep0+1;G.sectionSide=side==='left'?'right':'left';G.patternHist.push(1);G.nextCheckpointIndex+=1;G.nextFloorIndex+=1;G.nextFloorY=y+gap;}
 function createState(W,H,seed){const wallL=W*0.0747,wallR=W-wallL;const G={W,H,dpr:1,wallL,wallR,anchorY:H*0.3,phase:'ready',planeX:W/2,planeY:0,angleIndex:4,cameraY:-H*0.3,floors:[],decos:[],nextFloorY:Math.ceil(H*.7+START_CLEARANCE),nextFloorIndex:1,nextCheckpointIndex:0,tunnelPlan:null,lastFunnelZone:null,prevCenter:W/2,lastSide:null,sameCount:0,elapsed:0,sectionStep:0,sectionSide:null,sectionCount:0,patternHist:[],labSide:null,rng:mulberry32(seed),score:0,trail:[],trailEnabled:TRAIL_ON,fragments:[],impactFx:null,crashElapsed:0,overShown:false,idleTime:0,idleScroll:0,startElapsed:0,transitionStartScale:1};while(G.nextFloorY<G.planeY+1700)genOneFloor(G);return G;}
-// Sample the flight path by world distance, not by display refresh rate.
+// Keep a short polyline of the actual flight path and interpolate dots
+// at fixed distances behind the current plane, every rendered frame.
 const TRAIL_SPACING=3.2,TRAIL_COUNT=10;
 function sampleTrail(G){
-  const x=G.planeX,y=G.planeY;
-  if(!G.trailPrevious){G.trailPrevious={x,y};G.trailCarry=0;G.trail.push({x,y});return;}
-  const prev=G.trailPrevious,dx=x-prev.x,dy=y-prev.y,d=Math.hypot(dx,dy);
-  if(d>0){
-    let offset=TRAIL_SPACING-G.trailCarry;
-    while(offset<=d){const p=offset/d;G.trail.push({x:prev.x+dx*p,y:prev.y+dy*p});offset+=TRAIL_SPACING;}
-    G.trailCarry=(G.trailCarry+d)%TRAIL_SPACING;
-    if(G.trail.length>TRAIL_COUNT)G.trail.splice(0,G.trail.length-TRAIL_COUNT);
+  const x=G.planeX,y=G.planeY,path=G.trail,last=path[path.length-1];
+  if(!last){path.push({x,y,d:0});return;}
+  const step=Math.hypot(x-last.x,y-last.y);
+  if(step<1e-6)return;
+  const d=last.d+step;path.push({x,y,d});
+  while(path.length>2&&path[1].d<d-TRAIL_SPACING*(TRAIL_COUNT+1))path.shift();
+}
+function trailDots(G){
+  const path=G.trail,n=path.length,dots=[];
+  if(n<2)return dots;
+  const end=path[n-1].d;let j=n-1;
+  for(let k=0;k<TRAIL_COUNT;k++){
+    const target=end-k*TRAIL_SPACING;
+    if(target<path[0].d)break;
+    while(j>1&&path[j-1].d>target)j--;
+    const a=path[j-1],b=path[j],t=(target-a.d)/(b.d-a.d);
+    dots.push({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,frac:1-k/(TRAIL_COUNT-1)});
   }
-  G.trailPrevious={x,y};
+  return dots.reverse();
 }
 function genAhead(G){while(G.nextFloorY<G.planeY+1700)genOneFloor(G);if(G.floors.length&&floorBottom(G.floors[0])<G.cameraY-60)G.floors=G.floors.filter(f=>floorBottom(f)>G.cameraY-60);if(G.decos.length&&G.decos[0].y<G.cameraY-80)G.decos=G.decos.filter(d=>d.y>G.cameraY-80);}
 function planeCorners(G){const deg=-90+G.angleIndex*22.5,a=deg*Math.PI/180,dx=Math.sin(a),dy=Math.cos(a),px=Math.cos(a),py=-Math.sin(a),cx=G.planeX,cy=G.planeY;return[{x:cx+dx*13,y:cy+dy*13},{x:cx+px*9,y:cy+py*9},{x:cx-dx*13,y:cy-dy*13},{x:cx-px*9,y:cy-py*9}];}
@@ -356,7 +366,7 @@ function tickIdleFlight(G,dt){G.idleTime+=dt;G.idleScroll=(G.idleScroll+IDLE_SCR
 function drawScene(ctx,G){const{W,H}=G;ctx.setTransform(G.dpr,0,0,G.dpr,-G.wallL*G.dpr,0);ctx.fillStyle='#FFFFFF';ctx.fillRect(0,0,W,H);const spacing=BG_SPACING,off=backgroundPhase(G);ctx.fillStyle='#E5E5E5';ctx.beginPath();for(let sy=-off;sy<H+spacing;sy+=spacing){for(let sx=12;sx<W;sx+=spacing){ctx.moveTo(sx+1.5,sy);ctx.arc(sx,sy,1.5,0,Math.PI*2);}}ctx.fill();/* Background decorations intentionally not rendered; keep generator RNG sequence unchanged. */
 drawFloorLayer(ctx,G,true);drawRemotePilots(ctx,G);drawFloorLayer(ctx,G,false);
 if(G.coins)drawCoins(ctx,G);
-if(G.trailEnabled&&G.trail.length>1&&G.phase!=='crashed'&&G.phase!=='over'){const n=G.trail.length;for(let i=0;i<n;i++){const t=G.trail[i],sy=t.y-G.cameraY,frac=n<=1?1:i/(n-1),radius=Math.max(0.5+frac*1.5,0.75/Math.max(0.1,G.dpr)),trailFade=G.phase==='starting'?clamp((G.startElapsed-0.3)/0.3,0,1):1;ctx.globalAlpha=(0.2+frac*0.6)*trailFade;ctx.fillStyle='#B8B8B8';ctx.beginPath();ctx.arc(t.x,sy,radius,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=1;}
+if(G.trailEnabled&&G.trail.length>1&&G.phase!=='crashed'&&G.phase!=='over'){for(const t of trailDots(G)){const sy=t.y-G.cameraY,frac=t.frac,radius=Math.max(0.5+frac*1.5,0.75/Math.max(0.1,G.dpr)),trailFade=G.phase==='starting'?clamp((G.startElapsed-0.3)/0.3,0,1):1;ctx.globalAlpha=(0.2+frac*0.6)*trailFade;ctx.fillStyle='#B8B8B8';ctx.beginPath();ctx.arc(t.x,sy,radius,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=1;}
 if(G.damageFx)drawDamageFx(ctx,G);
 if(G.impactFx)drawImpactFx(ctx,G);
 if(G.fragments.length){ctx.save();for(const fr of G.fragments){ctx.save();ctx.translate(fr.x+shadowSettings.x*5/6,fr.y-G.cameraY+shadowSettings.y*6/7);ctx.rotate(fr.rot);ctx.beginPath();ctx.moveTo(fr.pts[0][0],fr.pts[0][1]);for(let i=1;i<fr.pts.length;i++)ctx.lineTo(fr.pts[i][0],fr.pts[i][1]);ctx.closePath();fillScreenDither(ctx,G.dpr);ctx.restore();}ctx.restore();ctx.fillStyle='#111111';for(const fr of G.fragments){const sy=fr.y-G.cameraY;ctx.save();ctx.translate(fr.x,sy);ctx.rotate(fr.rot);ctx.beginPath();ctx.moveTo(fr.pts[0][0],fr.pts[0][1]);for(let i=1;i<fr.pts.length;i++)ctx.lineTo(fr.pts[i][0],fr.pts[i][1]);ctx.closePath();ctx.fill();ctx.restore();}return;}
