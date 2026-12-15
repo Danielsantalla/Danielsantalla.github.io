@@ -1,0 +1,21 @@
+# Daniel Santalla
+
+> Technical & VFX Artist based in Mérida, Mexico. Unity, real-time visual effects, shaders, animation and independent games.
+
+## About and work
+- [About](https://danielsantalla.com/about/)
+- [Visual portfolio](https://danielsantalla.com/portfolio/)
+- [Party Animals](https://danielsantalla.com/work/party-animals/)
+- [LEGO Party!](https://danielsantalla.com/work/lego-party/)
+- [Desktop Fishes](https://danielsantalla.com/work/desktop-fishes/)
+- [Art Studio VR](https://danielsantalla.com/work/art-studio-vr/)
+
+## Tutorials and games
+- [Under 60 Sec Unity tutorials](https://danielsantalla.com/tutorials/)
+- [Playground](https://danielsantalla.com/games/)
+- [Paper Plane](https://danielsantalla.com/games/paper-plane/)
+- [Desktop Fishes press kit](https://danielsantalla.com/desktop-fishes/press-kit/)
+
+## Profiles
+- [LinkedIn](https://www.linkedin.com/in/danielsantalla/)
+- [X](https://twitter.com/danielsantalla)

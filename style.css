@@ -87,3 +87,6 @@
 /* Keep tutorial source links and discussion tabs together, without stacked spacers. */
 .tutorial-notes+.media-links{padding-bottom:24px}
 .tutorial-notes+.media-links+.platform-conversation{margin-top:0;padding-top:0}
+
+/* SEO/accessibility: preserve identity hierarchy and improve small-text contrast. */
+.identity h1 .identity-role{display:block;font-size:14px;font-weight:400;color:#555;letter-spacing:normal;line-height:1.625;margin-top:2px}footer{color:#666}header nav a:focus-visible,button:focus-visible{outline:2px solid #666;outline-offset:3px}@media(max-width:650px){header nav a:nth-child(2),header nav a:nth-child(4){display:inline}header nav{flex-wrap:wrap;gap:12px 18px}}.technical-notes{margin:24px 0}.technical-notes summary{cursor:pointer;color:#333}.technical-notes p,.technical-notes li{color:#444}.technical-notes h2{font-size:16px}
