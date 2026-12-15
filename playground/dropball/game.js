@@ -174,11 +174,12 @@ next=row.y-R-.01;G.ballVy=st.bounceVel;G.squash=90;G.impact=90;G.consecutive=0;G
 }}
 G.ballY=next;checkCoins(prev,next);for(const row of G.rows)if(!row.removed&&prev-R<=row.y+rowH&&G.ballY-R>row.y+rowH)breakRow(row,null);
 if(!stepCamera(st))return;
-if(G.smash||G.powered>0){G.trail.push({x:CX,y:G.ballY-R-8,life:rand(200,260)});if(G.powered>0)G.trail.push({x:CX,y:G.ballY-R-18,life:rand(200,260)});while(G.trail.length>14)G.trail.shift()}else G.trail.shift();
+if(isOverdrive()){G.trail.push({x:CX,y:G.ballY-R-8,life:rand(200,260)},{x:CX,y:G.ballY-R-18,life:rand(200,260)});while(G.trail.length>14)G.trail.shift()}else G.trail.length=0;
 G.rows=G.rows.filter(r=>r.y>ceilingY()-100);ensureRows()
 }
-// A falling ball stretches along Y. Only a real bounce compresses its vertical axis.
-function ballScale(){if(G.smash||G.powered>0)return {x:.9,y:1.2};if(G.squash>0){const tq=G.squash/90;return {x:1+.22*tq,y:1-.22*tq}}const fall=clamp(G.ballVy/11,0,1);return {x:1-.10*fall,y:1+.20*fall}}
+// Speed VFX are exclusive to fully charged Overdrive, not normal falls or manual SMASH.
+function isOverdrive(){return G.powered>0}
+function ballScale(){if(isOverdrive())return {x:.9,y:1.2};if(G.squash>0){const tq=G.squash/90;return {x:1+.22*tq,y:1-.22*tq}}return {x:1,y:1}}
 function draw(){ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);ctx.save();if(G.shake>0)ctx.translate(rand(-G.shake,G.shake),rand(-G.shake,G.shake));const cy=ceilingY();
 // Original Pocket stationary dotted grid and symmetric double-line shaft walls.
 ctx.save();ctx.beginPath();ctx.rect(wallL,0,shaftW,H);ctx.clip();ctx.fillStyle='rgba(0,0,0,0.08)';ctx.beginPath();for(let gx=wallL+13;gx<wallR;gx+=26){for(let gy=13;gy<H;gy+=26){ctx.moveTo(gx+.75,gy);ctx.arc(gx,gy,.75,0,TAU)}}ctx.fill();ctx.restore();
@@ -190,7 +191,7 @@ const patternStep=seg.dangerous?17:6;const hatchStart=x-wrap(p.x0-off-seg.x0,pat
 for(let a=hatchStart-6;a<x+w+6;a+=patternStep){if(seg.dangerous){ctx.moveTo(a,sy+rowH*.64);ctx.lineTo(a+6,sy+rowH*.38)}else{ctx.moveTo(a,sy+rowH-2);ctx.lineTo(a+4.5,sy+rowH-6)}}ctx.stroke();ctx.restore();ctx.strokeStyle='#000';ctx.lineWidth=1.75;ctx.strokeRect(x+.875,sy+.875,Math.max(0,w-1.75),rowH-1.75);}}
 for(const sp of row.spikes){const width=(sp.x1-sp.x0)/sp.count;for(let i=0;i<sp.count;i++){const bx=wrap(sp.x0+i*width+off,shaftW);for(const x of [wallL+bx,wallL+bx-shaftW]){ctx.beginPath();ctx.moveTo(x,sy);ctx.lineTo(x+width/2,sy-12);ctx.lineTo(x+width,sy);ctx.closePath();ctx.fillStyle='#E8212E';ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=1;ctx.stroke()}}}
 for(const coin of row.coins){if(coin.collected)continue;const p=coinScreenPos(row,coin);ctx.beginPath();ctx.arc(p.x,p.y-cy,5,0,TAU);ctx.fillStyle='#FFCF27';ctx.fill();ctx.strokeStyle='#EAB308';ctx.lineWidth=1;ctx.stroke()}}
-for(const t of G.trail){ctx.globalAlpha=clamp(t.life/260,0,1)*.7;ctx.fillStyle='#111';ctx.fillRect(t.x-1.5,toScreen(t.y),3,12)}ctx.globalAlpha=1;
+for(const t of (isOverdrive()?G.trail:[])){ctx.globalAlpha=clamp(t.life/260,0,1)*.7;ctx.fillStyle='#111';ctx.fillRect(t.x-1.5,toScreen(t.y),3,12)}ctx.globalAlpha=1;
 ctx.restore(); // Fragments can spill outside the shaft, as in the Pocket reference.
 for(const f of G.frags){ctx.save();ctx.globalAlpha=clamp(f.life/100,0,1);ctx.translate(f.x,toScreen(f.y));ctx.rotate(f.rot);ctx.fillStyle=f.yellow?'#FFCF27':f.dangerous?'#111':'#fff';ctx.fillRect(-f.w/2,-f.h/2,f.w,f.h);ctx.strokeStyle=f.yellow?'#a78a35':'#000';ctx.lineWidth=f.yellow?.75:1.7;ctx.strokeRect(-f.w/2,-f.h/2,f.w,f.h);ctx.restore()}
 ctx.save();ctx.beginPath();ctx.rect(wallL,0,shaftW,H);ctx.clip();
@@ -198,13 +199,12 @@ for(const c of G.collecting){const t=clamp(c.elapsed/120,0,1),delta=wrap(shaftW/
 if(!G.hidden){
 const y=toScreen(G.ballY),scale=ballScale();ctx.save();ctx.translate(CX,y);
 // Reconstructed circular charge indicator from the supplied gameplay screenshots.
-if(phase==='playing'||phase==='paused'){const rr=R+5.5,active=G.smash||G.powered>0;ctx.save();ctx.lineWidth=1.8;ctx.lineCap='butt';if(active){ctx.strokeStyle='#111';ctx.beginPath();ctx.ellipse(0,0,rr*scale.x,rr*scale.y,0,0,TAU);ctx.stroke()}else{for(let i=0;i<5;i++){const a=-Math.PI/2+i*TAU/5;ctx.strokeStyle=i<G.charge?'#000000':'#d5d5d5';ctx.beginPath();ctx.ellipse(0,0,rr*scale.x,rr*scale.y,0,a+.11,a+TAU/5-.11);ctx.stroke()}}ctx.restore()}
+if(phase==='playing'||phase==='paused'){const rr=R+5.5,active=isOverdrive();ctx.save();ctx.lineWidth=1.8;ctx.lineCap='butt';if(active){ctx.strokeStyle='#111';ctx.beginPath();ctx.ellipse(0,0,rr*scale.x,rr*scale.y,0,0,TAU);ctx.stroke()}else{for(let i=0;i<5;i++){const a=-Math.PI/2+i*TAU/5;ctx.strokeStyle=i<G.charge?'#000000':'#d5d5d5';ctx.beginPath();ctx.ellipse(0,0,rr*scale.x,rr*scale.y,0,a+.11,a+TAU/5-.11);ctx.stroke()}}ctx.restore()}
 if(G.shield>0){const p=1-G.shield/300;ctx.save();ctx.globalAlpha=1-p;ctx.strokeStyle='#111';ctx.lineWidth=1.5;for(const offset of [0,5]){ctx.beginPath();ctx.arc(0,0,R+6+p*22+offset,0,TAU);ctx.stroke()}ctx.restore()}
 if(G.damage>0){const p=1-G.damage/350,rr=R+3+p*24;ctx.save();ctx.strokeStyle='#E53935';ctx.lineWidth=1.4;ctx.globalAlpha=1-p;ctx.beginPath();ctx.arc(0,0,rr,0,TAU);ctx.stroke();for(let i=0;i<8;i++){const a=i*TAU/8;ctx.beginPath();ctx.moveTo(Math.cos(a)*(rr+2),Math.sin(a)*(rr+2));ctx.lineTo(Math.cos(a)*(rr+7),Math.sin(a)*(rr+7));ctx.stroke()}ctx.restore()}
-// Velocity-driven speed lines, including ordinary fast falls. No lines during a bounce.
-const speed=clamp((G.ballVy-5)/6,0,1);
-if(speed>0&&G.squash<=0){const power=G.smash||G.powered>0,amount=power?1:speed;ctx.save();ctx.strokeStyle='#111';ctx.lineWidth=1.35;ctx.globalAlpha=.2+.7*amount;ctx.lineCap='round';
-for(const side of [-1,1]){for(let i=0;i<(power?2:1);i++){const x=side*(R+8+i*5),travel=24,offset=(G.runTime*(.045+.04*amount)+i*11+(side===1?5:0))%travel,top=-R-34-offset-i*7,len=10+16*amount;ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,top+len);ctx.stroke()}}
+// Speed lines only during the fully charged Overdrive state.
+if(isOverdrive()&&G.ballVy>0&&G.squash<=0){const amount=1;ctx.save();ctx.strokeStyle='#111';ctx.lineWidth=1.35;ctx.globalAlpha=.2+.7*amount;ctx.lineCap='round';
+for(const side of [-1,1]){for(let i=0;i<2;i++){const x=side*(R+8+i*5),travel=24,offset=(G.runTime*(.045+.04*amount)+i*11+(side===1?5:0))%travel,top=-R-34-offset-i*7,len=10+16*amount;ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,top+len);ctx.stroke()}}
 ctx.restore()}
 if(G.impact>0&&G.squash>0&&G.ballVy<0){ctx.save();ctx.globalAlpha=G.impact/90;ctx.strokeStyle='#111';ctx.lineWidth=1.4;for(const x of [-5,0,5]){ctx.beginPath();ctx.moveTo(x,R+3);ctx.lineTo(x*1.5,R+8);ctx.stroke()}ctx.restore()}
 ctx.save();if(G.invuln>0&&G.damage<=0)ctx.globalAlpha=Math.floor(G.runTime/120)%2===0?1:.45;
