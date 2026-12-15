@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fdfdfc">
+  <title>Games &amp; Experiments | Daniel Santalla</title>
+  <meta name="description" content="A little playground of independent games, VR experiments and tiny worlds made by Daniel Santalla. Play Paper Plane or discover Art Studio VR and Desktop Fishes.">
+  <meta name="robots" content="index,follow">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="./games.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@700&amp;display=swap">
+  <link rel="canonical" href="https://danielsantalla.com/games/">
+  <meta property="og:title" content="Games &amp; Experiments | Daniel Santalla">
+  <meta property="og:description" content="A little playground of independent games, VR experiments and tiny worlds.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Daniel Santalla">
+  <meta property="og:url" content="https://danielsantalla.com/games/">
+  <meta property="og:image" content="https://danielsantalla.com/assets/art-studio-vr.png">
+  <meta property="og:image:alt" content="Art Studio VR, one of Daniel Santalla's independent projects">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Games &amp; Experiments | Daniel Santalla">
+  <meta name="twitter:description" content="A little playground of games and experiments by Daniel Santalla.">
+  <meta name="twitter:image" content="https://danielsantalla.com/assets/art-studio-vr.png">
+  <script defer src="../assets/site-analytics.js?v=17"></script>
+  <script>
+    // Raw Githack serves files, not directory indexes. Keep production URLs unchanged.
+    if (location.hostname.endsWith('githack.com')) {
+      document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('a[href^="/"]').forEach(function (a) {
+          a.href = 'https://danielsantalla.com' + a.getAttribute('href');
+        });
+        document.querySelector('nav [aria-current="page"]').href = './index.html';
+        document.querySelector('.game-tile[href="./paper-plane/"]').href = './paper-plane/index.html';
+      });
+    }
+  </script>
+</head>
+<body class="games-gallery-page">
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <a class="brand" href="/">Daniel Santalla</a>
+    <nav aria-label="Main navigation">
+      <a href="/portfolio/">Portfolio</a>
+      <a href="/games/" aria-current="page">Playground</a>
+      <a href="/tutorials/">Tutorials</a>
+      <a href="/about/">About</a>
+    </nav>
+  </header>
+  <main id="main" class="games-gallery">
+    <section class="games-hero" aria-labelledby="games-title">
+      <h1 id="games-title">The playground.</h1>
+      <p class="games-lede">A collection of games and experiments I've made independently.</p>
+    </section>
+
+    <section class="games-collection" aria-label="Independent games and projects">
+      <div class="games-grid">
+        <a class="game-tile" href="./paper-plane/" aria-label="Play Paper Plane in your browser">
+          <div class="game-art game-art--paper" aria-hidden="true"><svg class="paper-scene" viewBox="0 0 600 337.5" focusable="false"><rect width="600" height="338" fill="#111"/><rect x="20" y="20" width="560" height="298" rx="3" fill="none" stroke="#777"/><text x="35" y="151" font-size="100" fill="#fff" text-anchor="start" font-family="Oswald, Impact, sans-serif" font-weight="700" >Paper</text><text x="35" y="251" font-size="100" fill="#fff" text-anchor="start" font-family="Oswald, Impact, sans-serif" font-weight="700" >plane</text><g transform="translate(450 145) rotate(-24) scale(8)"><path d="M0 14L11-4 3-8 0-6-3-8-11-4Z" fill="#fff"/><path d="M0 12V-7" stroke="#111" stroke-width=".65" fill="none"/></g><circle cx="516" cy="270" r="9" fill="#f2c548"/><circle cx="535" cy="293" r="5" fill="#f2c548"/></svg></div>
+          <div class="game-info">
+            <div class="game-text"><span class="game-platform"><svg class="platform-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M5 7.5h14M5 16.5h14"/></svg>Browser game</span><h2>Paper Plane</h2><p>Dodge, dive, and beat your best run.</p></div>
+            <span class="game-cta">Play now <span aria-hidden="true">→</span></span>
+          </div>
+        </a>
+
+        <a class="game-tile" href="/work/art-studio-vr/" aria-label="Explore Art Studio VR for Meta Quest">
+          <div class="game-art game-art--studio">
+            <img src="../assets/art-studio-vr.png" alt="" loading="eager" decoding="async" width="720" height="405">
+          </div>
+          <div class="game-info">
+            <div class="game-text"><span class="game-platform"><svg class="platform-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 8a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3l1 6a3 3 0 0 1-3 3h-3l-3-3h-2l-3 3H5a3 3 0 0 1-3-3z"/><path d="M7 10h2m6 0h2"/></svg>Meta Quest · VR</span><h2>Art Studio VR</h2><p>Your own little painting studio in VR.</p></div>
+            <span class="game-cta">Explore <span aria-hidden="true">→</span></span>
+          </div>
+        </a>
+
+        <a class="game-tile" href="/work/desktop-fishes/" aria-label="Explore Desktop Fishes for PC">
+          <div class="game-art game-art--fishes">
+            <img src="../assets/desktop-fishes.jpg" alt="" loading="eager" decoding="async" width="460" height="215">
+          </div>
+          <div class="game-info">
+            <div class="game-text"><span class="game-platform"><svg class="platform-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="16.5" cy="7.5" r="5"/><circle cx="16.5" cy="7.5" r="2.6"/><circle cx="8" cy="16" r="3.4"/><path d="m11 17.5 8.5-5.8M9 12.7l3-6.3M1.5 13l7.7 3.5"/></svg>PC · Steam</span><h2>Desktop Fishes</h2><p>A tiny aquarium for your desktop.</p></div>
+            <span class="game-cta">Explore <span aria-hidden="true">→</span></span>
+          </div>
+        </a>
+      </div>
+    </section>
+
+    <p class="games-endnote">More games and experiments to come.</p>
+    <footer>
+      <span>© 2026 Daniel Santalla</span>
+      <div><a href="/say-hi/">Contact</a><a href="/privacy/">Privacy</a><a href="https://www.linkedin.com/in/danielsantalla/">LinkedIn</a></div>
+    </footer>
+  </main>
+</body>
+</html>
