@@ -34,12 +34,12 @@ class PaperPlaneSeoTests(unittest.TestCase):
         self.assertIn('queueResultReward(bonus,shareScoreButton)', game_js)
         self.assertIn('How to play', html)
         self.assertIn('Frequently asked questions', html)
-        schema = json.loads(re.search(r'<script type="application/ld\\+json">(.*?)</script>', html, re.S).group(1))
+        schema = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', html, re.S).group(1))
         game = next(x for x in schema['@graph'] if x['@type'] == 'VideoGame')
         self.assertTrue(game['isAccessibleForFree'])
         self.assertEqual(game['url'], 'https://danielsantalla.com/playground/paper-plane/')
         image = (ROOT / 'assets/paper-plane-social.png').read_bytes()
-        self.assertEqual(image[:8], b'\\x89PNG\\r\\n\\x1a\\n')
+        self.assertEqual(image[:8], b'\x89PNG\r\n\x1a\n')
         self.assertEqual(struct.unpack('>II', image[16:24]), (1200, 630))
 
 if __name__ == '__main__':
