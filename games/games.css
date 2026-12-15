@@ -1,45 +1,38 @@
-/* The personal game shelf intentionally has its own visual rhythm. */
-.games-gallery-page{background:#fafaf7}
-.games-gallery-page header{max-width:1100px;margin-bottom:0}
-.games-gallery-page nav [aria-current="page"]{color:#202020;font-weight:600}
-.games-gallery{max-width:1100px;margin:0 auto}
-.games-hero{margin:0!important;text-align:center;padding:68px 0 49px}
-.games-eyebrow{display:flex;gap:13px;justify-content:center;align-items:center;margin:0 0 19px!important;font-size:10px;letter-spacing:.16em;text-transform:uppercase;font-weight:600;color:#77736c}
-.games-eyebrow span{font-size:16px;line-height:1;color:#d95032}
-.games-hero h1{font-size:clamp(44px,7vw,79px);line-height:1.04;letter-spacing:-.072em;font-weight:700;margin:0 auto 15px;color:#262623}
-.games-hero h1 span{color:#d95032}
-.games-lede{color:#77736c;font-size:14px;line-height:1.75;margin:0}
-.games-collection{margin:0!important}
-.games-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;align-items:start}
-.game-tile{display:block;min-width:0;color:#272722}
-.game-art{position:relative;display:block;isolation:isolate;aspect-ratio:1.78;overflow:hidden;border:1.5px solid #222321;border-radius:12px;background:#ecece8;transition:transform .2s cubic-bezier(.2,.8,.2,1),box-shadow .2s cubic-bezier(.2,.8,.2,1);box-shadow:3px 4px 0 #222321}
-.game-art img{width:100%;height:100%;object-fit:contain;display:block;transition:transform .3s ease}
+/* Games: the site's editorial typography and spacing, with illustrated covers. */
+.games-gallery-page nav [aria-current="page"]{color:#262626}
+.games-hero{padding-top:24px;margin-bottom:30px!important}
+.games-hero h1{font-size:20px;line-height:28px;letter-spacing:-.4px;font-weight:700;margin:0 0 8px}
+.games-lede{color:#777;font-size:14px;line-height:1.625;margin:0}
+.games-collection{margin-bottom:0!important}
+.games-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:30px 24px;align-items:start}
+.game-tile{display:block;min-width:0;color:#262626}
+.game-art{position:relative;display:block;isolation:isolate;aspect-ratio:16/9;overflow:hidden;border:1px solid #efefed;border-radius:4px;background:#f5f5f3;transition:border-color .18s ease}
+.game-art img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .25s ease}
 .game-art--studio{background:#082e68}
 .game-art--fishes{background:#144fc8}
-.game-art--paper{background:#ededeb;background-image:linear-gradient(rgba(0,0,0,.035) 1px,transparent 1px);background-size:100% 28px}
-.paper-topline,.paper-bottomline{position:absolute;z-index:3;font-size:9px;letter-spacing:.12em;font-weight:700;color:#353531}
-.paper-topline{top:16px;left:18px}
-.paper-bottomline{left:18px;bottom:14px}
-.paper-logo{font-size:clamp(28px,3.35vw,43px);font-weight:700;letter-spacing:-.085em;line-height:.93;position:absolute;z-index:2;top:34%;left:6%;color:#1d1e1b}
-.paper-dot{color:#d95032}
+.game-art--fishes img{object-fit:contain}
+.game-art--paper{background:#f5f5f3;background-image:linear-gradient(rgba(0,0,0,.035) 1px,transparent 1px);background-size:100% 28px}
+.paper-topline,.paper-bottomline{position:absolute;z-index:3;font-size:8px;letter-spacing:.1em;font-weight:600;color:#555}
+.paper-topline{top:13px;left:14px}
+.paper-bottomline{left:14px;bottom:12px}
+.paper-logo{font-size:clamp(26px,4.5vw,40px);font-weight:700;letter-spacing:-.07em;line-height:.93;position:absolute;z-index:2;top:34%;left:6%;color:#262626}
+.paper-dot{color:#262626}
 .paper-scene{position:absolute;width:100%;height:100%;left:0;top:0}
-.paper-airplane{transform-origin:490px 120px;transition:transform .35s cubic-bezier(.2,.8,.2,1)}
-.game-info{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;padding:19px 2px 0}
+.paper-airplane{transform-origin:490px 120px;transition:transform .3s ease}
+.game-info{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:12px 0 0}
 .game-text{min-width:0}
-.game-platform{display:block;color:#77736c;font-size:10px;letter-spacing:.105em;font-weight:600;margin-bottom:5px}
-.game-text h2{font-size:20px!important;font-weight:700;line-height:1.25;letter-spacing:-.045em;color:#2b2b28;margin:0 0 5px!important}
-.game-text p{font-size:12px;line-height:1.5;color:#66645f;margin:0}
-.game-cta{flex:none;display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;white-space:nowrap;padding-bottom:1px;color:#43413c}
-.game-cta span{font-size:19px;line-height:1;transition:transform .2s ease}
-.game-tile:hover .game-art{transform:translate(-2px,-4px);box-shadow:6px 9px 0 #222321}
-.game-tile:hover .game-art img{transform:scale(1.035)}
-.game-tile:hover .paper-airplane{transform:translate(-13px,12px) rotate(-4deg)}
-.game-tile:hover .game-cta span{transform:translate(3px,-3px)}
-.game-tile:focus-visible{outline:3px solid #d95032;outline-offset:8px;border-radius:7px}
-.games-endnote{font-size:12px;color:#77736c;text-align:center;margin:80px 0 65px}
-.games-endnote span{color:#77736c}
+.game-platform{display:block;color:#777;font-size:11px;line-height:1.5;margin:0 0 4px}
+.game-text h2{font-size:14px;font-weight:600;line-height:1.5;letter-spacing:-.1px;color:#262626;margin:0 0 3px}
+.game-text p{font-size:12px;line-height:1.5;color:#777;margin:0}
+.game-cta{flex:none;display:inline-flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap;color:#777;padding-top:1px}
+.game-cta span{font-size:15px;line-height:1;transition:transform .18s ease}
+.game-tile:hover .game-art{border-color:#ccc}
+.game-tile:hover .game-art img{transform:scale(1.025)}
+.game-tile:hover .paper-airplane{transform:translate(-9px,8px) rotate(-3deg)}
+.game-tile:hover .game-text h2{text-decoration:underline;text-underline-offset:3px}
+.game-tile:hover .game-cta span{transform:translate(2px,-2px)}
+.games-endnote{font-size:12px;color:#777;margin:38px 0 28px}
 .games-gallery footer{margin-top:0}
-@media(max-width:880px){.games-grid{gap:16px}.game-text h2{font-size:17px!important}.game-info{flex-wrap:wrap;align-items:flex-start;padding-top:16px;gap:9px}.game-cta{width:100%}.paper-logo{font-size:clamp(25px,3.5vw,35px)}}
-@media(max-width:680px){.games-gallery-page header{max-width:100%}.games-hero{padding:54px 0 36px}.games-hero h1{font-size:clamp(41px,9vw,64px)}.games-lede{font-size:13px}.desktop-break{display:none}.games-grid{grid-template-columns:1fr;gap:38px;max-width:520px;margin:0 auto}.game-art{border-radius:11px}.game-info{flex-wrap:nowrap;align-items:flex-end}.game-cta{width:auto}.game-text h2{font-size:21px!important}.paper-logo{font-size:clamp(33px,10vw,53px)}.games-endnote{margin:65px 0 50px}}
-@media(max-width:380px){.games-eyebrow{font-size:9px;letter-spacing:.12em;gap:6px}.games-hero h1{font-size:42px}.game-info{flex-wrap:wrap}.game-cta{width:100%}}
-@media(prefers-reduced-motion:reduce){.game-art,.game-art img,.paper-airplane,.game-cta span{transition:none}.game-tile:hover .game-art,.game-tile:hover .game-art img,.game-tile:hover .paper-airplane,.game-tile:hover .game-cta span{transform:none}}
+@media(max-width:650px){.games-hero{padding-top:12px;margin-bottom:24px!important}.games-grid{gap:26px 16px}.game-info{flex-wrap:wrap;gap:5px}.game-cta{padding-top:0}.paper-logo{font-size:clamp(22px,5vw,34px)}.paper-topline,.paper-bottomline{font-size:7px;left:9px}.paper-topline{top:9px}.paper-bottomline{bottom:8px}}
+@media(max-width:480px){.games-grid{grid-template-columns:1fr;gap:28px}.game-info{flex-wrap:nowrap}.paper-logo{font-size:clamp(32px,10vw,44px)}.paper-topline,.paper-bottomline{font-size:9px;left:14px}.paper-topline{top:13px}.paper-bottomline{bottom:12px}}
+@media(prefers-reduced-motion:reduce){.game-art,.game-art img,.paper-airplane,.game-cta span{transition:none}.game-tile:hover .game-art img,.game-tile:hover .paper-airplane,.game-tile:hover .game-cta span{transform:none}}
