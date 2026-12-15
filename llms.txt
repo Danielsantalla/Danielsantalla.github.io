@@ -10,10 +10,21 @@
 - [Desktop Fishes](https://danielsantalla.com/work/desktop-fishes/)
 - [Art Studio VR](https://danielsantalla.com/work/art-studio-vr/)
 
-## Tutorials and games
-- [Under 60 Sec Unity tutorials](https://danielsantalla.com/tutorials/)
+## Under 60 Sec technical tutorials
+- [Tutorial index](https://danielsantalla.com/tutorials/)
+- [Claymation materials](https://danielsantalla.com/tutorials/claymation-materials/): Create a stop-motion clay shader in Unity Shader Graph using animated albedo noise, quantized time and procedural vertex displacement.
+- [Snow in Shader Graph](https://danielsantalla.com/tutorials/snow-in-shader-graph/): Build directional snow accumulation in Unity Shader Graph with a world-space normal mask, procedural noise and vertex displacement for snow thickness.
+- [Rounded world effect from Animal Crossing](https://danielsantalla.com/tutorials/rounded-world-effect-from-animal-crossing/): Create an Animal Crossing-style curved world in Unity URP Shader Graph by bending mesh vertices according to camera-relative position and a curvature parameter.
+- [See through walls](https://danielsantalla.com/tutorials/see-through-walls/): Reveal characters behind walls in Unity using a sphere stencil mask, ShaderLab stencil comparisons, camera raycasting and DOTween scaling.
+- [Transparent characters without coding](https://danielsantalla.com/tutorials/transparent-characters-without-coding/): Create a dithered character silhouette behind obstacles in Unity URP without C# using two Render Objects renderer features and a Greater depth test.
+- [Disappear objects near to the camera](https://danielsantalla.com/tutorials/disappear-objects-near-to-the-camera/): Fade foreground objects near the camera in Unity Shader Graph using world-space distance, Remap, Clamp, Dither and alpha clipping.
+- [Easy wind for flags](https://danielsantalla.com/tutorials/easy-wind-for-flags/): Animate flags in Unity URP Shader Graph with time-scrolled Gradient Noise, world-space vertex displacement and a UV mask that anchors the fabric.
+- [Timers & clocks](https://danielsantalla.com/tutorials/timers-clocks/): Build a device-time clock and countdown timer in Unity C# using TextMeshProUGUI, coroutines, DateTime.Now and WaitForSeconds.
+- [Fast & lazy UVs](https://danielsantalla.com/tutorials/fast-lazy-uvs/): Texture stylized low-poly models in Maya with planar UV projection and a gradient color palette created in Photoshop, without traditional UV island packing.
+
+## Independent games
 - [Playground](https://danielsantalla.com/playground/)
-- [Paper Plane](https://danielsantalla.com/playground/paper-plane/)
+- [Paper Plane](https://danielsantalla.com/playground/paper-plane/): Free endless browser flying game with touch and keyboard controls, collectible coins, unlockable skins and global rankings.
 - [Desktop Fishes press kit](https://danielsantalla.com/desktop-fishes/press-kit/)
 
 ## Profiles
@@ -23,3 +34,5 @@
 ## Press and interviews
 - [80 Level author profile](https://80.lv/author/josedanielsantalla-a98a2f03)
 - [VR drawing mechanic](https://80.lv/articles/recreating-the-drawing-mechanic-from-half-life-alyx-in-unity)
+- [Art Studio VR interview](https://80.lv/articles/art-studio-vr-developing-a-painting-simulator-for-vr)
+- [Desktop Fishes coverage on 80 Level](https://80.lv/articles/add-cute-companions-to-your-screen-space-with-this-upcoming-game)
