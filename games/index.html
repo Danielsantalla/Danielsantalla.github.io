@@ -56,7 +56,34 @@
     <section class="games-collection" aria-label="Independent games and projects">
       <div class="games-grid">
         <a class="game-tile" href="./paper-plane/" aria-label="Play Paper Plane in your browser">
-          <div class="game-art game-art--paper" aria-hidden="true"><svg class="paper-scene" viewBox="0 0 600 337.5" focusable="false"><defs><pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="12" cy="12" r="1.5" fill="#aaa" opacity=".35"/></pattern><path id="p" d="M0 14L11-4 3-8 0-6-3-8-11-4Z"/></defs><rect width="600" height="338" fill="#fff"/><rect width="600" height="338" fill="url(#dots)"/><path d="M390 -30Q465 65 390 130T405 310" stroke="#bdbdbd" stroke-width="2.5" fill="none" stroke-dasharray="6 10"/><text x="32" y="142" fill="#111" font-family="Oswald, Impact, sans-serif" font-weight="700" font-size="94" text-anchor="start" >Paper</text><text x="32" y="236" fill="#111" font-family="Oswald, Impact, sans-serif" font-weight="700" font-size="94" text-anchor="start" >plane</text><g transform="translate(446 152) rotate(-24) scale(8)"><use href="#p" fill="#111"/><path d="M0 12V-7" stroke="#fff" stroke-width=".65" fill="none"/></g><circle cx="501" cy="266" r="9" fill="#f2c548"/><circle cx="518" cy="293" r="6" fill="#f2c548"/></svg></div>
+          <div class="game-art game-art--paper" aria-hidden="true">
+            <svg class="paper-scene" viewBox="0 0 600 337.5" focusable="false">
+              <defs>
+                <pattern id="paper-cover-grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="12" cy="12" r="1.4" fill="#e5e5e5"/></pattern>
+                <clipPath id="paper-flight-window"><rect x="0" y="149" width="600" height="98"/></clipPath>
+              </defs>
+              <rect width="600" height="338" fill="#fff"/>
+              <rect width="600" height="338" fill="url(#paper-cover-grid)"/>
+              <text x="300" y="139" font-family="Oswald, Impact, sans-serif" font-weight="700" font-size="66" text-anchor="middle" fill="#111">Paper plane</text>
+              <g clip-path="url(#paper-flight-window)">
+                <g class="paper-preview-obstacles" fill="#111"><path d="M42 698H195V706H42Z M305 698H558V706H305Z"/>
+                  <path d="M42 218H195V226H42Z M305 218H558V226H305Z"/>
+                  <path d="M42 338H295V346H42Z M405 338H558V346H405Z"/>
+                  <path d="M42 458H195V466H42Z M305 458H558V466H305Z"/>
+                  <path d="M42 578H295V586H42Z M405 578H558V586H405Z"/>
+                </g>
+                <g class="paper-preview-pilot" transform="translate(300 198)">
+                  <g class="paper-preview-bank">
+                    <g transform="scale(2.5)">
+                      <path d="M0 14L11-4 3-8 0-6-3-8-11-4Z" fill="#111"/>
+                      <path d="M0 12V-7" fill="none" stroke="#fff" stroke-width=".8"/>
+                    </g>
+                  </g>
+                </g>
+              </g>
+              <text x="300" y="277" font-family="Inter, sans-serif" font-size="22" fill="#777" text-anchor="middle">How far can you fall?</text>
+            </svg>
+          </div>
           <div class="game-info">
             <div class="game-text"><span class="game-platform"><svg class="platform-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M5 7.5h14M5 16.5h14"/></svg>Browser game</span><h2>Paper Plane</h2><p>Dodge, dive, and beat your best run.</p></div>
             <span class="game-cta">Play now <span aria-hidden="true">→</span></span>

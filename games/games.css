@@ -18,7 +18,7 @@
 
 
 .paper-scene{position:absolute;width:100%;height:100%;left:0;top:0}
-.paper-airplane{transform-origin:453px 139px;transition:transform .3s ease}
+
 .game-info{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:12px 0 0}
 .game-text{min-width:0}
 .game-platform{display:flex;align-items:center;gap:5px;color:#777;font-size:11px;line-height:1.5;margin:0 0 4px}
@@ -28,19 +28,37 @@
 .game-cta span{font-size:15px;line-height:1;transition:transform .18s ease}
 .game-tile:hover .game-art{border-color:#ccc}
 .game-tile:hover .game-art img{transform:scale(1.025)}
-.game-tile:hover .paper-airplane{transform:translate(-9px,8px) rotate(-3deg)}
 .game-tile:hover .game-text h2{text-decoration:underline;text-underline-offset:3px}
 .game-tile:hover .game-cta span{transform:translate(2px,-2px)}
 .games-endnote{font-size:12px;color:#777;margin:38px 0 28px}
 .games-gallery footer{margin-top:0}
 @media(max-width:650px){.games-hero{padding-top:12px;margin-bottom:24px!important}.games-grid{gap:26px 16px}.game-info{flex-wrap:wrap;gap:5px}.game-cta{padding-top:0}}
 @media(max-width:480px){.games-grid{grid-template-columns:1fr;gap:28px}.game-info{flex-wrap:nowrap}}
-@media(prefers-reduced-motion:reduce){.game-art,.game-art img,.paper-airplane,.game-cta span{transition:none}.game-tile:hover .game-art img,.game-tile:hover .paper-airplane,.game-tile:hover .game-cta span{transform:none}}
+@media(prefers-reduced-motion:reduce){.game-art,.game-art img,.game-cta span{transition:none}.game-tile:hover .game-art img,.game-tile:hover .game-cta span{transform:none}}
 
 .platform-icon{display:block;width:14px;height:14px;flex:none}
 
-@font-face{font-family:PaperOswald;src:local("Oswald Bold"),local("Oswald-Bold");font-weight:700;font-display:swap}
-.paper-cover-copy{position:absolute;top:30%;left:7%;display:flex;flex-direction:column;gap:9px;max-width:60%}
-.paper-cover-title{font-family:Oswald,PaperOswald,"Arial Narrow",Impact,sans-serif;font-size:clamp(24px,4.3vw,39px);font-weight:700;line-height:1.1;letter-spacing:-.045em;color:#111}
-.paper-cover-tagline{color:#777;font-size:clamp(10px,1.8vw,13px);line-height:1.4}
-@media(max-width:480px){.paper-cover-title{font-size:clamp(27px,8vw,39px)}}
+
+/* Silent, self-contained cover animation. The title and tagline stay fixed.
+   Each obstacle pair passes the pilot at its matching gap center. */
+.paper-preview-obstacles{opacity:0}
+.paper-preview-pilot,.paper-preview-bank{transform-box:view-box;transform-origin:0 0}
+@media (prefers-reduced-motion:no-preference){
+  .paper-preview-obstacles{opacity:1;animation:paper-cover-scroll 4.8s linear infinite}
+  .paper-preview-pilot{animation:paper-cover-steer 4.8s infinite}
+  .paper-preview-bank{animation:paper-cover-bank 4.8s infinite}
+}
+@keyframes paper-cover-scroll{from{transform:translateY(0)}to{transform:translateY(-480px)}}
+@keyframes paper-cover-steer{
+  0%,11%,45%,50%,61%,95%,100%{transform:translate(250px,198px)}
+  23%,33%,73%,83%{transform:translate(350px,198px)}
+}
+@keyframes paper-cover-bank{
+  0%,11%,23%,33%,45%,50%,61%,73%,83%,95%,100%{transform:rotate(0deg)}
+  17%,67%{transform:rotate(-24deg)}
+  39%,89%{transform:rotate(24deg)}
+}
+@media (prefers-reduced-motion:reduce){
+  .paper-preview-obstacles{display:none}
+  .paper-preview-pilot{animation:none}
+}
