@@ -149,6 +149,34 @@ function claimShareBonus(run,progress){
   progress.coins+=bonus;
   return bonus;
 }
+// Generate a real shareable PNG using the same plane artwork as gameplay.
+function createScoreCard(run,bestScore){
+  const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1080;
+  const c=canvas.getContext('2d');if(!c)throw Error('Canvas unavailable');
+  const black='#111111',gray='#777777';
+  c.fillStyle='#fff';c.fillRect(0,0,1080,1080);
+  c.fillStyle='#e4e4e4';
+  for(let y=30;y<1080;y+=42)for(let x=30;x<1080;x+=42){c.beginPath();c.arc(x,y,2.8,0,Math.PI*2);c.fill();}
+  c.textAlign='center';c.textBaseline='middle';
+  const label=(str,y,size,color=black,font='700')=>{c.fillStyle=color;c.font=font+' '+size+'px "Helvetica Neue", Arial, sans-serif';c.fillText(str,540,y,940);};
+  c.fillStyle=black;c.font='700 94px Oswald, "Arial Narrow", Arial, sans-serif';c.fillText('Paper plane',540,110,940);
+  label('HOW FAR CAN YOU FALL?',191,25,gray);
+  label('MY SCORE',282,32,gray);
+  label(formatScore(run.score),425,226);
+  label('BEST '+formatScore(bestScore),554,32,gray);
+  // A short flight path leads to the player’s equipped skin between two obstacles.
+  c.fillStyle=black;c.fillRect(62,659,275,14);c.fillRect(530,659,488,14);
+  c.fillRect(62,816,550,14);c.fillRect(808,816,210,14);
+  c.save();c.strokeStyle='#aaa';c.lineWidth=5;c.setLineDash([5,12]);c.lineCap='round';c.beginPath();c.moveTo(432,624);c.bezierCurveTo(423,705,650,676,710,752);c.stroke();c.restore();
+  c.save();c.translate(710,752);c.rotate(-.32);c.scale(5.1,5.1);drawSkin(c,run.skin);c.restore();
+  c.fillStyle=black;c.fillRect(0,888,1080,192);
+  label('CAN YOU BEAT ME?',952,49,'#fff');
+  label('danielsantalla.com/playground/paper-plane/',1020,29,'#fff','500');
+  // Keep this synchronous so the native share call retains user activation.
+  const data=atob(canvas.toDataURL('image/png').split(',')[1]);
+  const bytes=new Uint8Array(data.length);for(let i=0;i<data.length;i++)bytes[i]=data.charCodeAt(i);
+  return new File([bytes],'paper-plane-score-'+run.score+'.png',{type:'image/png'});
+}
 function initRun(G,p){G.skin=p.equipped;G.lives=p.upgrades.life;G.brakeReady=!!p.upgrades.brake;G.brakeTime=0;G.invulnerable=0;G.damageFx=null;G.magnetUsed=0;G.magnetPending=0;G.magnetCooldown=0;G.coins=[];G.coinFx=[];G.runCoins=0;G.shareBonusClaimed=false;genCoins(G);}
 const DAMAGE_DURATION=1, DAMAGE_RING_DURATION=.55;
 // Visual-only damped elastic response; the collision shape and position are unchanged.
@@ -896,14 +924,21 @@ function mountGame(){
    sharingScore=true;shareScoreButton.disabled=true;retry.disabled=true;
    const run=G,score=run.score,skin=run.skin;
    const url='https://danielsantalla.com/playground/paper-plane/?utm_source=paper_plane_share';
-   const text='I scored '+score+' in Paper Plane! Can you beat my score?';
+   const text='✈ PAPER PLANE\n\nMy score: '+formatScore(score)+'\nCan you beat me?\n\nPlay free:';
    const message=text+'\n'+url;
    gameAnalytics('score_share_open',{score,skin});
    sfx.resume();sfx.click();
    try{
      if(typeof navigator.share==='function'){
        try{
-         await navigator.share({title:'Paper Plane',text,url});
+         let file=null;
+         try{if(typeof File==='function'&&typeof navigator.canShare==='function')file=createScoreCard(run,best);}catch{}
+         if(file&&navigator.canShare({files:[file],text:message})){
+           await navigator.share({files:[file],text:message});
+           gameAnalytics('score_share_card',{score,skin});
+         }else{
+           await navigator.share({title:'Paper Plane',text,url});
+         }
          gameAnalytics('score_share_native',{score,skin});
          awardSharedRun(run);
          return;
