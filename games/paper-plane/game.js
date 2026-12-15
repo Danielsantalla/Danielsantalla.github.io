@@ -214,7 +214,7 @@ const openL=center-openingWidth/2,openR=center+openingWidth/2,rects=side==='left
 function createState(W,H,seed){const wallL=W*0.0747,wallR=W-wallL;const G={W,H,dpr:1,wallL,wallR,anchorY:H*0.3,phase:'ready',planeX:W/2,planeY:0,angleIndex:4,cameraY:-H*0.3,floors:[],decos:[],nextFloorY:Math.ceil(H*.7+START_CLEARANCE),nextFloorIndex:1,nextCheckpointIndex:0,tunnelPlan:null,lastFunnelZone:null,prevCenter:W/2,lastSide:null,sameCount:0,elapsed:0,sectionStep:0,sectionSide:null,sectionCount:0,patternHist:[],labSide:null,rng:mulberry32(seed),score:0,trail:[],trailEnabled:TRAIL_ON,fragments:[],impactFx:null,crashElapsed:0,overShown:false,idleTime:0,idleScroll:0,startElapsed:0,transitionStartScale:1};while(G.nextFloorY<G.planeY+1700)genOneFloor(G);return G;}
 // Keep a short polyline of the actual flight path and interpolate dots
 // at fixed distances behind the current plane, every rendered frame.
-const TRAIL_SPACING=3.2,TRAIL_COUNT=10;
+const TRAIL_SPACING=5.5,TRAIL_COUNT=10;
 function sampleTrail(G){
   const x=G.planeX,y=G.planeY,path=G.trail,last=path[path.length-1];
   if(!last){path.push({x,y,d:0});return;}
