@@ -21,7 +21,7 @@
 .paper-airplane{transform-origin:490px 120px;transition:transform .3s ease}
 .game-info{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:12px 0 0}
 .game-text{min-width:0}
-.game-platform{display:block;color:#777;font-size:11px;line-height:1.5;margin:0 0 4px}
+.game-platform{display:flex;align-items:center;gap:5px;color:#777;font-size:11px;line-height:1.5;margin:0 0 4px}
 .game-text h2{font-size:14px;font-weight:600;line-height:1.5;letter-spacing:-.1px;color:#262626;margin:0 0 3px}
 .game-text p{font-size:12px;line-height:1.5;color:#777;margin:0}
 .game-cta{flex:none;display:inline-flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap;color:#777;padding-top:1px}
@@ -36,3 +36,5 @@
 @media(max-width:650px){.games-hero{padding-top:12px;margin-bottom:24px!important}.games-grid{gap:26px 16px}.game-info{flex-wrap:wrap;gap:5px}.game-cta{padding-top:0}.paper-logo{font-size:clamp(22px,5vw,34px)}.paper-topline,.paper-bottomline{font-size:7px;left:9px}.paper-topline{top:9px}.paper-bottomline{bottom:8px}}
 @media(max-width:480px){.games-grid{grid-template-columns:1fr;gap:28px}.game-info{flex-wrap:nowrap}.paper-logo{font-size:clamp(32px,10vw,44px)}.paper-topline,.paper-bottomline{font-size:9px;left:14px}.paper-topline{top:13px}.paper-bottomline{bottom:12px}}
 @media(prefers-reduced-motion:reduce){.game-art,.game-art img,.paper-airplane,.game-cta span{transition:none}.game-tile:hover .game-art img,.game-tile:hover .paper-airplane,.game-tile:hover .game-cta span{transform:none}}
+
+.platform-icon{display:block;width:14px;height:14px;flex:none}
