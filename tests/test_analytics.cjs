@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const source = fs.readFileSync(__dirname + '/../assets/site-analytics.js', 'utf8');
-const game = fs.readFileSync(__dirname + '/../games/paper-plane/game.js', 'utf8');
+const game = fs.readFileSync(__dirname + '/../playground/paper-plane/game.js', 'utf8');
 const pref = 'ds-analytics-consent-v1';
 const host = 'https://danielsantalla.com';
 
@@ -23,7 +23,7 @@ async function load({origin=host, saved, dnt, gpc, sdkOptOut, redirect=false}={}
     opt_out_capturing() { disabled=true; }
   };
   const context = vm.createContext({
-    URL, URLSearchParams, location: new URL(origin+'/games/paper-plane/?token=private'),
+    URL, URLSearchParams, location: new URL(origin+'/playground/paper-plane/?token=private'),
     navigator: {doNotTrack:dnt, globalPrivacyControl:gpc},
     localStorage: {getItem:k=>store.get(k)??null, setItem:(k,v)=>store.set(k,v)},
     document: {

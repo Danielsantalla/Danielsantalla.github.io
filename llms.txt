@@ -12,8 +12,8 @@
 
 ## Tutorials and games
 - [Under 60 Sec Unity tutorials](https://danielsantalla.com/tutorials/)
-- [Playground](https://danielsantalla.com/games/)
-- [Paper Plane](https://danielsantalla.com/games/paper-plane/)
+- [Playground](https://danielsantalla.com/playground/)
+- [Paper Plane](https://danielsantalla.com/playground/paper-plane/)
 - [Desktop Fishes press kit](https://danielsantalla.com/desktop-fishes/press-kit/)
 
 ## Profiles
