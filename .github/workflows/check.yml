@@ -2,7 +2,7 @@ name: Check social integration
 on:
   pull_request:
   push:
-    branches: [social/connect-x-youtube]
+    branches: [social/connect-x-youtube, dev/seo-phase-2]
 permissions:
   contents: read
 jobs:

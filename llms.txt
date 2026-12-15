@@ -19,3 +19,7 @@
 ## Profiles
 - [LinkedIn](https://www.linkedin.com/in/danielsantalla/)
 - [X](https://twitter.com/danielsantalla)
+
+## Press and interviews
+- [80 Level author profile](https://80.lv/author/josedanielsantalla-a98a2f03)
+- [VR drawing mechanic](https://80.lv/articles/recreating-the-drawing-mechanic-from-half-life-alyx-in-unity)
