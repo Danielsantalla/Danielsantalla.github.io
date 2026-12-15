@@ -1,0 +1,78 @@
+// Offline regression checks. No requests leave this VM.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const source = fs.readFileSync(__dirname + '/../assets/site-analytics.js', 'utf8');
+const game = fs.readFileSync(__dirname + '/../games/paper-plane/game.js', 'utf8');
+const pref = 'ds-analytics-consent-v1';
+const host = 'https://danielsantalla.com';
+
+async function load({origin=host, saved, dnt, gpc, sdkOptOut, redirect=false}={}) {
+  const store = new Map([[pref,saved],['__ph_opt_in_out_phc_test',sdkOptOut]]);
+  const records = [];
+  const requests = [];
+  let config, disabled = false, click;
+  const button = {addEventListener(_, handler) { click=handler; }};
+  const sdk = {
+    init(token, options) { config=options; options.loaded(this); },
+    capture(event, properties={}) {
+      const result = config.before_send({event,properties});
+      if (result) records.push(result);
+    },
+    has_opted_out_capturing: () => disabled,
+    opt_out_capturing() { disabled=true; }
+  };
+  const context = vm.createContext({
+    URL, URLSearchParams, location: new URL(origin+'/games/paper-plane/?token=private'),
+    navigator: {doNotTrack:dnt, globalPrivacyControl:gpc},
+    localStorage: {getItem:k=>store.get(k)??null, setItem:(k,v)=>store.set(k,v)},
+    document: {
+      cookie:'',
+      querySelector:s=>s.startsWith('meta')?redirect:s.startsWith('link')?{}:button,
+      createElement:()=>({}),
+      head:{appendChild(script){requests.push(script.src);script.onload();}}
+    },
+    window: {posthog:sdk, addEventListener(){}},
+    async fetch(url) {
+      requests.push(url);
+      return {ok:true, json:async()=>({project_token:'phc_test',api_host:'https://us.i.posthog.com'})};
+    }
+  });
+  vm.runInContext(source, context);
+  vm.runInContext(source, context);
+  const api=context.window.SiteAnalytics;
+  api.capture('game_start',{game:'paper_plane',skin:'classic',pilot:'private',token:'private'});
+  await new Promise(resolve=>setImmediate(resolve));
+  return {api,config,records,requests,store,click};
+}
+
+(async()=>{
+  for(const options of [{saved:'basic'},{saved:'no'},{dnt:'1'},{gpc:true},{redirect:true},
+      {origin:'https://test--3001--preview.chatgpt.site'},{origin:'http://localhost:3000'}]){
+    assert.equal((await load(options)).requests.length,0);
+  }
+  assert.equal((await load({sdkOptOut:'0'})).records.length,0);
+  for(const saved of [null,'yes']){
+    const {api,config,records,requests,store,click}=await load({saved});
+    assert.equal(requests.length,2);
+    assert.equal(config.persistence,'localStorage+cookie');
+    assert.ok(config.disable_session_recording && config.disable_surveys);
+    assert.equal(config.capture_pageview,false);
+    assert.equal(config.autocapture,false);
+    assert.equal(config.capture_heatmaps,false);
+    const events=['game_start','game_over','collection_open','leaderboard_open',
+                  'play_again','skin_equip','skin_purchase','upgrade_purchase'];
+    for(const event of events) assert.ok(game.includes("gameAnalytics('"+event+"'"));
+    for(const event of events.slice(1)) api.capture(event,{game:'paper_plane',score:4,playerName:'private'});
+    assert.deepEqual(records.map(e=>e.event),['$pageview',...events]);
+    assert.ok(!JSON.stringify(records).includes('private'));
+    const event=config.before_send({event:'$pageview',properties:{
+      $current_url:host+'/?token=private', $referrer:'https://example.com/private',gclid:'private'}});
+    assert.ok(!JSON.stringify(event).includes('private'));
+    click();
+    assert.equal(store.get(pref),'no');
+    api.capture('game_start');
+    assert.equal(records.length,9);
+  }
+  console.log('PASS: analytics privacy, duplicate loads, pageviews and eight Paper Plane events');
+})().catch(err=>{console.error(err);process.exitCode=1;});
