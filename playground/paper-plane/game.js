@@ -30,7 +30,20 @@ const SKINS=[
 ['rocket','Rocket',175,'#fff','#ED4942','M24 45Q12 35 15 21L6 5L17 10Q24 1 31 10L42 5L33 21Q36 35 24 45Z','M15 21L6 5L17 10ZM33 21L42 5L31 10ZM17 34Q24 38 31 34L24 45Z'],
 ['pencil','Pencil',70,'#F9CB42','#F2A1AB','M15 4H33V33L24 46L15 33Z','M15 4H33V12H15Z'],
 ['hammer','Hammer',100,'#9BA7AF','#A16C45','M19 3H29V25H44V42H4V25H19Z','M19 3H29V25H19Z'],
-['fishbone','Fishbone',125,'#fff','#222','M24 46L13 35L21 27L8 20L21 19L9 10L21 11L17 3L24 7L31 3L27 11L39 10L27 19L40 20L27 27L35 35Z','M24 31A3 3 0 1 1 24 37A3 3 0 1 1 24 31Z']
+['fishbone','Fishbone',125,'#fff','#222','M24 46L13 35L21 27L8 20L21 19L9 10L21 11L17 3L24 7L31 3L27 11L39 10L27 19L40 20L27 27L35 35Z','M24 31A3 3 0 1 1 24 37A3 3 0 1 1 24 31Z'],
+["glider","Glider",45,"#F8F5EA","#D5D2C8","M24 41L3 8L24 14L45 8L31 29Z",[["M3 8L24 14L24 41Z","#DDDAD1","none",0],["M24 14L31 29L45 8","none","#111",1.6],["M24 14V41","none","#111",1.6]]],
+["airmail","Airmail",60,"#FFF9EE","#E64D4D","M24 43L4 11L24 5L44 11Z",[["M5 11L24 20L43 11","none","#111",1.8],["M24 20V43","none","#111",1.6],["M7 16L12 23M13 26L18 33","none","#E64D4D",3.5],["M41 16L36 23M35 26L30 33","none","#4B91D8",3.5],["M21 9H28V14H21Z","#4B91D8","none",0]]],
+["stealth","Stealth",95,"#303238","#A0A4AC","M24 43L17 32L5 24L3 9L18 16L24 3L30 16L45 9L43 24L31 32Z",[["M24 3L30 23L45 9L43 24L31 32L24 43Z","#50535B","none",0],["M18 16L24 31L30 16M24 3V43","none","#A0A4AC",1.7],["M11 19L16 22M32 22L37 19","none","#FFF",1.8]]],
+["crane","Crane",110,"#FFF9F1","#E9A5A0","M24 43L16 28L3 7L19 12L24 20L30 12L35 3L45 8L37 13L32 30Z",[["M3 7L24 20L16 28Z","#E9A5A0","#111",1.5],["M24 20L32 30L37 13L30 12Z","#F7CDCA","#111",1.5],["M24 20V43M35 3L37 13","none","#111",1.6]]],
+["manta","Manta",125,"#67BFC1","#D5F1EB","M24 45L20 33Q9 33 3 19L3 7Q14 9 24 16Q34 9 45 7L45 19Q39 33 28 33Z",[["M3 7Q14 9 24 16Q34 9 45 7L36 23Q24 17 12 23Z","#D5F1EB","none",0],["M24 16V45","none","#111",1.5],["M17 27h1M30 27h1","none","#111",2.6]]],
+["bat","Bat",120,"#34313D","#BCA4E8","M24 44L19 32Q13 24 8 29L2 7L15 14L19 6L24 11L29 6L33 14L46 7L40 29Q35 24 29 32Z",[["M2 7L19 24L15 14M46 7L29 24L33 14","none","#BCA4E8",1.8],["M19 6L24 11L29 6L29 32L24 44L19 32Z","#4C465C","none",0],["M20 28h1M27 28h1","none","#FFF",2.4]]],
+["leaf","Leaf",55,"#79C778","#E0F3A8","M24 44Q5 31 9 13Q14 5 24 3Q34 5 39 13Q43 31 24 44Z",[["M24 3Q34 5 39 13Q43 31 24 44Z","#A8DB85","none",0],["M24 5V44M24 16L14 10M24 24L11 18M24 32L14 28M24 16L34 10M24 24L37 18M24 32L34 28","none","#355F3C",1.6]]],
+["bee","Bee",85,"#FFD34F","#F9F9F4","M24 44L15 34L13 27Q2 28 2 17Q2 7 13 10L17 15Q24 3 31 15L35 10Q46 7 46 17Q46 28 35 27L33 34Z",[["M13 27Q2 28 2 17Q2 7 13 10L17 15L16 26Z","#E9F6F5","#111",1.7],["M35 27Q46 28 46 17Q46 7 35 10L31 15L32 26Z","#E9F6F5","#111",1.7],["M17 15Q24 3 31 15L33 20H15Z","#222","none",0],["M14 26H34L33 31H15Z","#222","none",0],["M20 40L24 44L28 40Z","#222","none",0],["M20 35h1M27 35h1","none","#111",2.4]]],
+["butterfly","Flutter",100,"#F28CB5","#F9D0E3","M24 43L19 33Q5 38 4 24L9 19Q-1 8 8 5Q17 2 24 17Q31 2 40 5Q49 8 39 19L44 24Q43 38 29 33Z",[["M8 5Q17 2 24 17L19 27L9 19Q-1 8 8 5ZM40 5Q31 2 24 17L29 27L39 19Q49 8 40 5Z","#F9D0E3","#111",1.6],["M24 17L29 33L24 43L19 33Z","#34313D","none",0],["M10 28L15 25M38 28L33 25","none","#FFF",2.7]]],
+["paperboat","Paper Boat",70,"#E8ECF2","#A3BCE0","M24 44L5 27L2 15L16 18L24 4L32 18L46 15L43 27Z",[["M16 18L24 4L32 18Z","#FFF","#111",1.7],["M2 15L24 29L46 15L43 27L24 44L5 27Z","#A3BCE0","#111",1.7],["M24 29V44M5 27L24 35L43 27","none","#111",1.5]]],
+["comet","Comet",160,"#F49440","#FFE083","M24 44Q11 40 11 28L4 5L17 13L24 2L31 13L44 5L37 28Q37 40 24 44Z",[["M4 5L19 24L24 2L29 24L44 5L37 28H11Z","#FFE083","none",0],["M24 20A11 11 0 1 1 24 42A11 11 0 1 1 24 20Z","#F8BA67","#111",1.8],["M20 27A2.4 2.4 0 1 1 20 31.8A2.4 2.4 0 1 1 20 27Z","#C76B36","none",0],["M28 33h1","none","#C76B36",2.8]]],
+["shuriken","Shuriken",135,"#B9C4CA","#EAF0F2","M24 44L18 31L4 35L12 24L4 9L19 15L24 3L30 16L44 9L36 24L44 35L30 31Z",[["M24 3L24 24L4 9L19 15ZM44 9L24 24L44 35L36 24ZM24 44L24 24L4 35L18 31Z","#EAF0F2","none",0],["M24 3V44M4 9L44 35M44 9L4 35","none","#65737B",1.4],["M24 19A5 5 0 1 1 24 29A5 5 0 1 1 24 19Z","#FFF","#111",1.8]]],
+["dragon","Dragon",200,"#6AAE76","#E9CA67","M24 45L17 35L13 24L3 29L6 9L16 15L19 5L24 11L29 5L32 15L42 9L45 29L35 24L31 35Z",[["M6 9L16 15L17 32L3 29ZM42 9L32 15L31 32L45 29Z","#A1D59E","#111",1.6],["M19 5L24 11L29 5L28 18H20Z","#E9CA67","none",0],["M17 23L24 28L31 23M19 32L24 37L29 32","none","#355F3C",1.6],["M20 37h1M27 37h1","none","#111",2.4]]]
 ];
 const SKIN_MAP=Object.fromEntries(SKINS.map(s=>[s[0],s]));
 const UPGRADE_LIST=[
@@ -52,6 +65,7 @@ function buySkin(p,id){const s=SKIN_MAP[id];if(!Object.hasOwn(SKIN_MAP,id)||p.ow
 function buyUpgrade(p,id){const u=UPGRADE_LIST.find(x=>x.id===id);if(!u)return false;const lvl=p.upgrades[id],price=u.prices[lvl];if(price===undefined||p.coins<price)return false;p.coins-=price;p.upgrades[id]++;return true;}
 function makeOffers(p,rng=Math.random){const pool=SKINS.filter(s=>!p.owned.includes(s[0])).map(s=>s[0]);for(let i=pool.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}return pool.slice(0,3);}
 function skinLayers(s){
+  if(Array.isArray(s[6]))return s[6].map(([d,fill,stroke,width])=>({d,fill,stroke,width}));
   const id=s[0],out=[{d:s[6],fill:['jet','arrow','ufo','rocket','pencil','hammer','fishbone'].includes(id)?s[4]:'none',stroke:['jet','ufo','rocket','pencil','hammer'].includes(id)?'#111':s[4],width:['classic','dart','sky','postit','mint','violet','sunset','neon','pixel','ink'].includes(id)?2:1.7}];
   const circle=(x,y,r,fill,stroke='#111',width=1.5)=>({d:'M'+(x-r)+' '+y+'a'+r+' '+r+' 0 1 0 '+(r*2)+' 0a'+r+' '+r+' 0 1 0 '+(-r*2)+' 0',fill,stroke,width});
   if(id==='ufo')for(const x of [11,24,37])out.push(circle(x,x===24?29:26,2.3,'#FFDB55','#111',1));
@@ -796,7 +810,7 @@ function mountGame(){
    if(!el.hidden){const m=magnetIndicator(G,level);if(previousMagnet&&(previousMagnet.cooling!==m.cooling||(!m.cooling&&previousMagnet.fill>m.fill)))punch(el,m.cooling?1.08:1.13,230);previousMagnet=m;el.classList.toggle('cooling',m.cooling);el.classList.toggle('unlimited',m.unlimited);const fills=magnetSegments(m.fill);for(let i=0;i<fills.length;i++){const pip=$('magnet-pip-'+i),width=(fills[i]*100).toFixed(1)+'%';if(pip.style.width!==width)pip.style.width=width;}if(el.getAttribute('aria-label')!==m.description)el.setAttribute('aria-label',m.description);}
  }
  function renderShop(){
-   $('collection-button').textContent='COLLECTION  ·  '+String(progress.owned.length).padStart(2,'0')+' / 17';
+   $('collection-button').textContent='COLLECTION  ·  '+String(progress.owned.length).padStart(2,'0')+' / '+SKINS.length;
    $('upgrades').innerHTML=UPGRADE_LIST.map(u=>{
      const lvl=progress.upgrades[u.id],price=u.prices[lvl],max=price===undefined;
      const next=Math.min(lvl+1,5),desc=u.id==='magnet'?('Attract nearby coins · '+(MAGNET_COOLDOWNS[next]===0?'No cooldown':[0,15,11,7,4,0][next]+'s cooldown')):u.desc;
