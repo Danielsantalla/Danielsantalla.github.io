@@ -272,29 +272,48 @@ function screenDitherPattern(ctx,dpr,color='#555'){
 function fillScreenDither(ctx,dpr,path){
  const pattern=screenDitherPattern(ctx,dpr);if(!pattern)return;ctx.fillStyle=pattern;if(path)ctx.fill(path);else ctx.fill();
 }
-// Translation follows the pilot; cancel rotation in the stipple only.
-// Preserve the original tile, shadow silhouette and squash/stretch magnitude.
-function planeDitherAxes(rotation,sx,sy){
- const c=Math.cos(rotation),q=Math.sin(rotation);return [c,-q*sx/sy,q*sy/sx,c,0,0];
+// Plane stipple is rasterized in backing-buffer pixels, just like the other
+// shadows. Its phase follows the pilot, but rotation and squash/stretch only
+// affect the silhouette, not the individual dots.
+const planeDitherCache=new WeakMap();
+function planeDitherTile(ctx,dpr){
+ const n=Math.max(4,Math.round(4*dpr)),cached=planeDitherCache.get(ctx);
+ if(cached?.size===n)return cached.pattern;
+ if(typeof document==='undefined'||typeof ctx.createPattern!=='function')return null;
+ const tile=document.createElement('canvas');tile.width=tile.height=n;
+ const t=tile.getContext('2d');if(!t)return null;
+ const half=Math.round(n/2),dot=Math.max(1,Math.min(n-half,Math.round(n*.375)));
+ t.fillStyle='#555';t.fillRect(0,0,dot,dot);t.fillRect(half,half,dot,dot);
+ const pattern=ctx.createPattern(tile,'repeat');if(!pattern?.setTransform)return null;
+ planeDitherCache.set(ctx,{size:n,pattern});return pattern;
 }
 function drawPlaneShadow(ctx,G,x,y,rotation,jiggle,scale){
-  const pattern=ditherPattern(ctx);if(!pattern)return;
-  const skin=SKIN_MAP[G.skin]||SKINS[0],sx=scale*jiggle.sx,sy=scale*jiggle.sy;
-  const lock=typeof DOMMatrix!=='undefined'&&pattern.setTransform&&sx>0&&sy>0?new DOMMatrix(planeDitherAxes(rotation,sx,sy)):null;
-  ctx.save();ctx.translate(x+shadowSettings.x,y+shadowSettings.y);ctx.rotate(rotation);ctx.translate(jiggle.x,jiggle.y);ctx.scale(sx,sy);
-  ctx.fillStyle=pattern;
-  try{
-    if(typeof Path2D==='undefined'||skin[0]==='classic'){
-      if(lock)pattern.setTransform(lock);
-      ctx.beginPath();ctx.moveTo(0,14);ctx.lineTo(11,-4);ctx.lineTo(3,-8);ctx.lineTo(0,-6);ctx.lineTo(-3,-8);ctx.lineTo(-11,-4);ctx.closePath();ctx.fill();
-    }else{
-      let art=skinCache[skin[0]];if(!art)art=skinCache[skin[0]]={outline:new Path2D(skin[5]),layers:skinLayers(skin).map(l=>({...l,path:new Path2D(l.d)}))};
-      ctx.scale(.55,.55);ctx.translate(-24,-24);
-      if(lock)pattern.setTransform(new DOMMatrix().translate(24,24).scale(1/.55).multiply(lock));
-      else if(typeof DOMMatrix!=='undefined'&&pattern.setTransform)pattern.setTransform(new DOMMatrix().scale(1/.55));
-      ctx.fill(art.outline);
-    }
-  }finally{if(typeof DOMMatrix!=='undefined'&&pattern.setTransform)pattern.setTransform(new DOMMatrix());ctx.restore();}
+ const skin=SKIN_MAP[G.skin]||SKINS[0],sx=scale*jiggle.sx,sy=scale*jiggle.sy;
+ const tile=planeDitherTile(ctx,G.dpr||1);
+ const pattern=tile||ditherPattern(ctx);if(!pattern)return;
+ ctx.save();ctx.translate(x+shadowSettings.x,y+shadowSettings.y);ctx.rotate(rotation);ctx.translate(jiggle.x,jiggle.y);ctx.scale(sx,sy);
+ try{
+   const anchor=typeof ctx.getTransform==='function'?ctx.getTransform():null;
+   let outline=null;
+   if(typeof Path2D==='undefined'||skin[0]==='classic'){
+     ctx.beginPath();ctx.moveTo(0,14);ctx.lineTo(11,-4);ctx.lineTo(3,-8);ctx.lineTo(0,-6);ctx.lineTo(-3,-8);ctx.lineTo(-11,-4);ctx.closePath();
+   }else{
+     let art=skinCache[skin[0]];if(!art)art=skinCache[skin[0]]={outline:new Path2D(skin[5]),layers:skinLayers(skin).map(l=>({...l,path:new Path2D(l.d)}))};
+     ctx.scale(.55,.55);ctx.translate(-24,-24);outline=art.outline;
+   }
+   if(tile&&anchor&&typeof DOMMatrix!=='undefined'){
+     const inverse=ctx.getTransform().inverse();
+     if(![inverse.a,inverse.b,inverse.c,inverse.d,inverse.e,inverse.f].every(Number.isFinite))return;
+     // The resulting device-space transform is an integer translation only:
+     // no filtered texture scaling, fractional sampling or rotated dots.
+     const origin=new DOMMatrix().translate(Math.round(anchor.e),Math.round(anchor.f));
+     pattern.setTransform(inverse.multiply(origin));
+     ctx.imageSmoothingEnabled=false;
+   }else if(outline&&typeof DOMMatrix!=='undefined'&&pattern.setTransform){
+     pattern.setTransform(new DOMMatrix().scale(1/.55));
+   }
+   ctx.fillStyle=pattern;if(outline)ctx.fill(outline);else ctx.fill();
+ }finally{ctx.restore();}
 }
 // Cosmetic remote planes, drawn behind the local obstacles and never registered as colliders.
 let ghostWorld=null;
