@@ -848,7 +848,7 @@ function mountGame(){
    if(!el.hidden){const m=magnetIndicator(G,level);if(previousMagnet&&(previousMagnet.cooling!==m.cooling||(!m.cooling&&previousMagnet.fill>m.fill)))punch(el,m.cooling?1.08:1.13,230);previousMagnet=m;el.classList.toggle('cooling',m.cooling);el.classList.toggle('unlimited',m.unlimited);const fills=magnetSegments(m.fill);for(let i=0;i<fills.length;i++){const pip=$('magnet-pip-'+i),width=(fills[i]*100).toFixed(1)+'%';if(pip.style.width!==width)pip.style.width=width;}if(el.getAttribute('aria-label')!==m.description)el.setAttribute('aria-label',m.description);}
  }
  function renderShop(){
-   $('collection-button').textContent='COLLECTION  ·  '+String(progress.owned.length).padStart(2,'0')+' / 17';
+   $('collection-button').textContent='COLLECTION  ·  '+String(progress.owned.length).padStart(2,'0')+' / '+SKINS.length;
    $('upgrades').innerHTML=UPGRADE_LIST.map(u=>{
      const lvl=progress.upgrades[u.id],price=u.prices[lvl],max=price===undefined;
      const next=Math.min(lvl+1,5),desc=u.id==='magnet'?('Attract nearby coins · '+(MAGNET_COOLDOWNS[next]===0?'No cooldown':[0,15,11,7,4,0][next]+'s cooldown')):u.desc;
