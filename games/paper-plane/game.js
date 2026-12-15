@@ -805,7 +805,7 @@ function mountGame(){
      if(Gc.crashElapsed<IMPACT_DURATION){Gc.crashElapsed+=dt;for(const fr of Gc.fragments){fr.x+=fr.vx*dt;fr.y+=fr.vy*dt;fr.vx*=.94;fr.vy*=.94;fr.rot+=fr.vr*dt;}for(const c of Gc.coinFx)c.t+=dt;Gc.coinFx=Gc.coinFx.filter(c=>c.t<.28);}
      else if(!Gc.overShown){Gc.overShown=true;Gc.impactFx=null;setPhase('over');if(isNewBest){sfx.best();openRanking(true);}}
    }
-   if(ghostWorld){ghostWorld.tick(Gc,now);const status=$('ghost-status'),n=ghostWorld.store.peers.size;const label=ghostWorld.mode==='online'?'● '+(n+1)+' ONLINE':ghostWorld.mode==='local'?'LOCAL TEST · '+(n+1)+' TAB'+(n?'S':''):ghostWorld.mode==='connecting'?'CONNECTING…':'OFFLINE';if(status.textContent!==label)status.textContent=label;}
+   if(ghostWorld){ghostWorld.tick(Gc,now);const status=$('ghost-status'),n=ghostWorld.store.peers.size;const label=ghostWorld.mode==='online'?(n+1)+' ONLINE':ghostWorld.mode==='local'?'LOCAL TEST · '+(n+1)+' TAB'+(n?'S':''):ghostWorld.mode==='connecting'?'CONNECTING…':'OFFLINE';status.classList.toggle('is-online',ghostWorld.mode==='online');if(status.textContent!==label)status.textContent=label;}
    drawScene(ctx,Gc);
  }
  function sideFromEvent(e){const rect=stage.getBoundingClientRect();return e.clientX-rect.left<rect.width/2?-1:1;}
