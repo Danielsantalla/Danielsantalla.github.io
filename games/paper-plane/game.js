@@ -498,7 +498,7 @@ function mountGame(){
    countTo(overScore,G.score,formatScore,550,0);countTo($('earned'),G.runCoins,n=>'+'+n,450,0);
  }
  const coin='<span class="coin-icon" aria-hidden="true"></span>';
- const icons={magnet:'<path d="M5 3v8a7 7 0 0 0 14 0V3h-5v8a2 2 0 0 1-4 0V3Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 7h5m4 0h5" stroke="currentColor" stroke-width="1.5"/>',heart:'<path d="M12 21 3 12C-2 5 7 0 12 7 17 0 26 5 21 12Z" fill="none" stroke="currentColor" stroke-width="1.8"/>',brake:'<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 7v10m6-10v10" stroke="currentColor" stroke-width="2"/>'};
+ const icons={magnet:'<path d="M5 3v8a7 7 0 0 0 14 0V3h-5v8a2 2 0 0 1-4 0V3Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 7h5m4 0h5" stroke="currentColor" stroke-width="1.5"/>',heart:'<path fill="currentColor" d="M12 22 3.4 13.5C-4 5.9 5.8-3.2 12 5.2 18.2-3.2 28 5.9 20.6 13.5Z"/>',brake:'<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 7v10m6-10v10" stroke="currentColor" stroke-width="2"/>'};
  function persist(){const ok=saveProgress(progress);$('save-warning').hidden=ok;return ok;}
  // Fit the results column to the logical viewport; measure natural layout rather
  // than visual transforms from its entrance animations. Gameplay keeps 9:16.
@@ -528,13 +528,12 @@ function mountGame(){
      const lvl=progress.upgrades[u.id],price=u.prices[lvl],max=price===undefined;
      const next=Math.min(lvl+1,5),desc=u.id==='magnet'?(max?'Always active · '+magnetRange(5)+'px':magnetRange(next)+'px · '+(MAGNET_COOLDOWNS[next]===0?'no cooldown':MAGNET_CAPACITY+' coins / '+MAGNET_COOLDOWNS[next]+'s')):u.desc;
      const bars=Array.from({length:u.prices.length},(_,i)=>'<i class="'+(i<lvl?'filled':'')+'"></i>').join('');
-     return '<div class="upgrade"><svg viewBox="0 0 24 24" class="upgrade-icon" aria-hidden="true">'+icons[u.icon]+'</svg><div class="upgrade-copy"><strong>'+u.name+'</strong><small>'+desc+'</small></div><div class="levels" aria-label="Level '+lvl+' of '+u.prices.length+'">'+bars+'</div><button class="price" data-upgrade="'+u.id+'" '+(max||progress.coins<price?'disabled':'')+'>'+ (max?'MAX':coin+price)+'</button></div>';
+     return '<div class="upgrade"><svg viewBox="0 0 24 24" class="upgrade-icon'+(u.id==='life'?' is-life':'')+'" aria-hidden="true">'+icons[u.icon]+'</svg><div class="upgrade-copy"><strong>'+u.name+'</strong><small>'+desc+'</small></div><div class="levels" aria-label="Level '+lvl+' of '+u.prices.length+'">'+bars+'</div><button class="price" data-upgrade="'+u.id+'" '+(max||progress.coins<price?'disabled':'')+'>'+ (max?'MAX':coin+price)+'</button></div>';
    }).join('');
    $('shop').innerHTML=offers.length?offers.map(id=>{
      const s=SKIN_MAP[id],owned=progress.owned.includes(id);
      return '<div class="offer">'+skinSvg(id,skinPreviewSize.shop)+'<strong>'+s[1]+'</strong><button class="price" data-buy="'+id+'" '+(owned||progress.coins<s[2]?'disabled':'')+'>'+(owned?'OWNED':coin+s[2])+'</button></div>';
    }).join(''):'<div class="shop-complete">ALL SKINS COLLECTED</div>';
-   $('offer-label').textContent=offers.length?offers.length+' OFFERS':'COMPLETE';
    updateHud();fitResults();
  }
  function renderCollection(){
