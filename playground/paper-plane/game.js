@@ -140,7 +140,16 @@ function drawCoins(ctx,G){
   for(const c of G.coinFx){const t=clamp(c.t/.28,0,1);ctx.globalAlpha=1-t;ctx.strokeStyle='#F2C548';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(c.x,c.y-G.cameraY,7+12*t,0,Math.PI*2);ctx.stroke();}
   ctx.restore();
 }
-function initRun(G,p){G.skin=p.equipped;G.lives=p.upgrades.life;G.brakeReady=!!p.upgrades.brake;G.brakeTime=0;G.invulnerable=0;G.damageFx=null;G.magnetUsed=0;G.magnetPending=0;G.magnetCooldown=0;G.coins=[];G.coinFx=[];G.runCoins=0;genCoins(G);}
+// Coins are already credited as collected. This adds only the extra 1x, once per completed run.
+function claimShareBonus(run,progress){
+  if(!run||run.phase!=='over'||run.shareBonusClaimed||!Number.isSafeInteger(run.runCoins)||run.runCoins<=0)return 0;
+  const bonus=Math.min(run.runCoins,Math.max(0,999999999-progress.coins));
+  if(!bonus)return 0;
+  run.shareBonusClaimed=true;
+  progress.coins+=bonus;
+  return bonus;
+}
+function initRun(G,p){G.skin=p.equipped;G.lives=p.upgrades.life;G.brakeReady=!!p.upgrades.brake;G.brakeTime=0;G.invulnerable=0;G.damageFx=null;G.magnetUsed=0;G.magnetPending=0;G.magnetCooldown=0;G.coins=[];G.coinFx=[];G.runCoins=0;G.shareBonusClaimed=false;genCoins(G);}
 const DAMAGE_DURATION=1, DAMAGE_RING_DURATION=.55;
 // Visual-only damped elastic response; the collision shape and position are unchanged.
 function damageJiggle(t){if(!Number.isFinite(t)||t>=DAMAGE_DURATION)return {rotation:0,x:0,y:0,sx:1,sy:1};const decay=Math.exp(-t*2.8)*Math.pow(1-clamp(t/DAMAGE_DURATION,0,1),.65),wave=Math.cos(t*32),wobble=Math.sin(t*36+0.85);return {rotation:.72*wobble*decay,x:5.5*Math.sin(t*52+1)*decay,y:3*Math.cos(t*45)*decay,sx:1+.56*wave*decay,sy:1-.40*wave*decay};}
@@ -668,11 +677,11 @@ function mountGame(){
    rewardFx=null;dooberLayer.replaceChildren();earnedLabel.hidden=true;earnedLabel.style.opacity='';
    counters.delete(overBalance);overBalance.textContent=String(progress.coins);
  }
- function queueResultReward(){
-   finishResultReward();const total=Math.max(0,G.runCoins);
+ function queueResultReward(amount=G.runCoins,originEl=overScore){
+   finishResultReward();const total=Math.max(0,amount);
    earnedLabel.hidden=true;if(!total)return;
    counters.delete(overBalance);overBalance.textContent=String(Math.max(0,progress.coins-total));
-   rewardFx={total,delivered:0,start:null,end:null,particles:[],bursts:[],lastHaptic:-Infinity};
+   rewardFx={total,originEl,delivered:0,start:null,end:null,particles:[],bursts:[],lastHaptic:-Infinity};
  }
  function stagePoint(el){
    const r=el.getBoundingClientRect(),s=stage.getBoundingClientRect(),scale=s.width/VIEW_WIDTH||1;
@@ -707,7 +716,7 @@ function mountGame(){
      fx.start=now;earnedLabel.textContent='+'+fx.total;earnedLabel.hidden=false;earnedLabel.style.opacity='1';
      if(reduced){fx.delivered=fx.total;overBalance.textContent=String(progress.coins);rewardArrivalFeedback(fx,now,true);fx.end=now;}
      else{
-       const count=Math.min(12,fx.total),origin=stagePoint(overScore);
+       const count=Math.min(12,fx.total),origin=stagePoint(fx.originEl);
        for(let i=0;i<count;i++){
          const el=document.createElement('i');el.className='coin-doober';el.style.opacity='0';dooberLayer.append(el);
          const value=Math.floor((i+1)*fx.total/count)-Math.floor(i*fx.total/count);
@@ -780,7 +789,7 @@ function mountGame(){
  }
  function openCollection(){if(!['ready','over'].includes(G.phase)||!rankModal.hidden||!collection.hidden)return;endHold();collectionEpoch++;collectionClosing=false;renderCollection();collection.hidden=false;gameAnalytics('collection_open',{phase:G.phase});animate(collection,[{opacity:0},{opacity:1}],{duration:160});animate(collection.querySelector('.collection-panel'),[{opacity:0,transform:'translateY(12px) scale(.96)'},{opacity:1,transform:'translateY(0) scale(1)'}],{duration:310,easing:spring});collectionGrid.querySelectorAll('.collection-item').forEach((el,i)=>enter(el,35+Math.min(i,14)*13,5,220));}
  function closeCollection(immediate=false){if(collection.hidden)return;const epoch=++collectionEpoch;collectionClosing=true;const hide=()=>{if(epoch===collectionEpoch){collection.hidden=true;collectionClosing=false;cancelMotion(collection);cancelMotion(collection.querySelector('.collection-panel'));}};if(immediate===true||reduced){hide();return;}animate(collection.querySelector('.collection-panel'),[{transform:'scale(1)'},{transform:'translateY(6px) scale(.97)'}],{duration:145,fill:'forwards'});const a=animate(collection,[{opacity:1},{opacity:0}],{duration:155,fill:'forwards'});if(a)a.finished.then(hide,()=>{});else hide();}
- function setPhase(p){if(p!=='over'){finishResultReward();clearPurchaseImpacts();}G.phase=p;if(p==='ready'||p==='over'||p==='crashed'){hideCoach();}if(p==='ready'){nextBrakeHint=Infinity;}syncSteeringTutorial();if(p==='playing'&&G.brakeReady&&!brakeLearned)nextBrakeHint=performance.now()+1800;$('game-credit').hidden=p!=='ready';closePilot();pilotFooter.hidden=p!=='ready';intro.hidden=p!=='ready'&&p!=='starting';hud.hidden=p==='over';over.hidden=p!=='over';$('ready-nav').hidden=p!=='ready';if(p!=='ready'&&p!=='over')closeRanking();abilities.hidden=p==='over'||p==='ready';if(p==='over'){overScore.textContent=formatScore(G.score);overBest.textContent='BEST '+formatScore(best);newBestEl.hidden=!isNewBest;offers=makeOffers(progress);renderShop();resultsMotion();}updateHud();if(p==='ready')introMotion();}
+ function setPhase(p){if(p!=='over'){finishResultReward();clearPurchaseImpacts();}G.phase=p;if(p==='ready'||p==='over'||p==='crashed'){hideCoach();}if(p==='ready'){nextBrakeHint=Infinity;}syncSteeringTutorial();if(p==='playing'&&G.brakeReady&&!brakeLearned)nextBrakeHint=performance.now()+1800;$('game-credit').hidden=p!=='ready';closePilot();pilotFooter.hidden=p!=='ready';intro.hidden=p!=='ready'&&p!=='starting';hud.hidden=p==='over';over.hidden=p!=='over';$('ready-nav').hidden=p!=='ready';if(p!=='ready'&&p!=='over')closeRanking();abilities.hidden=p==='over'||p==='ready';if(p==='over'){updateShareBonus();overScore.textContent=formatScore(G.score);overBest.textContent='BEST '+formatScore(best);newBestEl.hidden=!isNewBest;offers=makeOffers(progress);renderShop();resultsMotion();}updateHud();if(p==='ready')introMotion();}
  function endHold(){if(hold.timer!==null){clearInterval(hold.timer);hold.timer=null;}hold.pointerId=null;hold.key=null;}
  function doStep(dir){if(!rankModal.hidden||!pilotForm.hidden||!collection.hidden||G.phase==='crashed'||G.phase==='over')return;if(G.phase==='ready'){sfx.resume();G.transitionStartScale=1+0.015*(1-Math.cos(2*Math.PI*G.idleTime/2.5));G.startElapsed=0;rankSession=rankClient?.begin()||null;gameAnalytics('game_start',{skin:G.skin});setPhase('starting');}const ni=clamp(G.angleIndex+dir,0,8);if(ni!==G.angleIndex){G.angleIndex=ni;sfx.click();}}
  function beginHold(dir){const pid=hold.pointerId,k=hold.key;endHold();hold.pointerId=pid;hold.key=k;hold.side=dir;doStep(dir);hold.timer=setInterval(()=>doStep(dir),REPEAT_MS);}
@@ -859,12 +868,33 @@ function mountGame(){
    }
  });
  window.addEventListener('pagehide',()=>ghostWorld?.leave(G,performance.now()));window.addEventListener('blur',()=>{endHold();touches.clear();arrowKeys.clear();});document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'){endHold();touches.clear();arrowKeys.clear();}});
- const shareScoreButton=$('share-score');
+ const shareScoreButton=$('share-score'),shareBadge=$('share-bonus'),shareLabel=$('share-bonus-label');
  let sharingScore=false;
+ function updateShareBonus(){
+   const eligible=G.runCoins>0&&!G.shareBonusClaimed&&progress.coins<999999999;
+   shareBadge.hidden=!eligible&&!G.shareBonusClaimed;
+   shareLabel.textContent=G.shareBonusClaimed?'✓':'2×';
+   shareScoreButton.classList.toggle('is-claimed',G.shareBonusClaimed);
+   const bonus=Math.min(G.runCoins,Math.max(0,999999999-progress.coins));
+   const label=eligible?'Share your score for '+bonus+' bonus coins (double this run’s coins)':G.shareBonusClaimed?'Share your score again — bonus already claimed':'Share your score';
+   shareScoreButton.setAttribute('aria-label',label);shareScoreButton.title=label;
+ }
+ function awardSharedRun(run){
+   if(G!==run||G.phase!=='over')return false;
+   finishResultReward();
+   const bonus=claimShareBonus(run,progress);
+   if(!bonus)return false;
+   persist();updateShareBonus();
+   queueResultReward(bonus,shareScoreButton);renderShop();
+   gameAnalytics('score_share_reward',{score:run.score,skin:run.skin,coins:bonus});
+   playPurchase();punch(shareScoreButton,1.12,300);
+   showToast('2× COINS · +'+bonus);
+   return true;
+ }
  shareScoreButton.addEventListener('click',async()=>{
    if(G.phase!=='over'||sharingScore)return;
-   sharingScore=true;
-   const score=G.score,skin=G.skin;
+   sharingScore=true;shareScoreButton.disabled=true;retry.disabled=true;
+   const run=G,score=run.score,skin=run.skin;
    const url='https://danielsantalla.com/playground/paper-plane/?utm_source=paper_plane_share';
    const text='I scored '+score+' in Paper Plane! Can you beat my score?';
    const message=text+'\n'+url;
@@ -875,6 +905,7 @@ function mountGame(){
        try{
          await navigator.share({title:'Paper Plane',text,url});
          gameAnalytics('score_share_native',{score,skin});
+         awardSharedRun(run);
          return;
        }catch(err){if(err?.name==='AbortError')return;}
      }
@@ -882,12 +913,13 @@ function mountGame(){
        try{
          await navigator.clipboard.writeText(message);
          gameAnalytics('score_share_copy',{score,skin});
-         if(G.phase==='over')showToast('CHALLENGE COPIED');
+         if(!awardSharedRun(run)&&G===run&&G.phase==='over')showToast('CHALLENGE COPIED');
          return;
        }catch{}
      }
+     // Manual selection cannot confirm copying, so no bonus is awarded.
      window.prompt('Copy your challenge:',message);
-   }finally{sharingScore=false;}
+   }finally{sharingScore=false;shareScoreButton.disabled=false;retry.disabled=false;}
  });
  retry.addEventListener('click',()=>{gameAnalytics('play_again',{previous_score:G.score});sfx.resume();sfx.click();resetGame();});$('collection-button').addEventListener('click',openCollection);$('ready-collection').addEventListener('click',openCollection);$('close-collection').addEventListener('click',closeCollection);
  collection.addEventListener('click',e=>{if(e.target===collection)closeCollection();});

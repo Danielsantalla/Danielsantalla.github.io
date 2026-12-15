@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const js=fs.readFileSync(__dirname+'/../playground/paper-plane/game.js','utf8');
+const ctx=vm.createContext({});
+vm.runInContext(js,ctx);
+const claim=(run,progress)=>ctx.claimShareBonus(run,progress);
+const run={phase:'over',runCoins:12,shareBonusClaimed:false};
+const p={coins:100};
+assert.equal(claim(run,p),12);assert.equal(p.coins,112);
+assert.equal(claim(run,p),0);assert.equal(p.coins,112);
+assert.equal(claim({phase:'playing',runCoins:5},p),0);
+assert.equal(claim({phase:'over',runCoins:0},p),0);
+assert.equal(claim({phase:'over',runCoins:NaN},p),0);
+assert.equal(claim({phase:'over',runCoins:5},{coins:999999998}),1);
+assert.equal(claim({phase:'over',runCoins:3},p),3);
+console.log('Paper Plane share reward tests passed');
