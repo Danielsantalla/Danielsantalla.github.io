@@ -157,6 +157,12 @@ class SfxEngine{
  tone(freq,dur,peak,delay=0,type='sine'){if(!this.enabled)return;try{const g=this.graph();if(!g)return;const t=g.ctx.currentTime+delay,osc=g.ctx.createOscillator(),env=g.ctx.createGain();osc.type=type;osc.frequency.setValueAtTime(freq,t);env.gain.setValueAtTime(0.0001,t);env.gain.exponentialRampToValueAtTime(peak,t+0.005);env.gain.exponentialRampToValueAtTime(0.0001,t+dur);osc.connect(env).connect(g.master);osc.start(t);osc.stop(t+dur+0.02);}catch{}}
  milestone(){this.tone(880,0.12,0.08);this.tone(1320,0.14,0.08,0.11);}
  coin(){this.tone(1047,0.07,0.07);this.tone(1568,0.09,0.045,0.035);}
+ // Short, quiet pitched ticks for arrivals; a brighter two-note finish.
+ rewardArrival(fraction,final=false){
+   const pitches=[784,880,988,1047,1175,1319],index=Math.min(pitches.length-1,Math.floor(Math.max(0,fraction)*pitches.length)),f=pitches[index];
+   this.tone(f,.065,.046,0,'triangle');this.tone(f*2,.055,.019,.008);
+   if(final){this.tone(1568,.11,.042,.035);this.tone(2093,.13,.026,.075);}
+ }
  click(){this.tone(1200,0.03,0.07);}
  floor(){this.tone(660,0.08,0.05);this.tone(880,0.1,0.05,0.06);}
  impact(){if(!this.enabled)return;try{const g=this.graph();if(!g)return;const t=g.ctx.currentTime,src=g.ctx.createBufferSource();src.buffer=g.noise;const filter=g.ctx.createBiquadFilter();filter.type='lowpass';filter.frequency.setValueAtTime(900,t);filter.frequency.exponentialRampToValueAtTime(120,t+0.12);const env=g.ctx.createGain();env.gain.setValueAtTime(0.12,t);env.gain.exponentialRampToValueAtTime(0.0001,t+0.12);src.connect(filter).connect(env).connect(g.master);src.start(t);src.stop(t+0.14);}catch{}}
@@ -507,19 +513,40 @@ function mountGame(){
    finishResultReward();const total=Math.max(0,G.runCoins);
    earnedLabel.hidden=true;if(!total)return;
    counters.delete(overBalance);overBalance.textContent=String(Math.max(0,progress.coins-total));
-   rewardFx={total,delivered:0,start:null,end:null,particles:[]};
+   rewardFx={total,delivered:0,start:null,end:null,particles:[],bursts:[],lastHaptic:-Infinity};
  }
  function stagePoint(el){
    const r=el.getBoundingClientRect(),s=stage.getBoundingClientRect(),scale=s.width/VIEW_WIDTH||1;
    return {x:(r.left+r.width/2-s.left)/scale,y:(r.top+r.height/2-s.top)/scale};
  }
+ function rewardArrivalFeedback(fx,now,final){
+   sfx.rewardArrival(fx.delivered/fx.total,final);
+   if(now-fx.lastHaptic>=65){fx.lastHaptic=now;try{navigator.vibrate?.(final?16:8);}catch{}}
+   if(reduced)return;
+   const icon=$('over-wallet').querySelector('.coin-icon'),target=stagePoint(icon);
+   punch(icon,final?1.42:1.26,final?260:180);
+   punch(overBalance,final?1.15:1.08,final?230:150);
+   const burst=document.createElement('div');burst.className='coin-arrival-burst'+(final?' is-final':'');
+   burst.style.left=target.x+'px';burst.style.top=target.y+'px';
+   const ring=document.createElement('i');ring.className='coin-impact-ring';burst.append(ring);
+   const flash=document.createElement('i');flash.className='coin-impact-flash';burst.append(flash);
+   const count=final?8:5;
+   for(let i=0;i<count;i++){
+     const spark=document.createElement('i'),a=i*Math.PI*2/count+fx.delivered*.35,d=(final?20:12)+(i%3)*3;
+     spark.className='coin-impact-spark';spark.style.setProperty('--spark-x',(Math.cos(a)*d).toFixed(2)+'px');spark.style.setProperty('--spark-y',(Math.sin(a)*d).toFixed(2)+'px');burst.append(spark);
+   }
+   dooberLayer.append(burst);fx.bursts.push({el:burst,expires:now+400});
+   // Bound the number of live effects even for very large rewards.
+   while(fx.bursts.length>6)fx.bursts.shift().el.remove();
+ }
  function tickResultReward(now){
    const fx=rewardFx;if(!fx||G.phase!=='over')return;
    // New-record dialog takes priority. Start the reward once results are visible.
    if(!rankModal.hidden||!collection.hidden){if(fx.start!==null)finishResultReward();return;}
+   while(fx.bursts.length&&fx.bursts[0].expires<=now)fx.bursts.shift().el.remove();
    if(fx.start===null){
      fx.start=now;earnedLabel.textContent='+'+fx.total;earnedLabel.hidden=false;earnedLabel.style.opacity='1';
-     if(reduced){fx.delivered=fx.total;overBalance.textContent=String(progress.coins);fx.end=now;}
+     if(reduced){fx.delivered=fx.total;overBalance.textContent=String(progress.coins);rewardArrivalFeedback(fx,now,true);fx.end=now;}
      else{
        const count=Math.min(12,fx.total),origin=stagePoint(overScore);
        for(let i=0;i<count;i++){
@@ -539,7 +566,7 @@ function mountGame(){
        const x=u*u*p.x+2*u*q*cx+q*q*target.x,y=u*u*p.y+2*u*q*cy+q*q*target.y;
        p.el.style.opacity='1';p.el.style.transform='translate('+(x-5.5)+'px,'+(y-5.5)+'px) scale('+(1+.2*Math.sin(Math.PI*t))+')';
      }
-     if(arrived){overBalance.textContent=String(Math.max(0,progress.coins-(fx.total-fx.delivered)));punch($('over-wallet').querySelector('.coin-icon'),1.18,160);}
+     if(arrived){overBalance.textContent=String(Math.max(0,progress.coins-(fx.total-fx.delivered)));rewardArrivalFeedback(fx,now,fx.delivered>=fx.total);}
      if(fx.delivered>=fx.total){overBalance.textContent=String(progress.coins);fx.end=now;}
    }
    if(fx.end!==null){const elapsed=now-fx.end;earnedLabel.style.opacity=String(1-clamp((elapsed-1900)/350,0,1));if(elapsed>=2250)finishResultReward();}
