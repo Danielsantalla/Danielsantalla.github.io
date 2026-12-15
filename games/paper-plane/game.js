@@ -718,7 +718,7 @@ function mountGame(){
    }
    if(fx.end!==null){const elapsed=now-fx.end;earnedLabel.style.opacity=String(1-clamp((elapsed-1900)/350,0,1));if(elapsed>=2250)finishResultReward();}
  }
- function resultsMotion(){enter(over,0,0,150);enter(over.querySelector('.over-title'),35,7,250);enter(overScore,80,12,360);enter(over.querySelector('.result-meta'),135,6,260);if(isNewBest){enter(newBestEl,230,4,280);punch(newBestEl,1.12,360);}enter(retry,160,8,290);const sections=over.querySelectorAll('.over-inner section');sections.forEach((el,i)=>enter(el,210+i*90,10,300));$('upgrades').querySelectorAll('.upgrade').forEach((el,i)=>enter(el,240+i*40,5,260));$('shop').querySelectorAll('.offer').forEach((el,i)=>enter(el,320+i*45,6,280));enter($('over-nav'),435,6,260);enter($('result-rank'),190,4,260);
+ function resultsMotion(){enter(over,0,0,150);enter(over.querySelector('.over-title'),35,7,250);enter(overScore,80,12,360);enter(over.querySelector('.result-meta'),135,6,260);if(isNewBest){enter(newBestEl,230,4,280);punch(newBestEl,1.12,360);}enter(retry,160,8,290);const sections=over.querySelectorAll('.over-inner section');sections.forEach((el,i)=>enter(el,210+i*90,10,300));$('upgrades').querySelectorAll('.upgrade').forEach((el,i)=>enter(el,240+i*40,5,260));$('shop').querySelectorAll('.offer').forEach((el,i)=>enter(el,320+i*45,6,280));enter($('over-nav'),435,6,260);enter($('more-games'),495,6,260);enter($('result-rank'),190,4,260);
    countTo(overScore,G.score,formatScore,550,0);queueResultReward();
  }
  const coin='<span class="coin-icon" aria-hidden="true"></span>';
