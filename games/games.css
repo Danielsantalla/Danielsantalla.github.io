@@ -10,7 +10,7 @@
 .game-art img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .25s ease}
 .game-art--studio{background:#082e68}
 .game-art--fishes{background:#144fc8}
-.game-art--fishes img{object-fit:contain}
+.game-art--fishes img{object-fit:cover;object-position:center}
 .game-art--paper{background:#fff}
 
 
@@ -39,13 +39,13 @@
 .platform-icon{display:block;width:14px;height:14px;flex:none}
 
 
-/* Decorative flight loop: slow vertical scrolling and continuous sinusoidal turns. */
+/* Decorative flight loop: brisk vertical scrolling and continuous sinusoidal turns. */
 .paper-preview-obstacles{opacity:0}
 .paper-preview-pilot,.paper-preview-bank{transform-box:view-box;transform-origin:0 0}
 @media (prefers-reduced-motion:no-preference){
-  .paper-preview-obstacles{opacity:1;animation:paper-cover-scroll 8s linear infinite}
-  .paper-preview-pilot{animation:paper-cover-steer 4s linear infinite}
-  .paper-preview-bank{animation:paper-cover-bank 4s linear infinite}
+  .paper-preview-obstacles{opacity:1;animation:paper-cover-scroll 4.8s linear infinite}
+  .paper-preview-pilot{animation:paper-cover-steer 2.4s linear infinite}
+  .paper-preview-bank{animation:paper-cover-bank 2.4s linear infinite}
 }
 @keyframes paper-cover-scroll{from{transform:translateY(0)}to{transform:translateY(-720px)}}
 @keyframes paper-cover-steer{
