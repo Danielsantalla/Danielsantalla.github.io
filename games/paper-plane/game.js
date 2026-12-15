@@ -443,8 +443,51 @@ function mountGame(){
  function showRankResult(data,epoch){if(epoch!==rankResultEpoch)return;$('result-rank-text').textContent=data?.me?'GLOBAL RANK #'+data.me.rank+' / '+data.total:data?'UNRANKED':'GLOBAL RANK · UNAVAILABLE';}
  function sendRank(run,name){const epoch=++rankResultEpoch;$('result-rank-text').textContent='GLOBAL RANK · CHECKING…';const p=(rankClient&&name&&run.session?rankClient.finish(run.session,name,run.skin,run.score).then(()=>rankClient.read('all')):Promise.reject(Error('Ranking unavailable'))).then(data=>{showRankResult(data,epoch);return data;}).catch(()=>{showRankResult(null,epoch);return null;});rankPending=p;return p;}
  function beginRecordSubmission(record){if(!record.result){record.result=record.before.then(()=>sendRank(record,pilotName));}return record.result;}
+ function celebrateRank(){
+   if(reduced)return;
+   stage.querySelector('#rank-celebration')?.remove();
+   const layer=document.createElement('canvas');
+   layer.id='rank-celebration';layer.setAttribute('aria-hidden','true');
+   Object.assign(layer.style,{position:'absolute',inset:'0',width:'100%',height:'100%',zIndex:'999',pointerEvents:'none'});
+   stage.append(layer);
+   const c=layer.getContext('2d');if(!c){layer.remove();return;}
+   const w=stage.clientWidth,h=stage.clientHeight,dpr=Math.min(2,window.devicePixelRatio||1);
+   layer.width=Math.round(w*dpr);layer.height=Math.round(h*dpr);c.scale(dpr,dpr);
+   const rand=(a,b)=>a+Math.random()*(b-a),pieces=[],rings=[];
+   const palette=['#111111','#444444','#D5A52B','#F2C548'];
+   const sources=[[.08,.24],[.92,.35],[.12,.76],[.88,.83],[.5,.48]];
+   sources.forEach(([x,y],j)=>{
+     const delay=j*.13;
+     rings.push({x:x*w,y:y*h,delay});
+     for(let i=0;i<22;i++){
+       const angle=rand(0,Math.PI*2),speed=rand(55,205);
+       pieces.push({x:x*w,y:y*h,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed-65,delay:delay+rand(0,.09),life:rand(1.05,1.85),size:rand(2,5.4),angle:rand(0,Math.PI*2),spin:rand(-7,7),phase:rand(0,6.28),kind:i%3,color:palette[Math.floor(rand(0,palette.length))]});
+     }
+   });
+   let start=null,last=null;
+   function tick(now){
+     if(!layer.isConnected||rankModal.hidden){layer.remove();return;}
+     if(start===null){start=last=now;}
+     const t=(now-start)/1000,dt=Math.min(.035,(now-last)/1000);last=now;
+     c.clearRect(0,0,w,h);
+     for(const r of rings){const p=(t-r.delay)/.55;if(p<0||p>=1)continue;c.save();c.globalAlpha=.42*Math.pow(1-p,1.4);c.strokeStyle='#111';c.lineWidth=1.3*(1-p*.45);c.beginPath();c.arc(r.x,r.y,8+easeOutCubic(p)*49,0,Math.PI*2);c.stroke();c.restore();}
+     for(const p of pieces){
+       const age=t-p.delay;if(age<0||age>=p.life)continue;
+       p.vx+=(Math.sin(age*9+p.phase)*55-p.vx*1.65)*dt;
+       p.vy+=(125-p.vy*.85)*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.angle+=p.spin*dt;
+       const fade=Math.min(1,age/.045,(p.life-age)/.42),s=p.size*(1-.23*age/p.life);
+       c.save();c.translate(p.x,p.y);c.rotate(p.angle);c.scale(.28+.72*Math.abs(Math.cos(age*6+p.phase)),1);c.globalAlpha=.85*fade;c.fillStyle=p.color;c.strokeStyle=p.color;c.lineWidth=1.15;c.lineCap='round';c.beginPath();
+       if(p.kind===0){c.moveTo(0,-s);c.lineTo(s*.85,s*.65);c.lineTo(-s*.85,s*.65);c.closePath();c.fill();}
+       else if(p.kind===1){c.moveTo(0,-s);c.lineTo(s*.72,0);c.lineTo(0,s);c.lineTo(-s*.72,0);c.closePath();c.stroke();}
+       else{c.moveTo(-s,0);c.lineTo(s,0);c.stroke();}
+       c.restore();
+     }
+     if(t<2.6)requestAnimationFrame(tick);else layer.remove();
+   }
+   requestAnimationFrame(tick);
+ }
  function animateRecordRow(row,before,after){if(!row||!after)return;const oldRank=before?.me?.rank,oldScore=before?.me?.score;const newRank=after.rank;const delta=Number.isFinite(oldRank)?Math.max(0,Math.min(9,oldRank-newRank)):3;const shift=Math.max(12,delta*30);animate(row,[{opacity:.15,transform:'translateY('+shift+'px)',backgroundColor:'#fff'},{opacity:1,transform:'translateY(0)',backgroundColor:'#f2c548',offset:.72},{opacity:1,transform:'translateY(0)',backgroundColor:'#efefef'}],{duration:850,easing:ease});if(Number.isFinite(oldRank))countTo(row.querySelector('.rank-pos'),newRank,n=>String(n).padStart(2,'0'),720,oldRank);if(Number.isFinite(oldScore))countTo(row.querySelector('.rank-score'),after.score,formatScore,720,oldScore);}
- async function revealRecord(){const record=recordRank,epoch=++rankEpoch;if(!record||!pilotName)return;recordStatus.textContent='Finding your new position…';recordSettled=false;updateRecordControls();rankMessage($('rank-rows'),'Updating leaderboard…');$('rank-me').replaceChildren();const [before,data]=await Promise.all([record.before,beginRecordSubmission(record)]);if(epoch!==rankEpoch||rankModal.hidden||!recordView)return;if(!data?.me){if(data)showRankRows(data);else rankMessage($('rank-rows'),'Ranking unavailable. Your personal best is saved on this device.');recordStatus.textContent='PERSONAL BEST SAVED';recordSettled=true;updateRecordControls();return;}const row=showRankRows(data),oldRank=before?.me?.rank,newRank=data.me.rank;recordStatus.textContent=Number.isFinite(oldRank)&&oldRank>newRank?'UP '+(oldRank-newRank)+' PLACES · #'+newRank:Number.isFinite(oldRank)&&oldRank===newRank?'#'+newRank+' · NEW BEST SCORE':'GLOBAL RANK #'+newRank;animateRecordRow(row,before,data.me);const unlock=()=>{if(epoch===rankEpoch&&!rankModal.hidden){recordSettled=true;updateRecordControls();}};if(reduced)unlock();else setTimeout(unlock,900);}
+ async function revealRecord(){const record=recordRank,epoch=++rankEpoch;if(!record||!pilotName)return;recordStatus.textContent='Finding your new position…';recordSettled=false;updateRecordControls();rankMessage($('rank-rows'),'Updating leaderboard…');$('rank-me').replaceChildren();const [before,data]=await Promise.all([record.before,beginRecordSubmission(record)]);if(epoch!==rankEpoch||rankModal.hidden||!recordView)return;if(!data?.me){if(data)showRankRows(data);else rankMessage($('rank-rows'),'Ranking unavailable. Your personal best is saved on this device.');recordStatus.textContent='PERSONAL BEST SAVED';recordSettled=true;updateRecordControls();return;}const row=showRankRows(data),oldRank=before?.me?.rank,newRank=data.me.rank;recordStatus.textContent=Number.isFinite(oldRank)&&oldRank>newRank?'UP '+(oldRank-newRank)+' PLACES · #'+newRank:Number.isFinite(oldRank)&&oldRank===newRank?'#'+newRank+' · NEW BEST SCORE':'GLOBAL RANK #'+newRank;animateRecordRow(row,before,data.me);celebrateRank();const unlock=()=>{if(epoch===rankEpoch&&!rankModal.hidden){recordSettled=true;updateRecordControls();}};if(reduced)unlock();else setTimeout(unlock,900);}
  recordInput.addEventListener('input',()=>recordInput.setCustomValidity(''));
  recordForm.addEventListener('submit',e=>{e.preventDefault();if(!recordView||!recordRank)return;if(!storePilotName(recordInput.value)){recordInput.setCustomValidity('Choose a name first.');recordInput.reportValidity();return;}recordInput.blur();forgetRecord();updateRecordControls();revealRecord();});
  recordContinue.addEventListener('click',closeRanking);
