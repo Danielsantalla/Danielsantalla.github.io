@@ -36,7 +36,7 @@ const SKIN_MAP=Object.fromEntries(SKINS.map(s=>[s[0],s]));
 const UPGRADE_LIST=[
 {id:'magnet',name:'Coin Magnet',desc:'5 coins per charge',prices:[25,50,75,100,150],icon:'magnet'},
 {id:'life',name:'Extra Life',desc:'One extra hit per level',prices:[50,100,200,350,500],icon:'heart'},
-{id:'brake',name:'Air Brake',desc:'Two fingers · slow flight',prices:[500],icon:'brake'}
+{id:'brake',name:'Air Brake',desc:'Two fingers · 5s slow flight',prices:[500],icon:'brake'}
 ];
 const ECON_KEY='paper-plane-progress-v1';
 function cleanProgress(value){
@@ -60,9 +60,16 @@ function skinLayers(s){
   if(id==='fishbone')out[0].stroke='none';
   return out;
 }
+// Draw the shadow at the displayed icon size: the same 4-unit tile as
+// the UI, with the game shadow's offset. Only the artwork is scaled.
+const skinPreviewSize=Object.freeze({shop:38,collection:32,rank:27});
 let svgSerial=0;
-function skinSvg(id){const s=SKIN_MAP[id]||SKINS[0],clip='skinClip'+(++svgSerial),layers=skinLayers(s).map(l=>'<path d="'+l.d+'" fill="'+l.fill+'" stroke="'+l.stroke+'" stroke-width="'+l.width+'"/>').join('');
-return '<svg aria-hidden="true" viewBox="0 0 56 56" xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="'+clip+'"><path d="'+s[5]+'"/></clipPath><pattern id="'+clip+'Shadow" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 0h1.5v1.5H0zM2 2h1.5v1.5H2z" fill="#555"/></pattern></defs><path d="'+s[5]+'" fill="url(#'+clip+'Shadow)" class="skin-shadow" transform="'+shadowPreviewTransform()+'"/><g transform="translate(4 4)" stroke-linejoin="round" stroke-linecap="round"><path d="'+s[5]+'" fill="'+s[3]+'"/><g clip-path="url(#'+clip+')">'+layers+'</g><path d="'+s[5]+'" fill="none" stroke="#111" stroke-width="2.8"/></g></svg>';}
+function skinSvg(id,displaySize=skinPreviewSize.shop){
+ const k=displaySize/56,s=SKIN_MAP[id]||SKINS[0],clip='skinClip'+(++svgSerial),shadow=clip+'Shadow',mask=clip+'Silhouette',d=shadowOffset();
+ const layers=skinLayers(s).map(l=>'<path d="'+l.d+'" fill="'+l.fill+'" stroke="'+l.stroke+'" stroke-width="'+l.width+'"/>').join('');
+ const shadowTransform='translate('+(4*k+d.x)+' '+(4*k+d.y)+') scale('+k+')';
+ return '<svg aria-hidden="true" viewBox="0 0 '+displaySize+' '+displaySize+'" overflow="visible" xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="'+clip+'"><path d="'+s[5]+'"/></clipPath><clipPath id="'+mask+'" clipPathUnits="userSpaceOnUse"><path d="'+s[5]+'" transform="'+shadowTransform+'"/></clipPath><pattern id="'+shadow+'" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 0h1.5v1.5H0zM2 2h1.5v1.5H2z" fill="#555"/></pattern></defs><rect x="-6" y="-6" width="'+(displaySize+12)+'" height="'+(displaySize+12)+'" fill="url(#'+shadow+')" clip-path="url(#'+mask+')" class="skin-shadow"/><g transform="scale('+k+') translate(4 4)" stroke-linejoin="round" stroke-linecap="round"><path d="'+s[5]+'" fill="'+s[3]+'"/><g clip-path="url(#'+clip+')">'+layers+'</g><path d="'+s[5]+'" fill="none" stroke="#111" stroke-width="2.8"/></g></svg>';
+}
 const skinCache={};
 function drawSkin(ctx,id,damaged=false){
   const s=SKIN_MAP[id]||SKINS[0];
@@ -150,9 +157,20 @@ class SfxEngine{
  tone(freq,dur,peak,delay=0,type='sine'){if(!this.enabled)return;try{const g=this.graph();if(!g)return;const t=g.ctx.currentTime+delay,osc=g.ctx.createOscillator(),env=g.ctx.createGain();osc.type=type;osc.frequency.setValueAtTime(freq,t);env.gain.setValueAtTime(0.0001,t);env.gain.exponentialRampToValueAtTime(peak,t+0.005);env.gain.exponentialRampToValueAtTime(0.0001,t+dur);osc.connect(env).connect(g.master);osc.start(t);osc.stop(t+dur+0.02);}catch{}}
  milestone(){this.tone(880,0.12,0.08);this.tone(1320,0.14,0.08,0.11);}
  coin(){this.tone(1047,0.07,0.07);this.tone(1568,0.09,0.045,0.035);}
+ // Short, quiet pitched ticks for arrivals; a brighter two-note finish.
+ rewardArrival(fraction,final=false){
+   const pitches=[784,880,988,1047,1175,1319],index=Math.min(pitches.length-1,Math.floor(Math.max(0,fraction)*pitches.length)),f=pitches[index];
+   this.tone(f,.065,.046,0,'triangle');this.tone(f*2,.055,.019,.008);
+   if(final){this.tone(1568,.11,.042,.035);this.tone(2093,.13,.026,.075);}
+ }
  click(){this.tone(1200,0.03,0.07);}
  floor(){this.tone(660,0.08,0.05);this.tone(880,0.1,0.05,0.06);}
  impact(){if(!this.enabled)return;try{const g=this.graph();if(!g)return;const t=g.ctx.currentTime,src=g.ctx.createBufferSource();src.buffer=g.noise;const filter=g.ctx.createBiquadFilter();filter.type='lowpass';filter.frequency.setValueAtTime(900,t);filter.frequency.exponentialRampToValueAtTime(120,t+0.12);const env=g.ctx.createGain();env.gain.setValueAtTime(0.12,t);env.gain.exponentialRampToValueAtTime(0.0001,t+0.12);src.connect(filter).connect(env).connect(g.master);src.start(t);src.stop(t+0.14);}catch{}}
+ // Separate arcade cues: a recoverable hit versus the end of a flight.
+ damage(){this.impact();this.tone(330,.075,.072,0,'triangle');this.tone(196,.13,.065,.045,'triangle');}
+ death(){this.impact();this.tone(294,.10,.075,0,'triangle');this.tone(196,.13,.068,.075,'triangle');this.tone(98,.24,.075,.16,'triangle');}
+ rankStep(fraction){const notes=[523,659,784,880,1047,1319],i=Math.min(5,Math.floor(Math.max(0,fraction)*6));this.tone(notes[i],.055,.047,0,'triangle');}
+ rankLand(){this.tone(784,.10,.055,0,'triangle');this.tone(1047,.13,.05,.065,'triangle');this.tone(1319,.19,.046,.135);this.tone(1568,.23,.025,.19);}
  best(){this.tone(523,0.12,0.08,0);this.tone(659,0.12,0.08,0.09);this.tone(784,0.18,0.08,0.18);}
 }
 const sfx=new SfxEngine();
@@ -205,7 +223,6 @@ function ledgePath(ctx,x,y,w,h,side,r,kind,dy){const rr=Math.min(r,h/2,w/2);ctx.
    No shadow is part of the collision geometry. */
 const shadowSettings=Object.freeze({x:-4,y:5});
 function shadowOffset(sx=1,sy=sx){return {x:shadowSettings.x*sx,y:shadowSettings.y*sy};}
-function shadowPreviewTransform(){const d=shadowOffset(5/6,6/7);return 'translate('+(4+d.x)+' '+(4+d.y)+')';}
 // Clip out the area covered by each UI card, leaving only the exposed offset silhouette.
 function shadowClip(x,y){
  const a=Math.abs(x)+'px',b=Math.abs(y)+'px',r='calc(100% - '+a+')',d='calc(100% - '+b+')';
@@ -272,29 +289,30 @@ function screenDitherPattern(ctx,dpr,color='#555'){
 function fillScreenDither(ctx,dpr,path){
  const pattern=screenDitherPattern(ctx,dpr);if(!pattern)return;ctx.fillStyle=pattern;if(path)ctx.fill(path);else ctx.fill();
 }
-// Translation follows the pilot; cancel rotation in the stipple only.
-// Preserve the original tile, shadow silhouette and squash/stretch magnitude.
-function planeDitherAxes(rotation,sx,sy){
- const c=Math.cos(rotation),q=Math.sin(rotation);return [c,-q*sx/sy,q*sy/sx,c,0,0];
-}
+// Draw a single transformed silhouette in the same unrotated coordinate
+// system as coins and ledges. Avoid a rotated clip + separate pattern fill,
+// which can introduce raster seams on fractional angles.
 function drawPlaneShadow(ctx,G,x,y,rotation,jiggle,scale){
-  const pattern=ditherPattern(ctx);if(!pattern)return;
-  const skin=SKIN_MAP[G.skin]||SKINS[0],sx=scale*jiggle.sx,sy=scale*jiggle.sy;
-  const lock=typeof DOMMatrix!=='undefined'&&pattern.setTransform&&sx>0&&sy>0?new DOMMatrix(planeDitherAxes(rotation,sx,sy)):null;
-  ctx.save();ctx.translate(x+shadowSettings.x,y+shadowSettings.y);ctx.rotate(rotation);ctx.translate(jiggle.x,jiggle.y);ctx.scale(sx,sy);
-  ctx.fillStyle=pattern;
-  try{
-    if(typeof Path2D==='undefined'||skin[0]==='classic'){
-      if(lock)pattern.setTransform(lock);
-      ctx.beginPath();ctx.moveTo(0,14);ctx.lineTo(11,-4);ctx.lineTo(3,-8);ctx.lineTo(0,-6);ctx.lineTo(-3,-8);ctx.lineTo(-11,-4);ctx.closePath();ctx.fill();
-    }else{
-      let art=skinCache[skin[0]];if(!art)art=skinCache[skin[0]]={outline:new Path2D(skin[5]),layers:skinLayers(skin).map(l=>({...l,path:new Path2D(l.d)}))};
-      ctx.scale(.55,.55);ctx.translate(-24,-24);
-      if(lock)pattern.setTransform(new DOMMatrix().translate(24,24).scale(1/.55).multiply(lock));
-      else if(typeof DOMMatrix!=='undefined'&&pattern.setTransform)pattern.setTransform(new DOMMatrix().scale(1/.55));
-      ctx.fill(art.outline);
-    }
-  }finally{if(typeof DOMMatrix!=='undefined'&&pattern.setTransform)pattern.setTransform(new DOMMatrix());ctx.restore();}
+ const dpr=G.dpr||1,pattern=objectDitherPattern(ctx,dpr);if(!pattern)return;
+ const skin=SKIN_MAP[G.skin]||SKINS[0],sx=scale*jiggle.sx,sy=scale*jiggle.sy;
+ const p=stableRenderOrigin(G,x,y),c=Math.cos(rotation),s=Math.sin(rotation);
+ const tx=x+shadowSettings.x-p.x+c*jiggle.x-s*jiggle.y,ty=y+shadowSettings.y-p.y+s*jiggle.x+c*jiggle.y;
+ const a=c*sx,b=s*sx,d=c*sy,e=-s*sy;
+ ctx.save();
+ try{
+   ctx.translate(p.x,p.y);ctx.fillStyle=pattern;
+   if(skin[0]!=='classic'&&typeof Path2D!=='undefined'&&typeof DOMMatrix!=='undefined'&&typeof Path2D.prototype.addPath==='function'){
+     let art=skinCache[skin[0]];if(!art)art=skinCache[skin[0]]={outline:new Path2D(skin[5]),layers:skinLayers(skin).map(l=>({...l,path:new Path2D(l.d)}))};
+     const shape=new Path2D();
+     const matrix=new DOMMatrix([a,b,e,d,tx,ty]).scale(.55,.55).translate(-24,-24);
+     shape.addPath(art.outline,matrix);ctx.fill(shape);
+   }else{
+     // Classic path (also the compatibility fallback), transformed directly
+     // rather than rotating the canvas or the pattern.
+     const points=[[0,14],[11,-4],[3,-8],[0,-6],[-3,-8],[-11,-4]];
+     ctx.beginPath();for(let i=0;i<points.length;i++){const [u,v]=points[i],px=a*u+e*v+tx,py=b*u+d*v+ty;if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}ctx.closePath();ctx.fill();
+   }
+ }finally{ctx.restore();}
 }
 // Cosmetic remote planes, drawn behind the local obstacles and never registered as colliders.
 let ghostWorld=null;
@@ -432,22 +450,108 @@ function mountGame(){
  function forgetRecord(){try{localStorage.removeItem(recordKey);}catch{}}
  function restoreRecord(){try{const p=JSON.parse(localStorage.getItem(recordKey)||'null');if(!p||!Number.isSafeInteger(p.score)||p.score<=0)return null;const run=typeof p.run==='string'&&/^[0-9a-f-]{36}$/i.test(p.run)?p.run:null;return {score:p.score,skin:Object.hasOwn(SKIN_MAP,p.skin)?p.skin:'classic',session:run?{run,started:Promise.resolve({ok:true})}:null,before:readPreviousRank(),result:null};}catch{return null;}}
  function readPreviousRank(){return rankClient?rankClient.read('all').catch(()=>null):Promise.resolve(null);}
- function rankRow(item){const row=document.createElement('div');row.className='rank-row'+(item.you?' is-you':'');const pos=document.createElement('span');pos.className='rank-pos';pos.textContent=String(item.rank).padStart(2,'0');const art=document.createElement('span');art.className='rank-art';art.innerHTML=skinSvg(Object.hasOwn(SKIN_MAP,item.skin)?item.skin:'classic');const name=document.createElement('span');name.className='rank-name';name.textContent=item.name+(item.you?' · YOU':'');const score=document.createElement('span');score.className='rank-score';score.textContent=formatScore(item.score);row.append(pos,art,name,score);return row;}
- function rankMessage(el,message){el.replaceChildren();const m=document.createElement('div');m.className='rank-message';m.textContent=message;el.append(m);}
+ function rankRow(item){const row=document.createElement('div');row.className='rank-row'+(item.you?' is-you':'');const pos=document.createElement('span');pos.className='rank-pos';pos.textContent=String(item.rank).padStart(2,'0');const art=document.createElement('span');art.className='rank-art';art.innerHTML=skinSvg(Object.hasOwn(SKIN_MAP,item.skin)?item.skin:'classic',skinPreviewSize.rank);const name=document.createElement('span');name.className='rank-name';name.textContent=item.name+(item.you?' · YOU':'');const score=document.createElement('span');score.className='rank-score';score.textContent=formatScore(item.score);row.append(pos,art,name,score);return row;}
+ function fitRankRows(){const rows=$('rank-rows');if(rankModal.hidden)return;rows.style.maxHeight='';const first=rows.querySelector('.rank-row');if(!first)return;const rowHeight=first.offsetHeight;if(rowHeight>0){const fullRows=Math.floor(rows.clientHeight/rowHeight);if(fullRows>0)rows.style.maxHeight=(fullRows*rowHeight)+'px';}}
+ function rankMessage(el,message){if(el.id==='rank-rows')el.style.maxHeight='';el.replaceChildren();const m=document.createElement('div');m.className='rank-message';m.textContent=message;el.append(m);}
 
- function showRankRows(data){const rows=$('rank-rows'),me=$('rank-me');rows.replaceChildren();me.replaceChildren();let own=null;for(const item of data.top||[]){const row=rankRow(item);rows.append(row);if(item.you)own=row;}if(!data.top?.length)rankMessage(rows,'No scores yet. Be the first to fly!');if(data.me&&!own){own=rankRow({...data.me,you:true});me.append(own);}else if(!data.me)rankMessage(me,'Complete a flight to enter the ranking.');return own;}
+ function showRankRows(data){const rows=$('rank-rows'),me=$('rank-me');rows.replaceChildren();me.replaceChildren();let own=null;for(const item of data.top||[]){const row=rankRow(item);rows.append(row);if(item.you)own=row;}if(!data.top?.length)rankMessage(rows,'No scores yet. Be the first to fly!');if(data.me&&!own){own=rankRow({...data.me,you:true});me.append(own);}rows.scrollTop=0;fitRankRows();return own;}
  function updateRankTabs(){rankModal.querySelectorAll('[data-period]').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.period===rankPeriod));b.disabled=recordView;});}
  async function loadRanking(){const epoch=++rankEpoch,rows=$('rank-rows'),me=$('rank-me');updateRankTabs();rankMessage(rows,'Loading…');me.replaceChildren();try{if(!rankClient)throw Error();if(rankPending)await rankPending.catch(()=>{});const data=await rankClient.read(rankPeriod);if(epoch!==rankEpoch||rankModal.hidden||recordView)return;showRankRows(data);}catch{if(epoch===rankEpoch&&!rankModal.hidden&&!recordView)rankMessage(rows,'Ranking unavailable. Try again.');}}
- function updateRecordControls(){recordBanner.hidden=!recordView;recordForm.hidden=!recordView||!!pilotName;recordContinue.hidden=!recordView||!pilotName;recordContinue.disabled=!recordSettled;rankClose.hidden=recordView;updateRankTabs();}
- function openRanking(record=false){const special=record===true&&!!recordRank;if(!['ready','over'].includes(G.phase)||!pilotForm.hidden||!collection.hidden||!rankModal.hidden)return;endHold();rankPeriod='all';recordView=special;recordSettled=false;rankModal.hidden=false;gameAnalytics('leaderboard_open',{phase:G.phase});updateRecordControls();enter(rankModal,0,0,170);enter(rankModal.querySelector('.rank-panel'),0,8,260);if(special){$('rank-record-score').textContent='NEW PERSONAL BEST · '+formatScore(recordRank.score);recordStatus.textContent=pilotName?'Finding your new position…':'Choose a public nickname to post your score.';recordInput.value='';recordInput.setCustomValidity('');rankMessage($('rank-rows'),pilotName?'Updating leaderboard…':'Your new score is ready!');$('rank-me').replaceChildren();if(pilotName)revealRecord();else{const epoch=++rankEpoch;recordRank.before.then(data=>{if(epoch!==rankEpoch||rankModal.hidden||!recordView||pilotName||!data)return;showRankRows(data);});}}else loadRanking();}
- function closeRanking(){if(recordView&&(!pilotName||!recordSettled))return;rankEpoch++;rankModal.hidden=true;recordView=false;recordSettled=false;updateRecordControls();}
+ function updateRecordControls(){recordBanner.hidden=!recordView;recordForm.hidden=!recordView||!!pilotName;recordContinue.hidden=!recordView||!pilotName;recordContinue.disabled=!recordSettled;rankClose.hidden=recordView;updateRankTabs();fitRankRows();}
+ function openRanking(record=false){const special=record===true&&!!recordRank;if(!['ready','over'].includes(G.phase)||!pilotForm.hidden||!collection.hidden||!rankModal.hidden)return;endHold();rankPeriod='all';recordView=special;recordSettled=false;rankModal.hidden=false;gameAnalytics('leaderboard_open',{phase:G.phase});updateRecordControls();enter(rankModal,0,0,170);enter(rankModal.querySelector('.rank-panel'),0,8,260);if(special){$('rank-record-score').textContent='NEW PERSONAL BEST · '+formatScore(recordRank.score);recordStatus.hidden=false;recordStatus.textContent=pilotName?'Finding your new position…':'Choose a public nickname to post your score.';recordInput.value='';recordInput.setCustomValidity('');rankMessage($('rank-rows'),pilotName?'Updating leaderboard…':'Your new score is ready!');$('rank-me').replaceChildren();if(pilotName)revealRecord();else{const epoch=++rankEpoch;recordRank.before.then(data=>{if(epoch!==rankEpoch||rankModal.hidden||!recordView||pilotName||!data)return;showRankRows(data);});}}else loadRanking();}
+ function closeRanking(){if(recordView&&(!pilotName||!recordSettled))return;clearRankCelebration();rankEpoch++;rankModal.hidden=true;recordView=false;recordSettled=false;updateRecordControls();}
  function showRankResult(data,epoch){if(epoch!==rankResultEpoch)return;$('result-rank-text').textContent=data?.me?'GLOBAL RANK #'+data.me.rank+' / '+data.total:data?'UNRANKED':'GLOBAL RANK · UNAVAILABLE';}
  function sendRank(run,name){const epoch=++rankResultEpoch;$('result-rank-text').textContent='GLOBAL RANK · CHECKING…';const p=(rankClient&&name&&run.session?rankClient.finish(run.session,name,run.skin,run.score).then(()=>rankClient.read('all')):Promise.reject(Error('Ranking unavailable'))).then(data=>{showRankResult(data,epoch);return data;}).catch(()=>{showRankResult(null,epoch);return null;});rankPending=p;return p;}
  function beginRecordSubmission(record){if(!record.result){record.result=record.before.then(()=>sendRank(record,pilotName));}return record.result;}
- function animateRecordRow(row,before,after){if(!row||!after)return;const oldRank=before?.me?.rank,oldScore=before?.me?.score;const newRank=after.rank;const delta=Number.isFinite(oldRank)?Math.max(0,Math.min(9,oldRank-newRank)):3;const shift=Math.max(12,delta*30);animate(row,[{opacity:.15,transform:'translateY('+shift+'px)',backgroundColor:'#fff'},{opacity:1,transform:'translateY(0)',backgroundColor:'#f2c548',offset:.72},{opacity:1,transform:'translateY(0)',backgroundColor:'#efefef'}],{duration:850,easing:ease});if(Number.isFinite(oldRank))countTo(row.querySelector('.rank-pos'),newRank,n=>String(n).padStart(2,'0'),720,oldRank);if(Number.isFinite(oldScore))countTo(row.querySelector('.rank-score'),after.score,formatScore,720,oldScore);}
- async function revealRecord(){const record=recordRank,epoch=++rankEpoch;if(!record||!pilotName)return;recordStatus.textContent='Finding your new position…';recordSettled=false;updateRecordControls();rankMessage($('rank-rows'),'Updating leaderboard…');$('rank-me').replaceChildren();const [before,data]=await Promise.all([record.before,beginRecordSubmission(record)]);if(epoch!==rankEpoch||rankModal.hidden||!recordView)return;if(!data?.me){if(data)showRankRows(data);else rankMessage($('rank-rows'),'Ranking unavailable. Your personal best is saved on this device.');recordStatus.textContent='PERSONAL BEST SAVED';recordSettled=true;updateRecordControls();return;}const row=showRankRows(data),oldRank=before?.me?.rank,newRank=data.me.rank;recordStatus.textContent=Number.isFinite(oldRank)&&oldRank>newRank?'UP '+(oldRank-newRank)+' PLACES · #'+newRank:Number.isFinite(oldRank)&&oldRank===newRank?'#'+newRank+' · NEW BEST SCORE':'GLOBAL RANK #'+newRank;animateRecordRow(row,before,data.me);const unlock=()=>{if(epoch===rankEpoch&&!rankModal.hidden){recordSettled=true;updateRecordControls();}};if(reduced)unlock();else setTimeout(unlock,900);}
+ function clearRankCelebration(){
+   rankCelebration=null;rankConfetti.replaceChildren();stage.querySelector('#rank-celebration')?.remove();
+ }
+ function celebrateRank(){
+   if(reduced)return;
+   stage.querySelector('#rank-celebration')?.remove();
+   const layer=document.createElement('canvas');
+   layer.id='rank-celebration';layer.setAttribute('aria-hidden','true');
+   Object.assign(layer.style,{position:'absolute',inset:'0',width:'100%',height:'100%',zIndex:'999',pointerEvents:'none'});
+   stage.append(layer);
+   const c=layer.getContext('2d');if(!c){layer.remove();return;}
+   const w=stage.clientWidth,h=stage.clientHeight,dpr=Math.min(2,window.devicePixelRatio||1);
+   layer.width=Math.round(w*dpr);layer.height=Math.round(h*dpr);c.scale(dpr,dpr);
+   const rand=(a,b)=>a+Math.random()*(b-a),pieces=[],rings=[];
+   const palette=['#FF496C','#FFB52E','#F9D84A','#38C98A','#35A7FF','#7965F2','#F36FC5'];
+   const sources=[[.08,.24],[.92,.35],[.12,.76],[.88,.83],[.5,.48]];
+   sources.forEach(([x,y],j)=>{
+     const delay=j*.13;
+     rings.push({x:x*w,y:y*h,delay});
+     for(let i=0;i<22;i++){
+       const angle=rand(0,Math.PI*2),speed=rand(55,205);
+       pieces.push({x:x*w,y:y*h,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed-65,delay:delay+rand(0,.09),life:rand(1.05,1.85),size:rand(2,5.4),angle:rand(0,Math.PI*2),spin:rand(-7,7),phase:rand(0,6.28),kind:i%3,color:palette[Math.floor(rand(0,palette.length))]});
+     }
+   });
+   let start=null,last=null;
+   function tick(now){
+     if(!layer.isConnected||rankModal.hidden){layer.remove();return;}
+     if(start===null){start=last=now;}
+     const t=(now-start)/1000,dt=Math.min(.035,(now-last)/1000);last=now;
+     c.clearRect(0,0,w,h);
+     for(const r of rings){const p=(t-r.delay)/.55;if(p<0||p>=1)continue;c.save();c.globalAlpha=.42*Math.pow(1-p,1.4);c.strokeStyle='#111';c.lineWidth=1.3*(1-p*.45);c.beginPath();c.arc(r.x,r.y,8+easeOutCubic(p)*49,0,Math.PI*2);c.stroke();c.restore();}
+     for(const p of pieces){
+       const age=t-p.delay;if(age<0||age>=p.life)continue;
+       p.vx+=(Math.sin(age*9+p.phase)*55-p.vx*1.65)*dt;
+       p.vy+=(125-p.vy*.85)*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.angle+=p.spin*dt;
+       const fade=Math.min(1,age/.045,(p.life-age)/.42),s=p.size*(1-.23*age/p.life);
+       c.save();c.translate(p.x,p.y);c.rotate(p.angle);c.scale(.28+.72*Math.abs(Math.cos(age*6+p.phase)),1);c.globalAlpha=.85*fade;c.fillStyle=p.color;c.strokeStyle=p.color;c.lineWidth=1.15;c.lineCap='round';c.beginPath();
+       if(p.kind===0){c.moveTo(0,-s);c.lineTo(s*.85,s*.65);c.lineTo(-s*.85,s*.65);c.closePath();c.fill();}
+       else if(p.kind===1){c.moveTo(0,-s);c.lineTo(s*.72,0);c.lineTo(0,s);c.lineTo(-s*.72,0);c.closePath();c.stroke();}
+       else{c.moveTo(-s,0);c.lineTo(s,0);c.stroke();}
+       c.restore();
+     }
+     if(t<2.6)requestAnimationFrame(tick);else layer.remove();
+   }
+   requestAnimationFrame(tick);
+ }
+ function burstRankConfetti(row){if(row?.isConnected)celebrateRank();}
+ function tickRankCelebration(now){
+   const fx=rankCelebration;if(!fx)return;
+   if(rankModal.hidden||!recordView||fx.epoch!==rankEpoch||!fx.row.isConnected){clearRankCelebration();return;}
+   const elapsed=now-fx.start;
+   if(!fx.landed){
+     // The rank counter uses the same easing/duration. Play a short tick only
+     // when the displayed position improves, with a cap for large jumps.
+     const pos=Number(fx.row.querySelector('.rank-pos').textContent);
+     if(!reduced&&fx.climbing&&Number.isFinite(pos)&&pos<fx.lastRank&&elapsed<850&&now-fx.lastTick>=75&&fx.ticks<6){
+       fx.lastRank=pos;fx.lastTick=now;fx.ticks++;sfx.rankStep((fx.oldRank-pos)/(fx.oldRank-fx.newRank));
+     }
+     if(elapsed>=850||reduced){
+       fx.landed=true;fx.end=now;sfx.rankLand();try{navigator.vibrate?.(14);}catch{}
+       burstRankConfetti(fx.row);punch(fx.row.querySelector('.rank-score'),1.12,280);
+     }
+   }else if(now-fx.end>=2700)clearRankCelebration();
+ }
+ function animateRecordRow(row,before,after){
+   if(!row||!after)return;
+   clearRankCelebration();
+   const oldRank=before?.me?.rank,oldScore=before?.me?.score,newRank=after.rank;
+   const delta=Number.isFinite(oldRank)?Math.max(0,Math.min(9,oldRank-newRank)):3;
+   const rows=$('rank-rows');let shift=Math.max(12,delta*30);
+   // Make the player's final position visible without scrolling the whole page.
+   if(row.parentElement===rows){
+     const top=row.offsetTop-rows.offsetTop;
+     rows.scrollTop=Math.max(0,Math.min(top-row.offsetHeight*2,rows.scrollHeight-rows.clientHeight));
+     const rr=row.getBoundingClientRect(),vr=rows.getBoundingClientRect(),scale=stage.getBoundingClientRect().width/VIEW_WIDTH||1;
+     if(rr.top<vr.top)rows.scrollTop+= (rr.top-vr.top)/scale;
+     else if(rr.bottom>vr.bottom)rows.scrollTop+=(rr.bottom-vr.bottom)/scale;
+     const space=(rows.getBoundingClientRect().bottom-row.getBoundingClientRect().bottom)/scale;
+     shift=Math.max(0,Math.min(shift,space));
+   }
+   animate(row,[{opacity:.15,transform:'translateY('+shift+'px)',backgroundColor:'#fff'},{opacity:1,transform:'translateY(0)',backgroundColor:'#f2c548',offset:.72},{opacity:1,transform:'translateY(0)',backgroundColor:'#efefef'}],{duration:850,easing:ease});
+   if(Number.isFinite(oldRank))countTo(row.querySelector('.rank-pos'),newRank,n=>String(n).padStart(2,'0'),720,oldRank);
+   if(Number.isFinite(oldScore))countTo(row.querySelector('.rank-score'),after.score,formatScore,720,oldScore);
+   rankCelebration={row,epoch:rankEpoch,start:performance.now(),oldRank,newRank,lastRank:oldRank,lastTick:-Infinity,ticks:0,climbing:Number.isFinite(oldRank)&&oldRank>newRank,landed:false,end:null};
+   if(reduced)tickRankCelebration(performance.now());
+ }
+ async function revealRecord(){const record=recordRank,epoch=++rankEpoch;if(!record||!pilotName)return;recordStatus.hidden=false;recordStatus.textContent='Finding your new position…';recordSettled=false;updateRecordControls();rankMessage($('rank-rows'),'Updating leaderboard…');$('rank-me').replaceChildren();const [before,data]=await Promise.all([record.before,beginRecordSubmission(record)]);if(epoch!==rankEpoch||rankModal.hidden||!recordView)return;if(!data?.me){if(data)showRankRows(data);else rankMessage($('rank-rows'),'Ranking unavailable. Your personal best is saved on this device.');recordStatus.textContent='PERSONAL BEST SAVED';recordSettled=true;updateRecordControls();return;}const row=showRankRows(data);recordStatus.textContent='';recordStatus.hidden=true;fitRankRows();animateRecordRow(row,before,data.me);const unlock=()=>{if(epoch===rankEpoch&&!rankModal.hidden){recordSettled=true;updateRecordControls();}};if(reduced)unlock();else setTimeout(unlock,900);}
  recordInput.addEventListener('input',()=>recordInput.setCustomValidity(''));
- recordForm.addEventListener('submit',e=>{e.preventDefault();if(!recordView||!recordRank)return;if(!storePilotName(recordInput.value)){recordInput.setCustomValidity('Choose a name first.');recordInput.reportValidity();return;}recordInput.blur();forgetRecord();updateRecordControls();revealRecord();});
+ recordForm.addEventListener('submit',e=>{e.preventDefault();if(!recordView||!recordRank)return;if(!storePilotName(recordInput.value)){recordInput.setCustomValidity('Choose a name first.');recordInput.reportValidity();return;}recordInput.blur();sfx.resume();forgetRecord();updateRecordControls();revealRecord();});
  recordContinue.addEventListener('click',closeRanking);
  for(const id of ['ready-ranking','over-ranking','result-rank'])$(id).addEventListener('click',()=>openRanking());rankClose.addEventListener('click',closeRanking);rankModal.addEventListener('click',e=>{if(e.target===rankModal)closeRanking();const b=e.target.closest('[data-period]');if(b&&!recordView){rankPeriod=b.dataset.period;loadRanking();}});
  function submitRank(Gc){const session=rankSession;rankSession=null;const run={session,skin:Gc.skin,score:Gc.score};recordRank=null;if(isNewBest){recordRank={...run,before:readPreviousRank(),result:null};if(pilotName)beginRecordSubmission(recordRank);else{rememberRecord(recordRank);$('result-rank-text').textContent='GLOBAL RANK · ADD YOUR NAME';}return;}if(pilotName)sendRank(run,pilotName);else{$('result-rank-text').textContent='GLOBAL RANK · SET A NAME';rankPending=null;}}
@@ -456,6 +560,11 @@ function mountGame(){
  const motion=new WeakMap(),counters=new Map();
  const ease='cubic-bezier(.2,.75,.25,1)',spring='cubic-bezier(.22,1.45,.42,1)';
  let collectionClosing=false,collectionEpoch=0,toastEpoch=0,previousScore=G.score,previousCoins=progress.coins,previousMagnet=null;
+ let rewardFx=null,lastPickupHaptic=-Infinity,rankCelebration=null;
+ const rankConfetti=$('rank-confetti');
+ const purchaseCanvas=$('purchase-impact'),purchaseCtx=purchaseCanvas.getContext('2d');
+ const purchaseBursts=[];
+ const overBalance=$('over-wallet-value'),earnedLabel=$('earned'),dooberLayer=$('coin-doobers');
  function animate(el,frames,options={}){
    if(!el||reduced||!el.animate)return null;
    motion.get(el)?.cancel();
@@ -481,26 +590,125 @@ function mountGame(){
  }
  function clearToast(){toastEpoch++;cancelMotion($('ui-toast'));$('ui-toast').hidden=true;}
  function playPurchase(){sfx.resume();sfx.tone(659,.08,.055);sfx.tone(880,.1,.06,.06);sfx.tone(1175,.14,.06,.13);try{navigator.vibrate?.(12);}catch{}}
+ // Use the exact gameplay impact renderer (ring, dither and geometric debris)
+ // on a transparent canvas above the results UI. Purchases remain synchronous.
+ function clearPurchaseImpacts(){
+   purchaseBursts.length=0;
+   if(purchaseCtx){purchaseCtx.setTransform(1,0,0,1,0,0);purchaseCtx.clearRect(0,0,purchaseCanvas.width,purchaseCanvas.height);}
+   purchaseCanvas.hidden=true;
+ }
+ function spawnPurchaseImpact(el){
+   if(reduced||!purchaseCtx||!el||G.phase!=='over')return;
+   const p=stagePoint(el);
+   const fx=makeImpactFx({planeX:p.x,planeY:p.y,wallL:0,wallR:VIEW_WIDTH});
+   purchaseBursts.push({fx,start:performance.now()});
+   if(purchaseBursts.length>6)purchaseBursts.shift();
+   purchaseCanvas.hidden=false;
+ }
+ function tickPurchaseImpacts(now){
+   if(!purchaseBursts.length)return;
+   if(G.phase!=='over'||!rankModal.hidden||!collection.hidden){clearPurchaseImpacts();return;}
+   const dpr=G.dpr||1,w=Math.max(1,Math.round(VIEW_WIDTH*dpr)),h=Math.max(1,Math.round(VIEW_HEIGHT*dpr));
+   if(purchaseCanvas.width!==w)purchaseCanvas.width=w;
+   if(purchaseCanvas.height!==h)purchaseCanvas.height=h;
+   purchaseCtx.setTransform(1,0,0,1,0,0);purchaseCtx.clearRect(0,0,w,h);
+   purchaseCtx.setTransform(dpr,0,0,dpr,0,0);
+   for(let i=purchaseBursts.length-1;i>=0;i--){
+     const b=purchaseBursts[i],p=(now-b.start)/(IMPACT_DURATION*1000);
+     if(p>=1){purchaseBursts.splice(i,1);continue;}
+     drawImpactBurst(purchaseCtx,b.fx,0,p,'#F2C548','#9A771B',dpr);
+   }
+   if(!purchaseBursts.length)clearPurchaseImpacts();
+ }
  function purchaseFeedback(card,message){
-   if(card){animate(card,[{transform:'scale(.97)',backgroundColor:'#fff5cf',borderColor:'#111'},{transform:'scale(1.025)',offset:.35,backgroundColor:'#fff8dc',borderColor:'#111'},{transform:'scale(1)'}],{duration:480,easing:ease});punch(card.querySelector('svg'),1.18,350);const last=card.querySelector('.levels i.filled:last-of-type')||Array.from(card.querySelectorAll('.levels i.filled')).pop();if(last)punch(last,1.45,300);}
+   if(card){spawnPurchaseImpact(card.querySelector('svg')||card);animate(card,[{transform:'scale(.97)',backgroundColor:'#fff5cf',borderColor:'#111'},{transform:'scale(1.025)',offset:.35,backgroundColor:'#fff8dc',borderColor:'#111'},{transform:'scale(1)'}],{duration:480,easing:ease});punch(card.querySelector('svg'),1.18,350);const last=card.querySelector('.levels i.filled:last-of-type')||Array.from(card.querySelectorAll('.levels i.filled')).pop();if(last)punch(last,1.45,300);}
    punch($('over-wallet'),1.10,260);playPurchase();showToast(message);
  }
  function introMotion(){enter(intro.querySelector('h1'),0,11,360);enter(intro.querySelector('.subtitle'),85,8,320);enter(intro.querySelector('.instruction'),155,6,320);animate($('ready-nav'),[{opacity:0,transform:'translate(-50%,7px)'},{opacity:1,transform:'translate(-50%,0)'}],{duration:300,delay:150,fill:'backwards'});enter(pilotFooter,170,5,280);enter(hud,40, -6,290);}
+
+ // Presentation only: collectCoins already credits and persists the reward.
+ function finishResultReward(){
+   if(!rewardFx)return;
+   rewardFx=null;dooberLayer.replaceChildren();earnedLabel.hidden=true;earnedLabel.style.opacity='';
+   counters.delete(overBalance);overBalance.textContent=String(progress.coins);
+ }
+ function queueResultReward(){
+   finishResultReward();const total=Math.max(0,G.runCoins);
+   earnedLabel.hidden=true;if(!total)return;
+   counters.delete(overBalance);overBalance.textContent=String(Math.max(0,progress.coins-total));
+   rewardFx={total,delivered:0,start:null,end:null,particles:[],bursts:[],lastHaptic:-Infinity};
+ }
+ function stagePoint(el){
+   const r=el.getBoundingClientRect(),s=stage.getBoundingClientRect(),scale=s.width/VIEW_WIDTH||1;
+   return {x:(r.left+r.width/2-s.left)/scale,y:(r.top+r.height/2-s.top)/scale};
+ }
+ function rewardArrivalFeedback(fx,now,final){
+   sfx.rewardArrival(fx.delivered/fx.total,final);
+   if(now-fx.lastHaptic>=65){fx.lastHaptic=now;try{navigator.vibrate?.(final?16:8);}catch{}}
+   if(reduced)return;
+   const icon=$('over-wallet').querySelector('.coin-icon'),target=stagePoint(icon);
+   punch(icon,final?1.42:1.26,final?260:180);
+   punch(overBalance,final?1.15:1.08,final?230:150);
+   const burst=document.createElement('div');burst.className='coin-arrival-burst'+(final?' is-final':'');
+   burst.style.left=target.x+'px';burst.style.top=target.y+'px';
+   const ring=document.createElement('i');ring.className='coin-impact-ring';burst.append(ring);
+   const flash=document.createElement('i');flash.className='coin-impact-flash';burst.append(flash);
+   const count=final?8:5;
+   for(let i=0;i<count;i++){
+     const spark=document.createElement('i'),a=i*Math.PI*2/count+fx.delivered*.35,d=(final?20:12)+(i%3)*3;
+     spark.className='coin-impact-spark';spark.style.setProperty('--spark-x',(Math.cos(a)*d).toFixed(2)+'px');spark.style.setProperty('--spark-y',(Math.sin(a)*d).toFixed(2)+'px');burst.append(spark);
+   }
+   dooberLayer.append(burst);fx.bursts.push({el:burst,expires:now+400});
+   // Bound the number of live effects even for very large rewards.
+   while(fx.bursts.length>6)fx.bursts.shift().el.remove();
+ }
+ function tickResultReward(now){
+   const fx=rewardFx;if(!fx||G.phase!=='over')return;
+   // New-record dialog takes priority. Start the reward once results are visible.
+   if(!rankModal.hidden||!collection.hidden){if(fx.start!==null)finishResultReward();return;}
+   while(fx.bursts.length&&fx.bursts[0].expires<=now)fx.bursts.shift().el.remove();
+   if(fx.start===null){
+     fx.start=now;earnedLabel.textContent='+'+fx.total;earnedLabel.hidden=false;earnedLabel.style.opacity='1';
+     if(reduced){fx.delivered=fx.total;overBalance.textContent=String(progress.coins);rewardArrivalFeedback(fx,now,true);fx.end=now;}
+     else{
+       const count=Math.min(12,fx.total),origin=stagePoint(overScore);
+       for(let i=0;i<count;i++){
+         const el=document.createElement('i');el.className='coin-doober';el.style.opacity='0';dooberLayer.append(el);
+         const value=Math.floor((i+1)*fx.total/count)-Math.floor(i*fx.total/count);
+         fx.particles.push({el,value,x:origin.x+(i%5-2)*6,y:origin.y+18+(i%3)*5,delay:160+i*45,duration:530+(i%3)*50,done:false});
+       }
+     }
+   }
+   if(fx.end===null){
+     const target=stagePoint($('over-wallet').querySelector('.coin-icon'));let arrived=0;
+     for(const p of fx.particles){
+       if(p.done)continue;
+       const t=(now-fx.start-p.delay)/p.duration;if(t<0)continue;
+       if(t>=1){p.done=true;p.el.remove();fx.delivered+=p.value;arrived+=p.value;continue;}
+       const q=t*t*(3-2*t),u=1-q,cx=p.x+30,cy=Math.min(p.y,target.y)-24;
+       const x=u*u*p.x+2*u*q*cx+q*q*target.x,y=u*u*p.y+2*u*q*cy+q*q*target.y;
+       p.el.style.opacity='1';p.el.style.transform='translate('+(x-5.5)+'px,'+(y-5.5)+'px) scale('+(1+.2*Math.sin(Math.PI*t))+')';
+     }
+     if(arrived){overBalance.textContent=String(Math.max(0,progress.coins-(fx.total-fx.delivered)));rewardArrivalFeedback(fx,now,fx.delivered>=fx.total);}
+     if(fx.delivered>=fx.total){overBalance.textContent=String(progress.coins);fx.end=now;}
+   }
+   if(fx.end!==null){const elapsed=now-fx.end;earnedLabel.style.opacity=String(1-clamp((elapsed-1900)/350,0,1));if(elapsed>=2250)finishResultReward();}
+ }
  function resultsMotion(){enter(over,0,0,150);enter(over.querySelector('.over-title'),35,7,250);enter(overScore,80,12,360);enter(over.querySelector('.result-meta'),135,6,260);if(isNewBest){enter(newBestEl,230,4,280);punch(newBestEl,1.12,360);}enter(retry,160,8,290);const sections=over.querySelectorAll('.over-inner section');sections.forEach((el,i)=>enter(el,210+i*90,10,300));$('upgrades').querySelectorAll('.upgrade').forEach((el,i)=>enter(el,240+i*40,5,260));$('shop').querySelectorAll('.offer').forEach((el,i)=>enter(el,320+i*45,6,280));enter($('over-nav'),435,6,260);enter($('result-rank'),190,4,260);
-   countTo(overScore,G.score,formatScore,550,0);countTo($('earned'),G.runCoins,n=>'+'+n,450,0);
+   countTo(overScore,G.score,formatScore,550,0);queueResultReward();
  }
  const coin='<span class="coin-icon" aria-hidden="true"></span>';
- const icons={magnet:'<path d="M5 3v8a7 7 0 0 0 14 0V3h-5v8a2 2 0 0 1-4 0V3Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 7h5m4 0h5" stroke="currentColor" stroke-width="1.5"/>',heart:'<path d="M12 21 3 12C-2 5 7 0 12 7 17 0 26 5 21 12Z" fill="none" stroke="currentColor" stroke-width="1.8"/>',brake:'<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 7v10m6-10v10" stroke="currentColor" stroke-width="2"/>'};
+ const icons={magnet:'<path d="M5 3v8a7 7 0 0 0 14 0V3h-5v8a2 2 0 0 1-4 0V3Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 7h5m4 0h5" stroke="currentColor" stroke-width="1.5"/>',heart:'<path fill="currentColor" d="M12 22 3.4 13.5C-4 5.9 5.8-3.2 12 5.2 18.2-3.2 28 5.9 20.6 13.5Z"/>',brake:'<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 7v10m6-10v10" stroke="currentColor" stroke-width="2"/>'};
  function persist(){const ok=saveProgress(progress);$('save-warning').hidden=ok;return ok;}
  // Fit the results column to the logical viewport; measure natural layout rather
  // than visual transforms from its entrance animations. Gameplay keeps 9:16.
  function fitResults(){if(over.hidden)return;const inner=over.querySelector('.over-inner'),style=getComputedStyle(over),available=over.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom)-6;inner.style.transform='';const natural=inner.offsetHeight,scale=fitResultsScale(natural,available);inner.style.transform=scale<1?'scale('+scale+')':'';}
- function resize(){const scale=(frame.getBoundingClientRect().width||VIEW_WIDTH)/VIEW_WIDTH,dpr=Math.min((window.devicePixelRatio||1)*scale,2);stage.style.width=VIEW_WIDTH+'px';stage.style.height=VIEW_HEIGHT+'px';stage.style.transform='scale('+scale+')';canvas.width=Math.max(1,Math.round(VIEW_WIDTH*dpr));canvas.height=Math.max(1,Math.round(VIEW_HEIGHT*dpr));G.H=VIEW_HEIGHT;G.dpr=dpr;G.anchorY=VIEW_HEIGHT*.3;G.cameraY=G.planeY-G.anchorY;drawScene(ctx,G);fitResults();}
+ function resize(){const scale=(frame.getBoundingClientRect().width||VIEW_WIDTH)/VIEW_WIDTH,dpr=Math.min((window.devicePixelRatio||1)*scale,2);stage.style.width=VIEW_WIDTH+'px';stage.style.height=VIEW_HEIGHT+'px';stage.style.transform='scale('+scale+')';canvas.width=Math.max(1,Math.round(VIEW_WIDTH*dpr));canvas.height=Math.max(1,Math.round(VIEW_HEIGHT*dpr));G.H=VIEW_HEIGHT;G.dpr=dpr;G.anchorY=VIEW_HEIGHT*.3;G.cameraY=G.planeY-G.anchorY;drawScene(ctx,G);fitResults();fitRankRows();}
  function updateHud(){
    scoreEl.textContent=formatScore(G.score);bestEl.textContent='BEST '+formatScore(best);
    if(G.score!==previousScore){if(G.score>previousScore&&G.score%10!==0)punch(scoreEl,1.075,190);previousScore=G.score;}
-   if(progress.coins!==previousCoins){countTo(wallet,progress.coins,String,220);countTo($('over-wallet-value'),progress.coins,String,320);if(progress.coins>previousCoins&&G.phase!=='over')punch($('wallet'),1.12,220);previousCoins=progress.coins;}
-   else {if(!counters.has(wallet))wallet.textContent=String(progress.coins);if(!counters.has($('over-wallet-value')))$('over-wallet-value').textContent=String(progress.coins);}
+   if(progress.coins!==previousCoins){countTo(wallet,progress.coins,String,220);if(!rewardFx)countTo(overBalance,progress.coins,String,320);if(progress.coins>previousCoins&&G.phase!=='over')punch($('wallet'),1.12,220);previousCoins=progress.coins;}
+   else {if(!counters.has(wallet))wallet.textContent=String(progress.coins);if(!rewardFx&&!counters.has(overBalance))overBalance.textContent=String(progress.coins);}
    const hearts=$('hearts'),count=G.phase==='crashed'||G.phase==='over'?0:G.lives;
    const before=Number(hearts.dataset.count||0);
    if(before>count&&G.phase!=='over'&&G.phase!=='ready'&&!reduced){const children=Array.from(hearts.children).slice(count),stageRect=stage.getBoundingClientRect(),scale=stageRect.width/VIEW_WIDTH||1;for(const child of children){const r=child.getBoundingClientRect(),ghost=child.cloneNode(true);ghost.classList.add('heart-ghost');ghost.style.left=(r.left-stageRect.left)/scale+'px';ghost.style.top=(r.top-stageRect.top)/scale+'px';stage.appendChild(ghost);const a=animate(ghost,[{opacity:1,transform:'scale(1)'},{opacity:1,transform:'scale(1.45)',offset:.25},{opacity:0,transform:'translateY(-12px) scale(.5)'}],{duration:430,fill:'both'});if(a)a.finished.then(()=>ghost.remove(),()=>ghost.remove());else ghost.remove();}}
@@ -515,39 +723,38 @@ function mountGame(){
    if(!el.hidden){const m=magnetIndicator(G,level);if(previousMagnet&&(previousMagnet.cooling!==m.cooling||(!m.cooling&&previousMagnet.fill>m.fill)))punch(el,m.cooling?1.08:1.13,230);previousMagnet=m;el.classList.toggle('cooling',m.cooling);el.classList.toggle('unlimited',m.unlimited);const fills=magnetSegments(m.fill);for(let i=0;i<fills.length;i++){const pip=$('magnet-pip-'+i),width=(fills[i]*100).toFixed(1)+'%';if(pip.style.width!==width)pip.style.width=width;}if(el.getAttribute('aria-label')!==m.description)el.setAttribute('aria-label',m.description);}
  }
  function renderShop(){
-   if(!counters.has($('earned')))$('earned').textContent='+'+G.runCoins;$('collection-button').textContent='COLLECTION  ·  '+String(progress.owned.length).padStart(2,'0')+' / 17';
+   $('collection-button').textContent='COLLECTION  ·  '+String(progress.owned.length).padStart(2,'0')+' / 17';
    $('upgrades').innerHTML=UPGRADE_LIST.map(u=>{
      const lvl=progress.upgrades[u.id],price=u.prices[lvl],max=price===undefined;
      const next=Math.min(lvl+1,5),desc=u.id==='magnet'?(max?'Always active · '+magnetRange(5)+'px':magnetRange(next)+'px · '+(MAGNET_COOLDOWNS[next]===0?'no cooldown':MAGNET_CAPACITY+' coins / '+MAGNET_COOLDOWNS[next]+'s')):u.desc;
      const bars=Array.from({length:u.prices.length},(_,i)=>'<i class="'+(i<lvl?'filled':'')+'"></i>').join('');
-     return '<div class="upgrade"><svg viewBox="0 0 24 24" class="upgrade-icon" aria-hidden="true">'+icons[u.icon]+'</svg><div class="upgrade-copy"><strong>'+u.name+'</strong><small>'+desc+'</small></div><div class="levels" aria-label="Level '+lvl+' of '+u.prices.length+'">'+bars+'</div><button class="price" data-upgrade="'+u.id+'" '+(max||progress.coins<price?'disabled':'')+'>'+ (max?'MAX':coin+price)+'</button></div>';
+     return '<div class="upgrade"><svg viewBox="0 0 24 24" class="upgrade-icon'+(u.id==='life'?' is-life':'')+'" aria-hidden="true">'+icons[u.icon]+'</svg><div class="upgrade-copy"><strong>'+u.name+'</strong><small>'+desc+'</small></div><div class="levels" aria-label="Level '+lvl+' of '+u.prices.length+'">'+bars+'</div><button class="price" data-upgrade="'+u.id+'" '+(max||progress.coins<price?'disabled':'')+'>'+ (max?'MAX':coin+price)+'</button></div>';
    }).join('');
    $('shop').innerHTML=offers.length?offers.map(id=>{
      const s=SKIN_MAP[id],owned=progress.owned.includes(id);
-     return '<div class="offer">'+skinSvg(id)+'<strong>'+s[1]+'</strong><button class="price" data-buy="'+id+'" '+(owned||progress.coins<s[2]?'disabled':'')+'>'+(owned?'OWNED':coin+s[2])+'</button></div>';
+     return '<div class="offer">'+skinSvg(id,skinPreviewSize.shop)+'<strong>'+s[1]+'</strong><button class="price" data-buy="'+id+'" '+(owned||progress.coins<s[2]?'disabled':'')+'>'+(owned?'OWNED':coin+s[2])+'</button></div>';
    }).join(''):'<div class="shop-complete">ALL SKINS COLLECTED</div>';
-   $('offer-label').textContent=offers.length?offers.length+' OFFERS':'COMPLETE';
    updateHud();fitResults();
  }
  function renderCollection(){
    collectionCount.textContent=String(progress.owned.length).padStart(2,'0')+' / 17';
    collectionGrid.innerHTML=SKINS.map(s=>{const owned=progress.owned.includes(s[0]),eq=progress.equipped===s[0];
-     return '<button class="collection-item '+(!owned?'locked':eq?'equipped':'')+'" '+(owned?'data-equip="'+s[0]+'"':'disabled aria-label="Locked skin"')+'>'+(owned?skinSvg(s[0])+'<span>'+(eq?'EQUIPPED':s[1])+'</span>':'<b>?</b>')+'</button>';
+     return '<button class="collection-item '+(!owned?'locked':eq?'equipped':'')+'" '+(owned?'data-equip="'+s[0]+'"':'disabled aria-label="Locked skin"')+'>'+(owned?skinSvg(s[0],skinPreviewSize.collection)+'<span>'+(eq?'EQUIPPED':s[1])+'</span>':'<b>?</b>')+'</button>';
    }).join('');
  }
  function openCollection(){if(!['ready','over'].includes(G.phase)||!rankModal.hidden||!collection.hidden)return;endHold();collectionEpoch++;collectionClosing=false;renderCollection();collection.hidden=false;gameAnalytics('collection_open',{phase:G.phase});animate(collection,[{opacity:0},{opacity:1}],{duration:160});animate(collection.querySelector('.collection-panel'),[{opacity:0,transform:'translateY(12px) scale(.96)'},{opacity:1,transform:'translateY(0) scale(1)'}],{duration:310,easing:spring});collectionGrid.querySelectorAll('.collection-item').forEach((el,i)=>enter(el,35+Math.min(i,14)*13,5,220));}
  function closeCollection(immediate=false){if(collection.hidden)return;const epoch=++collectionEpoch;collectionClosing=true;const hide=()=>{if(epoch===collectionEpoch){collection.hidden=true;collectionClosing=false;cancelMotion(collection);cancelMotion(collection.querySelector('.collection-panel'));}};if(immediate===true||reduced){hide();return;}animate(collection.querySelector('.collection-panel'),[{transform:'scale(1)'},{transform:'translateY(6px) scale(.97)'}],{duration:145,fill:'forwards'});const a=animate(collection,[{opacity:1},{opacity:0}],{duration:155,fill:'forwards'});if(a)a.finished.then(hide,()=>{});else hide();}
- function setPhase(p){G.phase=p;closePilot();pilotFooter.hidden=p!=='ready';intro.hidden=p!=='ready'&&p!=='starting';hud.hidden=p==='over';over.hidden=p!=='over';$('ready-nav').hidden=p!=='ready';if(p!=='ready'&&p!=='over')closeRanking();abilities.hidden=p==='over'||p==='ready';if(p==='over'){overScore.textContent=formatScore(G.score);overBest.textContent='BEST '+formatScore(best);newBestEl.hidden=!isNewBest;offers=makeOffers(progress);renderShop();resultsMotion();}updateHud();if(p==='ready')introMotion();}
+ function setPhase(p){if(p!=='over'){finishResultReward();clearPurchaseImpacts();}G.phase=p;closePilot();pilotFooter.hidden=p!=='ready';intro.hidden=p!=='ready'&&p!=='starting';hud.hidden=p==='over';over.hidden=p!=='over';$('ready-nav').hidden=p!=='ready';if(p!=='ready'&&p!=='over')closeRanking();abilities.hidden=p==='over'||p==='ready';if(p==='over'){overScore.textContent=formatScore(G.score);overBest.textContent='BEST '+formatScore(best);newBestEl.hidden=!isNewBest;offers=makeOffers(progress);renderShop();resultsMotion();}updateHud();if(p==='ready')introMotion();}
  function endHold(){if(hold.timer!==null){clearInterval(hold.timer);hold.timer=null;}hold.pointerId=null;hold.key=null;}
  function doStep(dir){if(!rankModal.hidden||!pilotForm.hidden||!collection.hidden||G.phase==='crashed'||G.phase==='over')return;if(G.phase==='ready'){sfx.resume();G.transitionStartScale=1+0.015*(1-Math.cos(2*Math.PI*G.idleTime/2.5));G.startElapsed=0;rankSession=rankClient?.begin()||null;gameAnalytics('game_start',{skin:G.skin});setPhase('starting');}const ni=clamp(G.angleIndex+dir,0,8);if(ni!==G.angleIndex){G.angleIndex=ni;sfx.click();}}
  function beginHold(dir){const pid=hold.pointerId,k=hold.key;endHold();hold.pointerId=pid;hold.key=k;hold.side=dir;doStep(dir);hold.timer=setInterval(()=>doStep(dir),REPEAT_MS);}
- function activateBrake(){if(!['starting','playing'].includes(G.phase)||!G.brakeReady)return;G.brakeReady=false;G.brakeTime=1.5;sfx.tone(440,.14,.07);updateHud();}
- function resetGame(){if(!rankModal.hidden)return;rankResultEpoch++;closeRanking();recordRank=null;ghostWorld?.nextRun();endHold();touches.clear();closeCollection(true);clearToast();counters.clear();stage.querySelectorAll('.heart-ghost').forEach(e=>e.remove());previousMagnet=null;cancelMotion(scoreEl);cancelMotion(over);scoreAnim?.cancel();ringAnim?.cancel();scoreEl.style.transform='';ring.style.transform='';ring.style.opacity='0';const old=G;G=createState(old.W,old.H,(Date.now()^Math.floor(Math.random()*1e9))>>>0);G.dpr=old.dpr;G.trailEnabled=TRAIL_ON;initRun(G,progress);isNewBest=false;intro.style.opacity='';intro.style.transform='';setPhase('ready');}
+ function activateBrake(){if(!['starting','playing'].includes(G.phase)||!G.brakeReady)return;G.brakeReady=false;G.brakeTime=5;sfx.tone(440,.14,.07);updateHud();}
+ function resetGame(){if(!rankModal.hidden)return;rankResultEpoch++;closeRanking();recordRank=null;ghostWorld?.nextRun();endHold();touches.clear();closeCollection(true);clearToast();lastPickupHaptic=-Infinity;counters.clear();stage.querySelectorAll('.heart-ghost').forEach(e=>e.remove());previousMagnet=null;cancelMotion(scoreEl);cancelMotion(over);scoreAnim?.cancel();ringAnim?.cancel();scoreEl.style.transform='';ring.style.transform='';ring.style.opacity='0';const old=G;G=createState(old.W,old.H,(Date.now()^Math.floor(Math.random()*1e9))>>>0);G.dpr=old.dpr;G.trailEnabled=TRAIL_ON;initRun(G,progress);isNewBest=false;intro.style.opacity='';intro.style.transform='';setPhase('ready');}
  function milestone(){scoreAnim?.cancel();ringAnim?.cancel();if(scoreEl.animate){scoreAnim=scoreEl.animate([{transform:'scale(1)'},{transform:'scale(1.2)',offset:.25},{transform:'scale(1)'}],{duration:400,easing:'cubic-bezier(.34,1.56,.64,1)'});ringAnim=ring.animate([{transform:'scale(1)',opacity:.9},{transform:'scale(1.6)',opacity:0}],{duration:450,easing:'ease-out'});}}
- function crash(Gc){gameAnalytics('game_over',{skin:Gc.skin,score:Gc.score,coins:Gc.runCoins,duration_seconds:Math.round(Gc.elapsed)});setPhase('crashed');endHold();Gc.damageFx=null;Gc.fragments=makeFragments(Gc);Gc.impactFx=makeImpactFx(Gc);Gc.crashElapsed=0;Gc.overShown=false;try{navigator.vibrate?.(30);}catch{}sfx.impact();if(Gc.score>best){best=Gc.score;isNewBest=true;try{window.localStorage.setItem(BEST_KEY,String(best));}catch{}updateHud();}else isNewBest=false;submitRank(Gc);}
+ function crash(Gc){gameAnalytics('game_over',{skin:Gc.skin,score:Gc.score,coins:Gc.runCoins,duration_seconds:Math.round(Gc.elapsed)});setPhase('crashed');endHold();Gc.damageFx=null;Gc.fragments=makeFragments(Gc);Gc.impactFx=makeImpactFx(Gc);Gc.crashElapsed=0;Gc.overShown=false;try{navigator.vibrate?.(30);}catch{}sfx.death();if(Gc.score>best){best=Gc.score;isNewBest=true;try{window.localStorage.setItem(BEST_KEY,String(best));}catch{}updateHud();}else isNewBest=false;submitRank(Gc);}
  let last=performance.now();
  function loop(now){
-   requestAnimationFrame(loop);advanceCounters(now);const dt=clamp((now-last)/1000,0,1/30);last=now;const Gc=G;
+   requestAnimationFrame(loop);advanceCounters(now);tickRankCelebration(now);tickResultReward(now);tickPurchaseImpacts(now);const dt=clamp((now-last)/1000,0,1/30);last=now;const Gc=G;
    if(Gc.phase==='ready')tickIdleFlight(Gc,dt);
    if(Gc.phase==='playing'||Gc.phase==='starting'){
      if(Gc.phase==='starting'){Gc.startElapsed+=dt;const p=clamp(Gc.startElapsed/.6,0,1);intro.style.opacity=String(1-p);intro.style.transform='translateY('+(-12*easeOutCubic(p))+'px)';if(Gc.startElapsed>=.6)setPhase('playing');}
@@ -561,10 +768,10 @@ function mountGame(){
        Gc.planeX+=dx/steps;Gc.planeY+=dy/steps;
        if(Gc.invulnerable>0){const oldX=Gc.planeX;Gc.planeX=clamp(oldX,Gc.wallL+14,Gc.wallR-14);if(oldX!==Gc.planeX)Gc.angleIndex=4;}
        else if(checkCollision(Gc)){
-         if(absorbHit(Gc)){ghostWorld?.publish(Gc,now,'hit');sfx.impact();sfx.tone(190,.09,.05,0,'triangle');try{navigator.vibrate?.(20);}catch{}updateHud();break;}
+         if(absorbHit(Gc)){ghostWorld?.publish(Gc,now,'hit');sfx.damage();try{navigator.vibrate?.(20);}catch{}updateHud();break;}
          crashed=true;break;
        }
-       if(collectCoins(Gc,progress,simdt/steps)){persist();sfx.coin();updateHud();}
+       if(collectCoins(Gc,progress,simdt/steps)){persist();sfx.coin();if(now-lastPickupHaptic>=45){lastPickupHaptic=now;try{navigator.vibrate?.(10);}catch{}}updateHud();}
        for(const f of Gc.floors){if(!f.passed&&Gc.planeY>f.y+f.thickness){f.passed=true;Gc.score++;updateHud();if(Gc.score%10===0){sfx.milestone();milestone();}else sfx.floor();}}
      }
      updateAbilities();Gc.cameraY=Gc.planeY-Gc.anchorY;Gc.trail.push({x:Gc.planeX,y:Gc.planeY});if(Gc.trail.length>10)Gc.trail.splice(0,Gc.trail.length-10);genAhead(Gc);genCoins(Gc);
@@ -600,8 +807,8 @@ function mountGame(){
  retry.addEventListener('click',()=>{gameAnalytics('play_again',{previous_score:G.score});sfx.resume();sfx.click();resetGame();});$('collection-button').addEventListener('click',openCollection);$('ready-collection').addEventListener('click',openCollection);$('close-collection').addEventListener('click',closeCollection);
  collection.addEventListener('click',e=>{if(e.target===collection)closeCollection();});
  collectionGrid.addEventListener('click',e=>{const id=e.target.closest('[data-equip]')?.dataset.equip;if(collectionClosing||!id||!progress.owned.includes(id)||progress.equipped===id)return;progress.equipped=id;gameAnalytics('skin_equip',{skin:id});if(G.phase==='ready')G.skin=id;persist();renderCollection();sfx.resume();sfx.tone(880,.08,.05);punch(collectionGrid.querySelector('[data-equip="'+id+'"]'),1.09,280);});
- $('shop').addEventListener('click',e=>{const id=e.target.closest('[data-buy]')?.dataset.buy;if(G.phase!=='over'||!offers.includes(id)||!buySkin(progress,id))return;gameAnalytics('skin_purchase',{skin:id});persist();renderShop();purchaseFeedback($('shop').querySelector('[data-buy="'+id+'"]')?.closest('.offer'),SKIN_MAP[id][1]+' UNLOCKED');});
- $('upgrades').addEventListener('click',e=>{const id=e.target.closest('[data-upgrade]')?.dataset.upgrade;if(G.phase!=='over'||!id||!buyUpgrade(progress,id))return;gameAnalytics('upgrade_purchase',{upgrade:id,level:progress.upgrades[id]});persist();renderShop();const u=UPGRADE_LIST.find(x=>x.id===id);purchaseFeedback($('upgrades').querySelector('[data-upgrade="'+id+'"]')?.closest('.upgrade'),u.name.toUpperCase()+' · '+(progress.upgrades[id]===u.prices.length?'MAX':'LV '+progress.upgrades[id]));});
+ $('shop').addEventListener('click',e=>{const id=e.target.closest('[data-buy]')?.dataset.buy;if(G.phase!=='over'||!offers.includes(id)||!buySkin(progress,id))return;finishResultReward();gameAnalytics('skin_purchase',{skin:id});persist();renderShop();purchaseFeedback($('shop').querySelector('[data-buy="'+id+'"]')?.closest('.offer'),SKIN_MAP[id][1]+' UNLOCKED');});
+ $('upgrades').addEventListener('click',e=>{const id=e.target.closest('[data-upgrade]')?.dataset.upgrade;if(G.phase!=='over'||!id||!buyUpgrade(progress,id))return;finishResultReward();gameAnalytics('upgrade_purchase',{upgrade:id,level:progress.upgrades[id]});persist();renderShop();const u=UPGRADE_LIST.find(x=>x.id===id);purchaseFeedback($('upgrades').querySelector('[data-upgrade="'+id+'"]')?.closest('.upgrade'),u.name.toUpperCase()+' · '+(progress.upgrades[id]===u.prices.length?'MAX':'LV '+progress.upgrades[id]));});
  // Apply fixed shadow settings to UI cards.
  const d=shadowOffset(4/6,4/7);
  stage.style.setProperty('--shadow-x',d.x+'px');stage.style.setProperty('--shadow-y',d.y+'px');stage.style.setProperty('--shadow-clip',shadowClip(d.x,d.y));
