@@ -138,10 +138,10 @@ for(let i=0;i<count;i++){let sample=rand(0,total),p=pieces[pieces.length-1];for(
 const x=wallL+p.x0+clamp(sample,0,p.x1-p.x0),life=rand(380,450);G.frags.push({x,y:row.y+rowH/2,vx:(x<CX?-1:1)*rand(.7,2.5),vy:rand(.67,2),rot:rand(0,TAU),vr:rand(-.2,.2),w:rand(12,26),h:rand(6,10),life,maxLife:life,dangerous:p.dangerous})}
 }
 function spawnSplash(){for(let i=0;i<10;i++){const a=i*TAU/10+rand(-.16,.16),speed=rand(1.2,3.5),life=rand(380,450);G.frags.push({x:CX+Math.cos(a)*R,y:G.ballY+Math.sin(a)*R,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,rot:rand(0,TAU),vr:rand(-.2,.2),w:rand(4,9),h:rand(4,9),life,maxLife:life,dangerous:true})}}
-function breakRow(row,seg){if(row.removed)return;spawnFragmentsForRow(row);row.removed=true;G.impact=90;G.shake=2;G.squash=90;sfx.breakSfx();haptic('medium');rowScore(row,true)}
+function breakRow(row,seg){if(row.removed)return;spawnFragmentsForRow(row);row.removed=true;G.impact=90;G.shake=2;G.squash=0;sfx.breakSfx();haptic('medium');rowScore(row,true)}
 function hurt(reason,row){
-if(G.invuln>0){if(row&&reason!=='spikes')row.removed=true;if(reason==='ceiling'){G.ballY=ceilingY()+56;G.ballVy=Math.max(G.ballVy,3)}return false}
-if(G.livesLeft>0){G.livesLeft--;G.damage=350;G.invuln=1200;G.shield=300;if(row){row.removed=true;rowScore(row)}if(reason==='ceiling')G.ballY=ceilingY()+56;G.ballVy=Math.max(G.ballVy,3);sfx.damage();sfx.shield();haptic('medium');updateHud();return false}
+if(G.invuln>0){if(row&&reason!=='spikes'&&!row.removed){spawnFragmentsForRow(row);row.removed=true;rowScore(row,true)}if(reason==='ceiling'){G.ballY=ceilingY()+56;G.ballVy=Math.max(G.ballVy,3)}return false}
+if(G.livesLeft>0){G.livesLeft--;G.damage=350;G.invuln=1200;G.shield=300;if(row&&!row.removed){spawnFragmentsForRow(row);row.removed=true;rowScore(row,true)}if(reason==='ceiling')G.ballY=ceilingY()+56;G.ballVy=Math.max(G.ballVy,3);sfx.damage();sfx.shield();haptic('medium');updateHud();return false}
 phase='dying';G.deathReason=reason;G.deathElapsed=0;G.hidden=true;G.shake=3;G.impact=90;spawnSplash();sfx.thud();sfx.breakSfx(90);haptic('medium');G.pointers.clear();keySet.clear();return true
 }
 function hitsSpike(row,px){return row.spikes.some(s=>{for(const d of [-R*.65,0,R*.65]){const x=wrap(px+d,shaftW);if(x>=s.x0&&x<s.x1)return true}return false})}
@@ -172,11 +172,13 @@ if(seg){if(seg.dangerous){if(G.invuln>0||G.powered>0){breakRow(row,seg);continue
 if(G.smash||G.powered>0){breakRow(row,seg);continue}
 next=row.y-R-.01;G.ballVy=st.bounceVel;G.squash=90;G.impact=90;G.consecutive=0;G.charge=0;sfx.bounce();updateHud();break}}
 }}
-G.ballY=next;checkCoins(prev,next);for(const row of G.rows)if(!row.scored&&!row.removed&&G.ballY-R>row.y+rowH)rowScore(row);
+G.ballY=next;checkCoins(prev,next);for(const row of G.rows)if(!row.removed&&prev-R<=row.y+rowH&&G.ballY-R>row.y+rowH)breakRow(row,null);
 if(!stepCamera(st))return;
 if(G.smash||G.powered>0){G.trail.push({x:CX,y:G.ballY-R-8,life:rand(200,260)});if(G.powered>0)G.trail.push({x:CX,y:G.ballY-R-18,life:rand(200,260)});while(G.trail.length>14)G.trail.shift()}else G.trail.shift();
 G.rows=G.rows.filter(r=>r.y>ceilingY()-100);ensureRows()
 }
+// A falling ball stretches along Y. Only a real bounce compresses its vertical axis.
+function ballScale(){if(G.smash||G.powered>0)return {x:.9,y:1.2};if(G.squash>0){const tq=G.squash/90;return {x:1+.22*tq,y:1-.22*tq}}const fall=clamp(G.ballVy/11,0,1);return {x:1-.10*fall,y:1+.20*fall}}
 function draw(){ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);ctx.save();if(G.shake>0)ctx.translate(rand(-G.shake,G.shake),rand(-G.shake,G.shake));const cy=ceilingY();
 // Original Pocket stationary dotted grid and symmetric double-line shaft walls.
 ctx.save();ctx.beginPath();ctx.rect(wallL,0,shaftW,H);ctx.clip();ctx.fillStyle='rgba(0,0,0,0.08)';ctx.beginPath();for(let gx=wallL+13;gx<wallR;gx+=26){for(let gy=13;gy<H;gy+=26){ctx.moveTo(gx+.75,gy);ctx.arc(gx,gy,.75,0,TAU)}}ctx.fill();ctx.restore();
@@ -194,15 +196,15 @@ for(const f of G.frags){ctx.save();ctx.globalAlpha=clamp(f.life/100,0,1);ctx.tra
 ctx.save();ctx.beginPath();ctx.rect(wallL,0,shaftW,H);ctx.clip();
 for(const c of G.collecting){const t=clamp(c.elapsed/120,0,1),delta=wrap(shaftW/2-c.shaftX+shaftW/2,shaftW)-shaftW/2,x=wallL+wrap(c.shaftX+delta*t,shaftW),y=toScreen(c.y+(G.ballY-c.y)*t);ctx.save();ctx.globalAlpha=1-t;ctx.fillStyle='#FFCF27';ctx.strokeStyle='#111';ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,5*(1-.3*t),0,TAU);ctx.fill();ctx.stroke();ctx.restore()}
 if(!G.hidden){
-const y=toScreen(G.ballY);ctx.save();ctx.translate(CX,y);
+const y=toScreen(G.ballY),scale=ballScale();ctx.save();ctx.translate(CX,y);
 // Reconstructed circular charge indicator from the supplied gameplay screenshots.
-if(phase==='playing'||phase==='paused'){const rr=R+5.5,active=G.smash||G.powered>0;ctx.save();ctx.lineWidth=1.8;ctx.lineCap='butt';if(active){ctx.strokeStyle='#111';ctx.beginPath();ctx.ellipse(0,0,rr*.88,rr*1.12,0,0,TAU);ctx.stroke()}else{for(let i=0;i<5;i++){const a=-Math.PI/2+i*TAU/5;ctx.strokeStyle=i<G.charge?'#000000':'#d5d5d5';ctx.beginPath();ctx.arc(0,0,rr,a+.11,a+TAU/5-.11);ctx.stroke()}}ctx.restore()}
+if(phase==='playing'||phase==='paused'){const rr=R+5.5,active=G.smash||G.powered>0;ctx.save();ctx.lineWidth=1.8;ctx.lineCap='butt';if(active){ctx.strokeStyle='#111';ctx.beginPath();ctx.ellipse(0,0,rr*scale.x,rr*scale.y,0,0,TAU);ctx.stroke()}else{for(let i=0;i<5;i++){const a=-Math.PI/2+i*TAU/5;ctx.strokeStyle=i<G.charge?'#000000':'#d5d5d5';ctx.beginPath();ctx.ellipse(0,0,rr*scale.x,rr*scale.y,0,a+.11,a+TAU/5-.11);ctx.stroke()}}ctx.restore()}
 if(G.shield>0){const p=1-G.shield/300;ctx.save();ctx.globalAlpha=1-p;ctx.strokeStyle='#111';ctx.lineWidth=1.5;for(const offset of [0,5]){ctx.beginPath();ctx.arc(0,0,R+6+p*22+offset,0,TAU);ctx.stroke()}ctx.restore()}
 if(G.damage>0){const p=1-G.damage/350,rr=R+3+p*24;ctx.save();ctx.strokeStyle='#E53935';ctx.lineWidth=1.4;ctx.globalAlpha=1-p;ctx.beginPath();ctx.arc(0,0,rr,0,TAU);ctx.stroke();for(let i=0;i<8;i++){const a=i*TAU/8;ctx.beginPath();ctx.moveTo(Math.cos(a)*(rr+2),Math.sin(a)*(rr+2));ctx.lineTo(Math.cos(a)*(rr+7),Math.sin(a)*(rr+7));ctx.stroke()}ctx.restore()}
 if(G.smash||G.powered>0){const off=(performance.now()/18)%16;ctx.strokeStyle='#111';ctx.lineWidth=1.5;for(const side of [-1,1]){const x=side*(R+6);ctx.beginPath();ctx.moveTo(x,-R-20+off);ctx.lineTo(x,-R-6+off);ctx.stroke()}}
 if(G.impact>0){ctx.save();ctx.globalAlpha=G.impact/90;ctx.strokeStyle='#111';ctx.lineWidth=1.4;for(const x of [-5,0,5]){ctx.beginPath();ctx.moveTo(x,R+3);ctx.lineTo(x*1.5,R+8);ctx.stroke()}ctx.restore()}
 ctx.save();if(G.invuln>0&&G.damage<=0)ctx.globalAlpha=Math.floor(G.runTime/120)%2===0?1:.45;
-let sx=1,sy=1;if(G.squash>0){const tq=G.squash/90;sx=1+.22*tq;sy=1-.22*tq}else if(G.smash||G.powered>0){sx=.9;sy=1.2}ctx.scale(sx,sy);drawSkinArt(ctx,prog.equippedSkin,R);
+ctx.scale(scale.x,scale.y);drawSkinArt(ctx,prog.equippedSkin,R);
 if(G.damage>0){ctx.globalAlpha=G.damage/350;ctx.fillStyle='#E53935';ctx.beginPath();ctx.arc(0,0,R,0,TAU);ctx.fill()}ctx.restore();ctx.restore()}
 ctx.restore();if(phase==='playing'||phase==='dying'){const dist=G.ballY-R-ceilingY();ctx.fillStyle='#111';ctx.fillRect(wallL,0,shaftW,6);if(dist<110){ctx.fillStyle='rgba(232,33,46,'+(.55*(1-clamp(dist/110,0,1)))+')';ctx.fillRect(wallL,6,shaftW,30)}}ctx.restore()}
 
