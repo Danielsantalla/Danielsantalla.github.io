@@ -36,7 +36,7 @@ const SKIN_MAP=Object.fromEntries(SKINS.map(s=>[s[0],s]));
 const UPGRADE_LIST=[
 {id:'magnet',name:'Coin Magnet',desc:'Attract nearby coins',prices:[25,50,75,100,150],icon:'magnet'},
 {id:'life',name:'Extra Life',desc:'One extra hit per level',prices:[50,100,200,350,500],icon:'heart'},
-{id:'brake',name:'Air Brake',desc:'Two fingers / ← + → · 5s slow flight',prices:[500],icon:'brake'}
+{id:'brake',name:'Air Brake',desc:'Two fingers · 5s slow flight',prices:[500],icon:'brake'}
 ];
 const ECON_KEY='paper-plane-progress-v1';
 function cleanProgress(value){
@@ -726,7 +726,7 @@ function mountGame(){
    $('collection-button').textContent='COLLECTION  ·  '+String(progress.owned.length).padStart(2,'0')+' / 17';
    $('upgrades').innerHTML=UPGRADE_LIST.map(u=>{
      const lvl=progress.upgrades[u.id],price=u.prices[lvl],max=price===undefined;
-     const next=Math.min(lvl+1,5),desc=u.id==='magnet'?('Attract nearby coins - '+(MAGNET_COOLDOWNS[next]===0?'No cooldown':[0,15,11,7,4,0][next]+'s cooldown')):u.desc;
+     const next=Math.min(lvl+1,5),desc=u.id==='magnet'?('Attract nearby coins · '+(MAGNET_COOLDOWNS[next]===0?'No cooldown':[0,15,11,7,4,0][next]+'s cooldown')):u.desc;
      const bars=Array.from({length:u.prices.length},(_,i)=>'<i class="'+(i<lvl?'filled':'')+'"></i>').join('');
      return '<div class="upgrade"><svg viewBox="0 0 24 24" class="upgrade-icon'+(u.id==='life'?' is-life':'')+'" aria-hidden="true">'+icons[u.icon]+'</svg><div class="upgrade-copy"><strong>'+u.name+'</strong><small>'+desc+'</small></div><div class="levels" aria-label="Level '+lvl+' of '+u.prices.length+'">'+bars+'</div><button class="price" data-upgrade="'+u.id+'" '+(max||progress.coins<price?'disabled':'')+'>'+ (max?'MAX':coin+price)+'</button></div>';
    }).join('');
