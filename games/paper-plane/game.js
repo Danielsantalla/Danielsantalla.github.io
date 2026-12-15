@@ -3,7 +3,7 @@
    Browser DOM replaces React UI; the logical playfield is 375 units wide. */
 'use strict';
 const WORLD_WIDTH=375, WALL_INSET=WORLD_WIDTH*0.0747, VIEW_WIDTH=WORLD_WIDTH-2*WALL_INSET, VIEW_HEIGHT=VIEW_WIDTH*16/9;
-const SOUND_ON=true, TRAIL_ON=true, MAX_SPEED=190, MIN_VY=26, REPEAT_MS=110, SUBSTEP=6, TRANSITION_CLEARANCE=180, BEST_KEY='glide-best';
+const SOUND_ON=true, TRAIL_ON=true, MAX_SPEED=190, MIN_VY=26, REPEAT_MS=110, SUBSTEP=6, TRANSITION_CLEARANCE=180, BEST_KEY='glide-best-air-brake-test';
 // The ready screen scrolls only the background; the actual run starts on input.
 const BG_SPACING=24,IDLE_SCROLL_SPEED=75,START_SPEED_RAMP=.55,START_CLEARANCE=118;
 const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
@@ -38,7 +38,7 @@ const UPGRADE_LIST=[
 {id:'life',name:'Extra Life',desc:'One extra hit per level',prices:[50,100,200,350,500],icon:'heart'},
 {id:'brake',name:'Air Brake',desc:'Two fingers · slow flight',prices:[500],icon:'brake'}
 ];
-const ECON_KEY='paper-plane-progress-v1';
+const ECON_KEY='paper-plane-progress-air-brake-test-v1';
 function cleanProgress(value){
   const v=value&&typeof value==='object'?value:{};
   const owned=['classic',...new Set(Array.isArray(v.owned)?v.owned.filter(id=>id!=='classic'&&Object.hasOwn(SKIN_MAP,id)):[])];
@@ -46,7 +46,7 @@ function cleanProgress(value){
   const n=Number(v.coins);
   return {coins:Number.isFinite(n)?clamp(Math.floor(n),0,999999999):0,owned,equipped:owned.includes(v.equipped)?v.equipped:'classic',upgrades};
 }
-function loadProgress(){try{return cleanProgress(JSON.parse(window.localStorage.getItem(ECON_KEY)||'null'));}catch{return cleanProgress(null);}}
+function loadProgress(){try{return cleanProgress(JSON.parse(window.localStorage.getItem(ECON_KEY)||'null')||{coins:500});}catch{return cleanProgress({coins:500});}}
 function saveProgress(p){try{window.localStorage.setItem(ECON_KEY,JSON.stringify(p));return true;}catch{return false;}}
 function buySkin(p,id){const s=SKIN_MAP[id];if(!Object.hasOwn(SKIN_MAP,id)||p.owned.includes(id)||p.coins<s[2])return false;p.coins-=s[2];p.owned.push(id);p.equipped=id;return true;}
 function buyUpgrade(p,id){const u=UPGRADE_LIST.find(x=>x.id===id);if(!u)return false;const lvl=p.upgrades[id],price=u.prices[lvl];if(price===undefined||p.coins<price)return false;p.coins-=price;p.upgrades[id]++;return true;}
@@ -424,17 +424,17 @@ function fitResultsScale(natural,available){return natural>0?Math.min(1,Math.max
 // UI motion uses presentation-only counters; actual balance and purchases stay synchronous.
 function counterAt(from,to,t){return Math.round(from+(to-from)*easeOutCubic(clamp(t,0,1)));}
 function mountGame(){
- function gameAnalytics(event,properties={}){try{window.SiteAnalytics?.capture(event,{game:'paper_plane',...properties});}catch{}}
+ function gameAnalytics(event,properties={}){}
  const $=id=>document.getElementById(id),frame=$('frame'),stage=$('stage'),canvas=$('canvas'),ctx=canvas.getContext('2d'),intro=$('intro'),hud=$('hud'),scoreEl=$('score'),ring=$('ring'),bestEl=$('best'),over=$('over'),overScore=$('over-score'),overBest=$('over-best'),newBestEl=$('new-best'),retry=$('retry'),wallet=$('wallet-value'),abilities=$('abilities'),collection=$('collection'),collectionGrid=$('collection-grid'),collectionCount=$('collection-count');
  if(!ctx)throw new Error('Canvas unavailable');
  let progress=loadProgress(),G=createState(WORLD_WIDTH,VIEW_HEIGHT,(Date.now()^0x9e3779b9)>>>0),best=loadBest(),isNewBest=false,hold={timer:null,side:0,pointerId:null,key:null},scoreAnim=null,ringAnim=null,offers=[],touches=new Set();
  initRun(G,progress);
- if(typeof PaperPlaneGhostWorld!=='undefined')ghostWorld=new PaperPlaneGhostWorld();
+ // Offline QA: no ghost connection.
  const pilotForm=$('pilot-form'),pilotInput=$('pilot-name'),pilotFooter=$('pilot-footer'),pilotDisplay=$('pilot-display'),pilotEdit=$('pilot-edit');
  let pilotName=ghostWorld?.name||loadLocalPilotName();
- function loadLocalPilotName(){try{return safePilotName(localStorage.getItem('paper-plane-pilot-name-v1'));}catch{return '';}}
+ function loadLocalPilotName(){try{return safePilotName(localStorage.getItem('paper-plane-pilot-air-brake-test-v1'));}catch{return '';}}
  function safePilotName(value){return typeof cleanPilotName==='function'?cleanPilotName(value,''):Array.from(String(value||'').trim()).slice(0,16).join('');}
- function storePilotName(value){const name=safePilotName(value);if(!name)return false;pilotName=ghostWorld?ghostWorld.setName(name):name;try{localStorage.setItem('paper-plane-pilot-name-v1',pilotName);}catch{}renderPilotName();return !!pilotName;}
+ function storePilotName(value){const name=safePilotName(value);if(!name)return false;pilotName=ghostWorld?ghostWorld.setName(name):name;try{localStorage.setItem('paper-plane-pilot-air-brake-test-v1',pilotName);}catch{}renderPilotName();return !!pilotName;}
  function renderPilotName(){pilotDisplay.textContent=pilotName||'Set pilot name';}
  function closePilot(){pilotInput.blur();pilotForm.hidden=true;pilotInput.value=pilotName;}
  function savePilotName(){if(!storePilotName(pilotInput.value)){pilotInput.setCustomValidity('Choose a name first.');pilotInput.reportValidity();return;}closePilot();}
@@ -444,8 +444,8 @@ function mountGame(){
  pilotForm.addEventListener('click',e=>{if(e.target===pilotForm)closePilot();});
  pilotForm.addEventListener('submit',e=>{e.preventDefault();savePilotName();});
  renderPilotName();
- const rankClient=typeof PaperPlaneRank!=='undefined'?new PaperPlaneRank():null,rankModal=$('ranking');let rankPeriod='all',rankEpoch=0,rankSession=null,rankResultEpoch=0,rankPending=null,recordRank=null,recordView=false,recordSettled=false;
- const recordKey='paper-plane-pending-name-v1',recordBanner=$('rank-record'),recordStatus=$('rank-record-status'),recordForm=$('rank-name-form'),recordInput=$('rank-name-input'),recordContinue=$('rank-continue'),rankClose=$('rank-close');
+ const rankClient=null,rankModal=$('ranking');let rankPeriod='all',rankEpoch=0,rankSession=null,rankResultEpoch=0,rankPending=null,recordRank=null,recordView=false,recordSettled=false;
+ const recordKey='paper-plane-pending-air-brake-test-v1',recordBanner=$('rank-record'),recordStatus=$('rank-record-status'),recordForm=$('rank-name-form'),recordInput=$('rank-name-input'),recordContinue=$('rank-continue'),rankClose=$('rank-close');
  function rememberRecord(record){try{localStorage.setItem(recordKey,JSON.stringify({score:record.score,skin:record.skin,run:record.session?.run||null}));}catch{}}
  function forgetRecord(){try{localStorage.removeItem(recordKey);}catch{}}
  function restoreRecord(){try{const p=JSON.parse(localStorage.getItem(recordKey)||'null');if(!p||!Number.isSafeInteger(p.score)||p.score<=0)return null;const run=typeof p.run==='string'&&/^[0-9a-f-]{36}$/i.test(p.run)?p.run:null;return {score:p.score,skin:Object.hasOwn(SKIN_MAP,p.skin)?p.skin:'classic',session:run?{run,started:Promise.resolve({ok:true})}:null,before:readPreviousRank(),result:null};}catch{return null;}}
@@ -520,7 +520,7 @@ function mountGame(){
  recordForm.addEventListener('submit',e=>{e.preventDefault();if(!recordView||!recordRank)return;if(!storePilotName(recordInput.value)){recordInput.setCustomValidity('Choose a name first.');recordInput.reportValidity();return;}recordInput.blur();sfx.resume();forgetRecord();updateRecordControls();revealRecord();});
  recordContinue.addEventListener('click',closeRanking);
  for(const id of ['ready-ranking','over-ranking','result-rank'])$(id).addEventListener('click',()=>openRanking());rankClose.addEventListener('click',closeRanking);rankModal.addEventListener('click',e=>{if(e.target===rankModal)closeRanking();const b=e.target.closest('[data-period]');if(b&&!recordView){rankPeriod=b.dataset.period;loadRanking();}});
- function submitRank(Gc){const session=rankSession;rankSession=null;const run={session,skin:Gc.skin,score:Gc.score};recordRank=null;if(isNewBest){recordRank={...run,before:readPreviousRank(),result:null};if(pilotName)beginRecordSubmission(recordRank);else{rememberRecord(recordRank);$('result-rank-text').textContent='GLOBAL RANK · ADD YOUR NAME';}return;}if(pilotName)sendRank(run,pilotName);else{$('result-rank-text').textContent='GLOBAL RANK · SET A NAME';rankPending=null;}}
+ function submitRank(Gc){rankSession=null;recordRank=null;}
 
  const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
  const motion=new WeakMap(),counters=new Map();
@@ -745,7 +745,7 @@ function mountGame(){
      if(crashed){crash(Gc);ghostWorld?.publish(Gc,now,'death');updateHud();}
    }else if(Gc.phase==='crashed'){
      if(Gc.crashElapsed<IMPACT_DURATION){Gc.crashElapsed+=dt;for(const fr of Gc.fragments){fr.x+=fr.vx*dt;fr.y+=fr.vy*dt;fr.vx*=.94;fr.vy*=.94;fr.rot+=fr.vr*dt;}for(const c of Gc.coinFx)c.t+=dt;Gc.coinFx=Gc.coinFx.filter(c=>c.t<.28);}
-     else if(!Gc.overShown){Gc.overShown=true;Gc.impactFx=null;setPhase('over');if(isNewBest){sfx.best();openRanking(true);}}
+     else if(!Gc.overShown){Gc.overShown=true;Gc.impactFx=null;setPhase('over');if(isNewBest)sfx.best();}
    }
    if(ghostWorld){ghostWorld.tick(Gc,now);const status=$('ghost-status'),n=ghostWorld.store.peers.size;const label=ghostWorld.mode==='online'?'● '+(n+1)+' ONLINE':ghostWorld.mode==='local'?'LOCAL TEST · '+(n+1)+' TAB'+(n?'S':''):ghostWorld.mode==='connecting'?'CONNECTING…':'OFFLINE';if(status.textContent!==label)status.textContent=label;}
    drawScene(ctx,Gc);
@@ -780,6 +780,6 @@ function mountGame(){
  stage.style.setProperty('--shadow-x',d.x+'px');stage.style.setProperty('--shadow-y',d.y+'px');stage.style.setProperty('--shadow-clip',shadowClip(d.x,d.y));
 
  resize();if(window.ResizeObserver){new ResizeObserver(resize).observe(frame);new ResizeObserver(fitResults).observe(over.querySelector('.over-inner'));}else window.addEventListener('resize',resize);
- setPhase('ready');if(!pilotName){recordRank=restoreRecord();if(recordRank)openRanking(true);}else forgetRecord();requestAnimationFrame(loop);
+ setPhase('ready');requestAnimationFrame(loop);
 }
 if(typeof document!=='undefined')mountGame();
