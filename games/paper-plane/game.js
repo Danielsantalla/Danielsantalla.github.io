@@ -60,11 +60,16 @@ function skinLayers(s){
   if(id==='fishbone')out[0].stroke='none';
   return out;
 }
-// Match the UI's 4px stipple in stage units, regardless of icon viewBox scale.
+// Draw the shadow at the displayed icon size: the same 4-unit tile as
+// the UI, with the game shadow's offset. Only the artwork is scaled.
 const skinPreviewSize=Object.freeze({shop:38,collection:32,rank:27});
 let svgSerial=0;
-function skinSvg(id,displaySize=skinPreviewSize.shop){const tileSize=4*56/displaySize;const s=SKIN_MAP[id]||SKINS[0],clip='skinClip'+(++svgSerial),layers=skinLayers(s).map(l=>'<path d="'+l.d+'" fill="'+l.fill+'" stroke="'+l.stroke+'" stroke-width="'+l.width+'"/>').join('');
-return '<svg aria-hidden="true" viewBox="0 0 56 56" xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="'+clip+'"><path d="'+s[5]+'"/></clipPath><pattern id="'+clip+'Shadow" width="'+tileSize+'" height="'+tileSize+'" viewBox="0 0 4 4" patternUnits="userSpaceOnUse"><path d="M0 0h1.5v1.5H0zM2 2h1.5v1.5H2z" fill="#555" shape-rendering="crispEdges"/></pattern></defs><path d="'+s[5]+'" fill="url(#'+clip+'Shadow)" class="skin-shadow" transform="'+shadowPreviewTransform()+'"/><g transform="translate(4 4)" stroke-linejoin="round" stroke-linecap="round"><path d="'+s[5]+'" fill="'+s[3]+'"/><g clip-path="url(#'+clip+')">'+layers+'</g><path d="'+s[5]+'" fill="none" stroke="#111" stroke-width="2.8"/></g></svg>';}
+function skinSvg(id,displaySize=skinPreviewSize.shop){
+ const k=displaySize/56,s=SKIN_MAP[id]||SKINS[0],clip='skinClip'+(++svgSerial),shadow=clip+'Shadow',mask=clip+'Silhouette',d=shadowOffset();
+ const layers=skinLayers(s).map(l=>'<path d="'+l.d+'" fill="'+l.fill+'" stroke="'+l.stroke+'" stroke-width="'+l.width+'"/>').join('');
+ const shadowTransform='translate('+(4*k+d.x)+' '+(4*k+d.y)+') scale('+k+')';
+ return '<svg aria-hidden="true" viewBox="0 0 '+displaySize+' '+displaySize+'" overflow="visible" xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="'+clip+'"><path d="'+s[5]+'"/></clipPath><clipPath id="'+mask+'" clipPathUnits="userSpaceOnUse"><path d="'+s[5]+'" transform="'+shadowTransform+'"/></clipPath><pattern id="'+shadow+'" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 0h1.5v1.5H0zM2 2h1.5v1.5H2z" fill="#555"/></pattern></defs><rect x="-6" y="-6" width="'+(displaySize+12)+'" height="'+(displaySize+12)+'" fill="url(#'+shadow+')" clip-path="url(#'+mask+')" class="skin-shadow"/><g transform="scale('+k+') translate(4 4)" stroke-linejoin="round" stroke-linecap="round"><path d="'+s[5]+'" fill="'+s[3]+'"/><g clip-path="url(#'+clip+')">'+layers+'</g><path d="'+s[5]+'" fill="none" stroke="#111" stroke-width="2.8"/></g></svg>';
+}
 const skinCache={};
 function drawSkin(ctx,id,damaged=false){
   const s=SKIN_MAP[id]||SKINS[0];
@@ -207,7 +212,6 @@ function ledgePath(ctx,x,y,w,h,side,r,kind,dy){const rr=Math.min(r,h/2,w/2);ctx.
    No shadow is part of the collision geometry. */
 const shadowSettings=Object.freeze({x:-4,y:5});
 function shadowOffset(sx=1,sy=sx){return {x:shadowSettings.x*sx,y:shadowSettings.y*sy};}
-function shadowPreviewTransform(){const d=shadowOffset(5/6,6/7);return 'translate('+(4+d.x)+' '+(4+d.y)+')';}
 // Clip out the area covered by each UI card, leaving only the exposed offset silhouette.
 function shadowClip(x,y){
  const a=Math.abs(x)+'px',b=Math.abs(y)+'px',r='calc(100% - '+a+')',d='calc(100% - '+b+')';
