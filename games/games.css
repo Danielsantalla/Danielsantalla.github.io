@@ -39,26 +39,24 @@
 .platform-icon{display:block;width:14px;height:14px;flex:none}
 
 
-/* Silent, self-contained cover animation. The title and tagline stay fixed.
-   Each obstacle pair passes the pilot at its matching gap center. */
+/* Decorative flight loop: slow vertical scrolling and continuous sinusoidal turns. */
 .paper-preview-obstacles{opacity:0}
 .paper-preview-pilot,.paper-preview-bank{transform-box:view-box;transform-origin:0 0}
 @media (prefers-reduced-motion:no-preference){
-  .paper-preview-obstacles{opacity:1;animation:paper-cover-scroll 4.8s linear infinite}
-  .paper-preview-pilot{animation:paper-cover-steer 4.8s infinite}
-  .paper-preview-bank{animation:paper-cover-bank 4.8s infinite}
+  .paper-preview-obstacles{opacity:1;animation:paper-cover-scroll 8s linear infinite}
+  .paper-preview-pilot{animation:paper-cover-steer 4s linear infinite}
+  .paper-preview-bank{animation:paper-cover-bank 4s linear infinite}
 }
-@keyframes paper-cover-scroll{from{transform:translateY(0)}to{transform:translateY(-480px)}}
+@keyframes paper-cover-scroll{from{transform:translateY(0)}to{transform:translateY(-720px)}}
 @keyframes paper-cover-steer{
-  0%,11%,45%,50%,61%,95%,100%{transform:translate(250px,198px)}
-  23%,33%,73%,83%{transform:translate(350px,198px)}
+  0%,100%{transform:translate(235px,216px);animation-timing-function:cubic-bezier(.37,0,.63,1)}
+  50%{transform:translate(365px,216px);animation-timing-function:cubic-bezier(.37,0,.63,1)}
 }
 @keyframes paper-cover-bank{
-  0%,11%,23%,33%,45%,50%,61%,73%,83%,95%,100%{transform:rotate(0deg)}
-  17%,67%{transform:rotate(-24deg)}
-  39%,89%{transform:rotate(24deg)}
+  0%,50%,100%{transform:rotate(0deg);animation-timing-function:ease-out}
+  25%{transform:rotate(-34deg);animation-timing-function:ease-in}
+  75%{transform:rotate(34deg);animation-timing-function:ease-in}
 }
 @media (prefers-reduced-motion:reduce){
   .paper-preview-obstacles{display:none}
-  .paper-preview-pilot{animation:none}
 }
