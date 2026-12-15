@@ -484,7 +484,7 @@ function mountGame(){
      // The rank counter uses the same easing/duration. Play a short tick only
      // when the displayed position improves, with a cap for large jumps.
      const pos=Number(fx.row.querySelector('.rank-pos').textContent);
-     if(fx.climbing&&Number.isFinite(pos)&&pos<fx.lastRank&&elapsed<850&&now-fx.lastTick>=75&&fx.ticks<6){
+     if(!reduced&&fx.climbing&&Number.isFinite(pos)&&pos<fx.lastRank&&elapsed<850&&now-fx.lastTick>=75&&fx.ticks<6){
        fx.lastRank=pos;fx.lastTick=now;fx.ticks++;sfx.rankStep((fx.oldRank-pos)/(fx.oldRank-fx.newRank));
      }
      if(elapsed>=850||reduced){
