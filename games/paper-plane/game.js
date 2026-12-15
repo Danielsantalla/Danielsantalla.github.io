@@ -60,9 +60,11 @@ function skinLayers(s){
   if(id==='fishbone')out[0].stroke='none';
   return out;
 }
+// Match the UI's 4px stipple in stage units, regardless of icon viewBox scale.
+const skinPreviewSize=Object.freeze({shop:38,collection:32,rank:27});
 let svgSerial=0;
-function skinSvg(id){const s=SKIN_MAP[id]||SKINS[0],clip='skinClip'+(++svgSerial),layers=skinLayers(s).map(l=>'<path d="'+l.d+'" fill="'+l.fill+'" stroke="'+l.stroke+'" stroke-width="'+l.width+'"/>').join('');
-return '<svg aria-hidden="true" viewBox="0 0 56 56" xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="'+clip+'"><path d="'+s[5]+'"/></clipPath><pattern id="'+clip+'Shadow" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 0h1.5v1.5H0zM2 2h1.5v1.5H2z" fill="#555"/></pattern></defs><path d="'+s[5]+'" fill="url(#'+clip+'Shadow)" class="skin-shadow" transform="'+shadowPreviewTransform()+'"/><g transform="translate(4 4)" stroke-linejoin="round" stroke-linecap="round"><path d="'+s[5]+'" fill="'+s[3]+'"/><g clip-path="url(#'+clip+')">'+layers+'</g><path d="'+s[5]+'" fill="none" stroke="#111" stroke-width="2.8"/></g></svg>';}
+function skinSvg(id,displaySize=skinPreviewSize.shop){const tileSize=4*56/displaySize;const s=SKIN_MAP[id]||SKINS[0],clip='skinClip'+(++svgSerial),layers=skinLayers(s).map(l=>'<path d="'+l.d+'" fill="'+l.fill+'" stroke="'+l.stroke+'" stroke-width="'+l.width+'"/>').join('');
+return '<svg aria-hidden="true" viewBox="0 0 56 56" xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="'+clip+'"><path d="'+s[5]+'"/></clipPath><pattern id="'+clip+'Shadow" width="'+tileSize+'" height="'+tileSize+'" viewBox="0 0 4 4" patternUnits="userSpaceOnUse"><path d="M0 0h1.5v1.5H0zM2 2h1.5v1.5H2z" fill="#555" shape-rendering="crispEdges"/></pattern></defs><path d="'+s[5]+'" fill="url(#'+clip+'Shadow)" class="skin-shadow" transform="'+shadowPreviewTransform()+'"/><g transform="translate(4 4)" stroke-linejoin="round" stroke-linecap="round"><path d="'+s[5]+'" fill="'+s[3]+'"/><g clip-path="url(#'+clip+')">'+layers+'</g><path d="'+s[5]+'" fill="none" stroke="#111" stroke-width="2.8"/></g></svg>';}
 const skinCache={};
 function drawSkin(ctx,id,damaged=false){
   const s=SKIN_MAP[id]||SKINS[0];
@@ -433,7 +435,7 @@ function mountGame(){
  function forgetRecord(){try{localStorage.removeItem(recordKey);}catch{}}
  function restoreRecord(){try{const p=JSON.parse(localStorage.getItem(recordKey)||'null');if(!p||!Number.isSafeInteger(p.score)||p.score<=0)return null;const run=typeof p.run==='string'&&/^[0-9a-f-]{36}$/i.test(p.run)?p.run:null;return {score:p.score,skin:Object.hasOwn(SKIN_MAP,p.skin)?p.skin:'classic',session:run?{run,started:Promise.resolve({ok:true})}:null,before:readPreviousRank(),result:null};}catch{return null;}}
  function readPreviousRank(){return rankClient?rankClient.read('all').catch(()=>null):Promise.resolve(null);}
- function rankRow(item){const row=document.createElement('div');row.className='rank-row'+(item.you?' is-you':'');const pos=document.createElement('span');pos.className='rank-pos';pos.textContent=String(item.rank).padStart(2,'0');const art=document.createElement('span');art.className='rank-art';art.innerHTML=skinSvg(Object.hasOwn(SKIN_MAP,item.skin)?item.skin:'classic');const name=document.createElement('span');name.className='rank-name';name.textContent=item.name+(item.you?' · YOU':'');const score=document.createElement('span');score.className='rank-score';score.textContent=formatScore(item.score);row.append(pos,art,name,score);return row;}
+ function rankRow(item){const row=document.createElement('div');row.className='rank-row'+(item.you?' is-you':'');const pos=document.createElement('span');pos.className='rank-pos';pos.textContent=String(item.rank).padStart(2,'0');const art=document.createElement('span');art.className='rank-art';art.innerHTML=skinSvg(Object.hasOwn(SKIN_MAP,item.skin)?item.skin:'classic',skinPreviewSize.rank);const name=document.createElement('span');name.className='rank-name';name.textContent=item.name+(item.you?' · YOU':'');const score=document.createElement('span');score.className='rank-score';score.textContent=formatScore(item.score);row.append(pos,art,name,score);return row;}
  function rankMessage(el,message){el.replaceChildren();const m=document.createElement('div');m.className='rank-message';m.textContent=message;el.append(m);}
 
  function showRankRows(data){const rows=$('rank-rows'),me=$('rank-me');rows.replaceChildren();me.replaceChildren();let own=null;for(const item of data.top||[]){const row=rankRow(item);rows.append(row);if(item.you)own=row;}if(!data.top?.length)rankMessage(rows,'No scores yet. Be the first to fly!');if(data.me&&!own){own=rankRow({...data.me,you:true});me.append(own);}else if(!data.me)rankMessage(me,'Complete a flight to enter the ranking.');return own;}
@@ -525,7 +527,7 @@ function mountGame(){
    }).join('');
    $('shop').innerHTML=offers.length?offers.map(id=>{
      const s=SKIN_MAP[id],owned=progress.owned.includes(id);
-     return '<div class="offer">'+skinSvg(id)+'<strong>'+s[1]+'</strong><button class="price" data-buy="'+id+'" '+(owned||progress.coins<s[2]?'disabled':'')+'>'+(owned?'OWNED':coin+s[2])+'</button></div>';
+     return '<div class="offer">'+skinSvg(id,skinPreviewSize.shop)+'<strong>'+s[1]+'</strong><button class="price" data-buy="'+id+'" '+(owned||progress.coins<s[2]?'disabled':'')+'>'+(owned?'OWNED':coin+s[2])+'</button></div>';
    }).join(''):'<div class="shop-complete">ALL SKINS COLLECTED</div>';
    $('offer-label').textContent=offers.length?offers.length+' OFFERS':'COMPLETE';
    updateHud();fitResults();
@@ -533,7 +535,7 @@ function mountGame(){
  function renderCollection(){
    collectionCount.textContent=String(progress.owned.length).padStart(2,'0')+' / 17';
    collectionGrid.innerHTML=SKINS.map(s=>{const owned=progress.owned.includes(s[0]),eq=progress.equipped===s[0];
-     return '<button class="collection-item '+(!owned?'locked':eq?'equipped':'')+'" '+(owned?'data-equip="'+s[0]+'"':'disabled aria-label="Locked skin"')+'>'+(owned?skinSvg(s[0])+'<span>'+(eq?'EQUIPPED':s[1])+'</span>':'<b>?</b>')+'</button>';
+     return '<button class="collection-item '+(!owned?'locked':eq?'equipped':'')+'" '+(owned?'data-equip="'+s[0]+'"':'disabled aria-label="Locked skin"')+'>'+(owned?skinSvg(s[0],skinPreviewSize.collection)+'<span>'+(eq?'EQUIPPED':s[1])+'</span>':'<b>?</b>')+'</button>';
    }).join('');
  }
  function openCollection(){if(!['ready','over'].includes(G.phase)||!rankModal.hidden||!collection.hidden)return;endHold();collectionEpoch++;collectionClosing=false;renderCollection();collection.hidden=false;gameAnalytics('collection_open',{phase:G.phase});animate(collection,[{opacity:0},{opacity:1}],{duration:160});animate(collection.querySelector('.collection-panel'),[{opacity:0,transform:'translateY(12px) scale(.96)'},{opacity:1,transform:'translateY(0) scale(1)'}],{duration:310,easing:spring});collectionGrid.querySelectorAll('.collection-item').forEach((el,i)=>enter(el,35+Math.min(i,14)*13,5,220));}
