@@ -2,7 +2,7 @@ name: Check social integration
 on:
   pull_request:
   push:
-    branches: [social/connect-x-youtube, dev/seo-phase-2, dev/paper-plane-replays]
+    branches: [social/connect-x-youtube, dev/seo-phase-2, dev/paper-plane-replays, dev/paper-plane-replay-self-filter]
 permissions:
   contents: read
 jobs:
