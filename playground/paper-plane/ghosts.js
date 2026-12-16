@@ -3,7 +3,7 @@
  * Public Realtime Broadcast is a cosmetic, untrusted transport, not an authoritative leaderboard.
  * Until configured, BroadcastChannel provides a same-origin, same-browser test only.
  */
-const PAPER_PLANE_REALTIME = Object.freeze({"url":"https://bkjjdprhvyronvaceaui.supabase.co","key":"sb_publishable_u16AAQOvOcdT23Oc-YFAIQ_LA-1aaWI","topic":"paper-plane-dev-ghosts-v1"});
+const PAPER_PLANE_REALTIME = Object.freeze({"url":"https://bkjjdprhvyronvaceaui.supabase.co","key":"sb_publishable_u16AAQOvOcdT23Oc-YFAIQ_LA-1aaWI","topic":"paper-plane-dev-ghosts-v2"});
 const GHOST_TTL=6000,GHOST_DELAY=140,GHOST_LIMIT=32,GHOST_DRAW_LIMIT=12;
 const ghostClamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const PILOT_NAME_KEY='paper-plane-pilot-name-v1';
@@ -16,7 +16,8 @@ function ghostPacket(p){
  if(!p||p.v!==1||typeof p.id!=='string'||!/^[a-zA-Z0-9-]{8,64}$/.test(p.id)||!Number.isSafeInteger(p.seq)||p.seq<0||!Number.isSafeInteger(p.run)||p.run<0)return null;
  if(!['idle','fly','dead','leave'].includes(p.phase)||!['none','hit','death'].includes(p.fx))return null;
  if(![p.x,p.y,p.a,p.score].every(Number.isFinite)||p.x<0||p.x>375||p.y<0||p.y>1e8||p.a<0||p.a>8||!Number.isSafeInteger(p.score)||p.score<0||p.score>1e7||typeof p.skin!=='string'||p.skin.length>24)return null;
- return {v:1,id:p.id,seq:p.seq,run:p.run,phase:p.phase,fx:p.fx,x:p.x,y:p.y,a:p.a,skin:p.skin,score:p.score,name:cleanPilotName(p.name)};
+ if(!PAPER_PLANE_REPLAY_SEEDS.includes(p.seed))return null;
+ return {v:1,seed:p.seed,id:p.id,seq:p.seq,run:p.run,phase:p.phase,fx:p.fx,x:p.x,y:p.y,a:p.a,skin:p.skin,score:p.score,name:cleanPilotName(p.name)};
 }
 class GhostPeers{
  constructor(id){this.id=id;this.peers=new Map();}
@@ -27,7 +28,7 @@ class GhostPeers{
   if(!peer&&this.peers.size>=GHOST_LIMIT)return false;
   const reset=!peer||peer.run!==p.run||peer.phase==='idle'||now-peer.last>900;
   if(reset){peer={id:p.id,run:p.run,samples:[],last:now,seq:-1,phase:p.phase,fx:null};this.peers.set(p.id,peer);}
-  peer.seq=p.seq;peer.last=now;peer.phase=p.phase;peer.skin=p.skin;peer.score=p.score;peer.name=p.name;
+  peer.seed=p.seed;peer.seq=p.seq;peer.last=now;peer.phase=p.phase;peer.skin=p.skin;peer.score=p.score;peer.name=p.name;
   peer.samples.push({x:p.x,y:p.y,a:p.a,t:now});if(peer.samples.length>8)peer.samples.shift();
   if(p.fx!=='none')peer.fx={type:p.fx,x:p.x,y:p.y,start:now,seq:p.seq};
   return true;
@@ -40,10 +41,10 @@ class GhostPeers{
   const f=a===b?0:ghostClamp((t-a.t)/Math.max(1,b.t-a.t),0,1);
   return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,a:a.a+(b.a-a.a)*f};
  }
- visible(cameraY,height,now){
+ visible(cameraY,height,now,seed){
   this.prune(now);const list=[];
   for(const p of this.peers.values()){
-   if(p.phase==='idle')continue;
+   if(p.phase==='idle'||(seed!==undefined&&p.seed!==seed))continue;
    const pos=this.sample(p,now);if(!pos)continue;
    if(p.phase==='dead'&&(!p.fx||now-p.fx.start>700))continue;
    if(pos.y<cameraY-70||pos.y>cameraY+height+70)continue;
@@ -81,7 +82,7 @@ class PaperPlaneGhostWorld{
  nextRun(){this.run++;this.lastSend=-Infinity;}
  publish(g,now,fx='none',forcedPhase){
   const phase=forcedPhase||(['playing','starting'].includes(g.phase)?'fly':g.phase==='crashed'?'dead':'idle');
-  const packet={v:1,id:this.id,seq:++this.seq,run:this.run,phase,fx,x:ghostClamp(g.planeX,0,375),y:ghostClamp(g.planeY,0,1e8),a:g.angleIndex,skin:g.skin||'classic',score:g.score,name:this.name||'Pilot'};
+  const packet={v:1,seed:g.seed,id:this.id,seq:++this.seq,run:this.run,phase,fx,x:ghostClamp(g.planeX,0,375),y:ghostClamp(g.planeY,0,1e8),a:g.angleIndex,skin:g.skin||'classic',score:g.score,name:this.name||'Pilot'};
   this.lastPacket=packet;this.lastSend=now;
   if(this.local){try{this.local.postMessage(packet);}catch{}}
   if(this.connected&&this.ws?.bufferedAmount<16000)this.wire('realtime:'+this.config.topic,'broadcast',{type:'broadcast',event:'pilot',payload:packet},this.joinRef);
@@ -98,4 +99,95 @@ class PaperPlaneGhostWorld{
   if(now-this.lastSend>=(active?100:1500)&&g.phase!=='crashed')this.publish(g,now);
  }
  leave(g,now){if(this.connected)this.publish(g,now,'none','leave');}
+}
+
+
+// Real, cosmetic recordings only. No fabricated pilots or ranking writes.
+// Three rotating tracks keep geometry compatible; version the table if generation changes.
+const PAPER_PLANE_REPLAY_SEEDS=Object.freeze([17391,48127,92653]);
+function paperPlaneReplaySeed(day=Math.floor(Date.now()/86400000)){
+ return PAPER_PLANE_REPLAY_SEEDS[((day%3)+3)%3];
+}
+const REPLAY_MAX_MS=180000,REPLAY_SAMPLE_MS=100,REPLAY_CACHE='paper-plane-real-replays-v1';
+function parsePaperPlaneReplay(r,seed){
+ if(!r||r.seed!==seed||typeof r.id!=='string'||!/^[0-9a-f-]{36}$/i.test(r.id)||typeof r.skin!=='string'||! /^[a-zA-Z0-9_-]{1,24}$/.test(r.skin)||!Number.isSafeInteger(r.score)||r.score<0||r.score>10000||!Array.isArray(r.frames)||r.frames.length<2||r.frames.length>1802)return null;
+ let last=-1,previousY=-1;
+ for(let i=0;i<r.frames.length;i++){
+  const f=r.frames[i];
+  if(!Array.isArray(f)||f.length!==5||!f.every(Number.isFinite)||!Number.isInteger(f[0])||f[0]<=last||f[0]>REPLAY_MAX_MS||f[1]<0||f[1]>375||f[2]<0||f[2]>1e6||f[2]<previousY||f[3]<0||f[3]>8||![0,1,2].includes(f[4])||(f[4]===2&&i!==r.frames.length-1))return null;
+  last=f[0];previousY=f[2];
+ }
+ if(r.frames[0][0]!==0||r.frames.at(-1)[4]!==2||last<400)return null;
+ return {id:r.id,seed:r.seed,skin:r.skin,score:r.score,frames:r.frames};
+}
+class PaperPlaneReplayWorld{
+ constructor(seed,config=PAPER_PLANE_REALTIME){
+  this.seed=seed;this.config=config;this.pool=[];this.active=[];this.clock=0;this.recording=null;this.lastFetch=-Infinity;this.fetching=false;
+  this.readLocal();this.refresh();
+ }
+ readLocal(){
+  try{const rows=JSON.parse(localStorage.getItem(REPLAY_CACHE)||'[]');if(Array.isArray(rows))this.add(rows);}catch{}
+ }
+ add(rows){
+  const map=new Map(this.pool.map(r=>[r.id,r]));
+  for(const row of rows){const r=parsePaperPlaneReplay(row,this.seed);if(r){map.delete(r.id);map.set(r.id,r);}}
+  this.pool=Array.from(map.values()).slice(-12);
+ }
+ async refresh(force=false){
+  if(this.fetching||(!force&&performance.now()-this.lastFetch<30000))return;
+  this.fetching=true;this.lastFetch=performance.now();
+  try{
+   const url=this.config.url+'/rest/v1/paper_plane_replays_v1?select=id,seed,skin,score,frames&seed=eq.'+this.seed+'&order=created_at.desc&limit=8';
+   const res=await fetch(url,{headers:{apikey:this.config.key},signal:AbortSignal.timeout?AbortSignal.timeout(6000):undefined});
+   if(res.ok){const rows=await res.json();if(Array.isArray(rows))this.add(rows.reverse());}
+  }catch{}finally{this.fetching=false;}
+ }
+ start(g){
+  this.clock=0;
+  // Shuffle actual runs, then stagger their launches by a few tenths of a second.
+  const pool=this.pool.slice();
+  for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
+  this.active=pool.slice(0,3).map((r,i)=>({r,delay:180+i*340+Math.random()*170,index:0,lastFxIndex:-1,fx:null}));
+  const id=globalThis.crypto?.randomUUID?.();
+  this.recording=id?{id,seed:this.seed,skin:g.skin||'classic',score:0,frames:[]}:null;
+  this.capture(g,0,true);this.refresh();
+ }
+ advance(dt){this.clock+=dt*1000;}
+ capture(g,fx=0,force=false){
+  const r=this.recording;if(!r)return;
+  const t=Math.round(this.clock),last=r.frames.at(-1);
+  if(t>REPLAY_MAX_MS||r.frames.length>=1802){this.recording=null;return;}
+  if(!force&&!fx&&last&&t-last[0]<REPLAY_SAMPLE_MS)return;
+  const f=[t,Math.round(g.planeX*10)/10,Math.round(g.planeY*10)/10,g.angleIndex,fx];
+  if(last&&t===last[0]){f[4]=Math.max(f[4],last[4]);r.frames[r.frames.length-1]=f;}
+  else r.frames.push(f);
+ }
+ finish(g){
+  this.capture(g,2,true);const r=this.recording;this.recording=null;if(!r)return;
+  r.score=g.score;if(!parsePaperPlaneReplay(r,this.seed))return;
+  this.add([r]);
+  try{
+   let rows=JSON.parse(localStorage.getItem(REPLAY_CACHE)||'[]');if(!Array.isArray(rows))rows=[];
+   rows=rows.filter(x=>x?.id!==r.id&&PAPER_PLANE_REPLAY_SEEDS.includes(x?.seed));
+   rows.push(r);const keep=PAPER_PLANE_REPLAY_SEEDS.flatMap(s=>rows.filter(x=>x.seed===s).slice(-4));
+   localStorage.setItem(REPLAY_CACHE,JSON.stringify(keep));
+  }catch{}
+  // Failure never affects the game; this run remains available locally.
+  fetch(this.config.url+'/rest/v1/paper_plane_replays_v1',{method:'POST',headers:{apikey:this.config.key,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify(r),keepalive:JSON.stringify(r).length<55000}).catch(()=>{});
+ }
+ visible(g,now){
+  const result=[];
+  for(const a of this.active){
+   const t=this.clock-a.delay,fs=a.r.frames,end=fs.at(-1)[0];if(t<0||t>end+550)continue;
+   while(a.index+1<fs.length&&fs[a.index+1][0]<=t){
+    a.index++;const f=fs[a.index];if(f[4]){a.fx={type:f[4]===2?'death':'hit',x:f[1],y:f[2],time:f[0]};}
+   }
+   const p=fs[a.index],q=fs[Math.min(a.index+1,fs.length-1)],k=p===q?0:ghostClamp((t-p[0])/(q[0]-p[0]),0,1);
+   const pos={x:p[1]+(q[1]-p[1])*k,y:p[2]+(q[2]-p[2])*k,a:p[3]+(q[3]-p[3])*k};
+   if(pos.y<g.cameraY-70||pos.y>g.cameraY+g.H+70)continue;
+   const fx=a.fx?{...a.fx,start:now-(t-a.fx.time)}:null;
+   result.push({pos,peer:{id:a.r.id,phase:t>=end?'dead':'fly',skin:a.r.skin,name:'Replay',last:now,fx,replay:true}});
+  }
+  return result;
+ }
 }

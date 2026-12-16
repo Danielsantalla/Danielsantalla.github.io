@@ -1,0 +1,20 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const source=fs.readFileSync(require('node:path').join(__dirname,'../playground/paper-plane/ghosts.js'),'utf8');
+const context=vm.createContext({performance:{now:()=>1000},Math,Date,AbortSignal,fetch:async()=>({ok:true,json:async()=>[]}),localStorage:{getItem:()=>null,setItem:()=>{}},crypto:{randomUUID:()=> '00000000-0000-4000-8000-000000000001'}});
+vm.runInContext(source,context);
+vm.runInContext(`
+const r={id:'00000000-0000-4000-8000-000000000002',seed:17391,skin:'classic',score:1,frames:[[0,180,0,4,0],[500,180,120,4,0],[1000,200,240,5,2]]};
+if(!parsePaperPlaneReplay(r,17391)||parsePaperPlaneReplay(r,48127))throw Error('seed validation');
+if(parsePaperPlaneReplay({...r,frames:[[0,180,0,4,0],[500,180,120,4,0]]},17391))throw Error('incomplete replay accepted');
+const w=new PaperPlaneReplayWorld(17391);w.add([r,r]);if(w.pool.length!==1)throw Error('dedup');
+w.start({planeX:187.5,planeY:0,angleIndex:4,skin:'classic'});
+w.active[0].delay=0;w.clock=750;
+const g={cameraY:0,H:550};let v=w.visible(g,1000);
+if(v.length!==1||v[0].pos.x!==190||!v[0].peer.replay)throw Error('interpolation');
+w.clock=1100;v=w.visible(g,1350);
+if(v[0].peer.phase!=='dead'||v[0].peer.fx.type!=='death')throw Error('death replay');
+w.clock=1600;if(w.visible(g,1850).length)throw Error('death expiry');
+w.clock=500;w.finish({planeX:200,planeY:150,angleIndex:5,score:1});
+if(w.pool.length!==2)throw Error('recording not saved locally');
+`,context);
+console.log('Replay validation, interpolation, death, deduplication and capture passed');
