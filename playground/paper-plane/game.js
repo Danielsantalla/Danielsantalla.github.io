@@ -173,8 +173,8 @@ function coinClear(G,x,y,r=11){
   for(const f of G.floors){for(const b of f.rects){
     let x0=b.x,x1=b.x+b.w,y0=f.y+(b.dy||0),y1=y0+(b.h||f.thickness);
     if(b.poly?.length){x0=Math.min(...b.poly.map(p=>p.x));x1=Math.max(...b.poly.map(p=>p.x));y0=f.y+Math.min(...b.poly.map(p=>p.y));y1=f.y+Math.max(...b.poly.map(p=>p.y));}
-    if(y+r<y0||y-r>y1)continue;
-    const amp=Math.abs(f.moveAmp||0);if(x+r>=x0-amp&&x-r<=x1+amp)return false;
+    const pad=spikeCoverage(f.checkpointIndex)>0?SPIKE_DEPTH:0;if(y+r<y0-pad||y-r>y1+pad)continue;
+    const amp=Math.abs(f.moveAmp||0);if(x+r>=x0-amp-pad&&x-r<=x1+amp+pad)return false;
   }}return true;
 }
 function genCoins(G){
@@ -363,7 +363,51 @@ function planeCorners(G){const deg=-90+G.angleIndex*22.5,a=deg*Math.PI/180,dx=Ma
 function project(pts,ax,ay){let mn=Infinity,mx=-Infinity;for(const p of pts){const d=p.x*ax+p.y*ay;if(d<mn)mn=d;if(d>mx)mx=d;}return{mn,mx};}
 function polyPolyHit(corners,poly,dirX,dirY,perpX,perpY){const axes=[[dirX,dirY],[perpX,perpY]];for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length];axes.push([-(b.y-a.y),b.x-a.x]);}for(const[ax,ay]of axes){const p=project(corners,ax,ay),q=project(poly,ax,ay);if(p.mx<q.mn||q.mx<p.mn)return false;}return true;}
 function polyRectHit(corners,rx,ry,rw,rh,dirX,dirY,perpX,perpY){const rectPts=[{x:rx,y:ry},{x:rx+rw,y:ry},{x:rx,y:ry+rh},{x:rx+rw,y:ry+rh}],axes=[[dirX,dirY],[perpX,perpY],[1,0],[0,1]];for(const[ax,ay]of axes){const a=project(corners,ax,ay),b=project(rectPts,ax,ay);if(a.mx<b.mn||b.mx<a.mn)return false;}return true;}
-function checkCollision(G){const corners=planeCorners(G);for(const c of corners){if(c.x<G.wallL+0.5||c.x>G.wallR-0.5)return true;}const deg=(-90+G.angleIndex*22.5)*Math.PI/180,dirX=Math.sin(deg),dirY=Math.cos(deg),perpX=Math.cos(deg),perpY=-Math.sin(deg);for(const f of G.floors){let top=f.y,bottom=f.y+f.thickness;for(const r of f.rects){top=Math.min(top,f.y+(r.dy||0));bottom=Math.max(bottom,f.y+(r.dy||0)+(r.h||f.thickness));}if(top>G.planeY+30||bottom<G.planeY-30)continue;const off=floorOffset(f,G.elapsed);for(const r of f.rects){const rx=clamp(r.x+off,G.wallL,G.wallR-r.w);if(r.poly){const delta=rx-r.x,poly=r.poly.map(p=>({x:p.x+delta,y:f.y+p.y}));if(polyPolyHit(corners,poly,dirX,dirY,perpX,perpY))return true;}else if(polyRectHit(corners,rx,f.y+(r.dy||0),r.w,r.h||f.thickness,dirX,dirY,perpX,perpY))return true;}}return false;}
+// Independent seeded decoration: never consume the layout/replay RNG.
+const SPIKE_DEPTH=8,SPIKE_PITCH=12,spikeCache=new WeakMap();
+function spikeCoverage(index){return clamp((index-69)/81,0,1);}
+function floorSpikes(G,f){
+  const coverage=spikeCoverage(f.checkpointIndex);if(!coverage)return [];
+  if(spikeCache.has(f))return spikeCache.get(f);
+  const rng=mulberry32((G.seed^Math.imul(f.checkpointIndex+1,0x9e3779b1))>>>0),all=[];
+  for(const r of f.rects){
+    if(r.w<=0)continue;
+    const y=r.dy||0,h=r.h||f.thickness,poly=r.poly||[{x:r.x,y},{x:r.x+r.w,y},{x:r.x+r.w,y:y+h},{x:r.x,y:y+h}];
+    const area=poly.reduce((sum,a,i)=>{const b=poly[(i+1)%poly.length];return sum+a.x*b.y-b.x*a.y;},0);
+    for(let i=0;i<poly.length;i++){
+      const a=poly[i],b=poly[(i+1)%poly.length],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);if(len<.01)continue;
+      const nx=Math.sign(area)*dy/len,ny=-Math.sign(area)*dx/len;
+      // Outside the playable corridor and buried tunnel joins are not exposed edges.
+      if((Math.abs(a.x-G.wallL)<.01&&Math.abs(b.x-G.wallL)<.01)||(Math.abs(a.x-G.wallR)<.01&&Math.abs(b.x-G.wallR)<.01))continue;
+      if(sectionOf(f.checkpointIndex)===7&&Math.abs(dy)<.01&&((a.y<0&&f.checkpointIndex%10!==0)||(a.y>f.thickness&&!f.tunnelExit)))continue;
+      const count=Math.max(1,Math.ceil(len/SPIKE_PITCH));
+      for(let j=0;j<count;j++){
+        const t=j/count,u=(j+1)/count,m=(t+u)/2,tipX=a.x+dx*m+nx*SPIKE_DEPTH,tipY=a.y+dy*m+ny*SPIKE_DEPTH;
+        if(tipX<G.wallL||tipX>G.wallR)continue;
+        all.push({r,poly:[{x:a.x+dx*t,y:a.y+dy*t},{x:tipX,y:tipY},{x:a.x+dx*u,y:a.y+dy*u}],order:rng()});
+      }
+    }
+  }
+  all.sort((a,b)=>a.order-b.order);
+  const selected=all.slice(0,Math.ceil(all.length*coverage));spikeCache.set(f,selected);return selected;
+}
+function spikeWorld(G,f,sp,off){const r=sp.r,shift=clamp(r.x+off,G.wallL,G.wallR-r.w)-r.x;return sp.poly.map(p=>({x:p.x+shift,y:f.y+p.y}));}
+function spikeHit(corners,poly){
+  // SAT using all actual diamond and triangle edge normals.
+  for(const pts of [corners,poly])for(let i=0;i<pts.length;i++){
+    const a=pts[i],b=pts[(i+1)%pts.length],ax=-(b.y-a.y),ay=b.x-a.x,p=project(corners,ax,ay),q=project(poly,ax,ay);
+    if(p.mx<q.mn||q.mx<p.mn)return false;
+  }return true;
+}
+function drawSpikes(ctx,G){
+  ctx.save();ctx.fillStyle='#E8212E';ctx.strokeStyle='#111';ctx.lineWidth=0.8;
+  for(const f of G.floors){if(!spikeCoverage(f.checkpointIndex)||f.y>G.cameraY+G.H+80||floorBottom(f)<G.cameraY-20)continue;
+    const off=floorOffset(f,G.elapsed);ctx.beginPath();
+    for(const sp of floorSpikes(G,f)){const p=spikeWorld(G,f,sp,off);ctx.moveTo(p[0].x,p[0].y-G.cameraY);ctx.lineTo(p[1].x,p[1].y-G.cameraY);ctx.lineTo(p[2].x,p[2].y-G.cameraY);ctx.closePath();}
+    ctx.fill();ctx.stroke();
+  }ctx.restore();
+}
+function checkCollision(G){const corners=planeCorners(G);for(const c of corners){if(c.x<G.wallL+0.5||c.x>G.wallR-0.5)return true;}const deg=(-90+G.angleIndex*22.5)*Math.PI/180,dirX=Math.sin(deg),dirY=Math.cos(deg),perpX=Math.cos(deg),perpY=-Math.sin(deg);for(const f of G.floors){let top=f.y,bottom=f.y+f.thickness;for(const r of f.rects){top=Math.min(top,f.y+(r.dy||0));bottom=Math.max(bottom,f.y+(r.dy||0)+(r.h||f.thickness));}if(top>G.planeY+42||bottom<G.planeY-42)continue;const off=floorOffset(f,G.elapsed);for(const sp of floorSpikes(G,f)){const p=spikeWorld(G,f,sp,off);if(spikeHit(corners,p))return true;}for(const r of f.rects){const rx=clamp(r.x+off,G.wallL,G.wallR-r.w);if(r.poly){const delta=rx-r.x,poly=r.poly.map(p=>({x:p.x+delta,y:f.y+p.y}));if(polyPolyHit(corners,poly,dirX,dirY,perpX,perpY))return true;}else if(polyRectHit(corners,rx,f.y+(r.dy||0),r.w,r.h||f.thickness,dirX,dirY,perpX,perpY))return true;}}return false;}
 function ledgePath(ctx,x,y,w,h,side,r,kind,dy){const rr=Math.min(r,h/2,w/2);ctx.beginPath();if(kind==='vertical'){const freeTop=(dy||0)<0;if(freeTop){ctx.moveTo(x+rr,y);ctx.lineTo(x+w-rr,y);ctx.quadraticCurveTo(x+w,y,x+w,y+rr);ctx.lineTo(x+w,y+h);ctx.lineTo(x,y+h);ctx.lineTo(x,y+rr);ctx.quadraticCurveTo(x,y,x+rr,y);}else{ctx.moveTo(x,y);ctx.lineTo(x+w,y);ctx.lineTo(x+w,y+h-rr);ctx.quadraticCurveTo(x+w,y+h,x+w-rr,y+h);ctx.lineTo(x+rr,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-rr);ctx.lineTo(x,y);}ctx.closePath();return;}if(side==='center'){ctx.moveTo(x+rr,y);ctx.lineTo(x+w-rr,y);ctx.quadraticCurveTo(x+w,y,x+w,y+rr);ctx.lineTo(x+w,y+h-rr);ctx.quadraticCurveTo(x+w,y+h,x+w-rr,y+h);ctx.lineTo(x+rr,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-rr);ctx.lineTo(x,y+rr);ctx.quadraticCurveTo(x,y,x+rr,y);ctx.closePath();return;}if(side==='left'){ctx.moveTo(x,y);ctx.lineTo(x+w-rr,y);ctx.quadraticCurveTo(x+w,y,x+w,y+rr);ctx.lineTo(x+w,y+h-rr);ctx.quadraticCurveTo(x+w,y+h,x+w-rr,y+h);ctx.lineTo(x,y+h);ctx.closePath();}else{ctx.moveTo(x+rr,y);ctx.lineTo(x+w,y);ctx.lineTo(x+w,y+h);ctx.lineTo(x+rr,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-rr);ctx.lineTo(x,y+rr);ctx.quadraticCurveTo(x,y,x+rr,y);ctx.closePath();}}
 /* Experimental art direction: cached ordered dither, screen-space drop shadows.
    No shadow is part of the collision geometry. */
@@ -486,7 +530,7 @@ function backgroundPhase(G){return ((G.cameraY+G.idleScroll)%BG_SPACING+BG_SPACI
 function startSpeedFactor(t){const p=clamp(t/START_SPEED_RAMP,0,1),e=p*p*(3-2*p);return IDLE_SCROLL_SPEED/MAX_SPEED+(1-IDLE_SCROLL_SPEED/MAX_SPEED)*e;}
 function tickIdleFlight(G,dt){G.idleTime+=dt;G.idleScroll=(G.idleScroll+IDLE_SCROLL_SPEED*dt)%BG_SPACING;}
 function drawScene(ctx,G){const{W,H}=G;ctx.setTransform(G.dpr,0,0,G.dpr,-G.wallL*G.dpr,0);ctx.fillStyle='#FFFFFF';ctx.fillRect(0,0,W,H);const spacing=BG_SPACING,off=backgroundPhase(G);ctx.fillStyle='#E5E5E5';ctx.beginPath();for(let sy=-off;sy<H+spacing;sy+=spacing){for(let sx=12;sx<W;sx+=spacing){ctx.moveTo(sx+1.5,sy);ctx.arc(sx,sy,1.5,0,Math.PI*2);}}ctx.fill();/* Background decorations intentionally not rendered; keep generator RNG sequence unchanged. */
-drawFloorLayer(ctx,G,true);drawRemotePilots(ctx,G);drawFloorLayer(ctx,G,false);
+drawFloorLayer(ctx,G,true);drawRemotePilots(ctx,G);drawFloorLayer(ctx,G,false);drawSpikes(ctx,G);
 if(G.coins)drawCoins(ctx,G);
 if(G.trailEnabled&&G.trail.length>1&&G.phase!=='crashed'&&G.phase!=='over'){for(const t of trailDots(G)){const sy=t.y-G.cameraY,frac=t.frac,radius=Math.max(0.5+frac*1.5,0.75/Math.max(0.1,G.dpr)),trailFade=G.phase==='starting'?clamp((G.startElapsed-0.3)/0.3,0,1):1;ctx.globalAlpha=(0.2+frac*0.6)*trailFade;ctx.fillStyle='#B8B8B8';ctx.beginPath();ctx.arc(t.x,sy,radius,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=1;}
 if(G.damageFx)drawDamageFx(ctx,G);
