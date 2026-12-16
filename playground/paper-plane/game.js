@@ -370,7 +370,7 @@ function spikeCoverage(index){return index<70?0:0.01+0.39*clamp((index-70)/60,0,
 function floorSpikes(G,f){
   const coverage=spikeCoverage(f.checkpointIndex);if(!coverage)return [];
   if(spikeCache.has(f))return spikeCache.get(f);
-  const rng=mulberry32((G.seed^Math.imul(f.checkpointIndex+1,0x9e3779b1))>>>0),all=[],depth=f.spikeDepth??SPIKE_DEPTH,inset=SPIKE_DEPTH-depth;
+  const rng=mulberry32((G.seed^Math.imul(f.checkpointIndex+1,0x9e3779b1))>>>0),all=[],depth=f.spikeDepth??SPIKE_DEPTH;
   for(const r of f.rects){
     if(r.w<=0)continue;
     const y=r.dy||0,h=r.h||f.thickness,poly=r.poly||[{x:r.x,y},{x:r.x+r.w,y},{x:r.x+r.w,y:y+h},{x:r.x,y:y+h}];
@@ -385,7 +385,7 @@ function floorSpikes(G,f){
       for(let j=0;j<count;j++){
         const t=j/count,u=(j+1)/count,m=(t+u)/2,tipX=a.x+dx*m+nx*depth,tipY=a.y+dy*m+ny*depth;
         if(tipX<G.wallL||tipX>G.wallR)continue;
-        all.push({r,poly:[{x:a.x+dx*t-nx*inset,y:a.y+dy*t-ny*inset},{x:tipX,y:tipY},{x:a.x+dx*u-nx*inset,y:a.y+dy*u-ny*inset}],order:rng()});
+        all.push({r,poly:[{x:a.x+dx*t,y:a.y+dy*t},{x:tipX,y:tipY},{x:a.x+dx*u,y:a.y+dy*u}],order:rng()});
       }
     }
   }
@@ -447,11 +447,11 @@ function ensureSpikePassage(G,f){
   const canReset=()=>clearanceBounds(G,f).top-bottom>=resetGap;
   const accept=()=>{const group=canReset()?[]:tail;G.clearanceTail=[...group,f];};
   const pass=()=>clearancePass(G,canReset()?[f]:[...tail,f]);
-  // Keep all selected red teeth; recess them rather than remove coverage.
+  // Teeth always project from the true wall edge; never recess into geometry.
   // Long sections get a full-width recovery band to keep validation bounded.
   setDepth(8);
   if(tail.length>=12&&!canReset())f.y+=Math.max(0,bottom+resetGap-clearanceBounds(G,f).top);
-  for(const d of [8,6,4,2,0]){setDepth(d);if(pass()){accept();return;}}
+  for(const d of [8,7,6]){setDepth(d);if(pass()){accept();return;}}
   if(!clearancePass(G,[f])){
     const w=112,center=clamp(f.openingCenter,G.wallL+w/2+8,G.wallR-w/2-8),left=center-w/2,right=center+w/2;
     f.rects=[{x:G.wallL,w:left-G.wallL,side:'left'},{x:right,w:G.wallR-right,side:'right'}];
@@ -459,7 +459,7 @@ function ensureSpikePassage(G,f){
     setDepth(8);
   }
   const start=f.y;
-  for(let extra=0;extra<=320;extra+=32){f.y=start+extra;for(const d of [8,6,4,2,0]){setDepth(d);if(pass()){accept();return;}}}
+  for(let extra=0;extra<=320;extra+=32){f.y=start+extra;for(const d of [8,7,6]){setDepth(d);if(pass()){accept();return;}}}
   // Deterministic last-resort recovery window, separated from all earlier
   // geometry. Never abort a run or require a life/boost to proceed.
   const center=(G.wallL+G.wallR)/2,w=128;
@@ -469,11 +469,17 @@ function ensureSpikePassage(G,f){
 }
 // Occasional seeded moving saws. Validate their entire swept envelope, not
 // just their initial position; no reliance on invulnerability or timing.
-const SAW_RADIUS=17,SAW_MIN_GAP=6;
+const SAW_RADIUS=17;
+function sawSchedule(i){
+  const t=clamp((i-100)/120,0,1);
+  return {minGap:Math.round(6-4*t),targetGap:Math.round(12-8*t),chance:.22+.43*t};
+}
 function maybeAddSaw(G,f,previousClearance){
-  const i=f.checkpointIndex;if(i<100||i-(G.lastSawIndex??94)<SAW_MIN_GAP)return;
+  const i=f.checkpointIndex;if(i<100)return;
+  const schedule=sawSchedule(i),since=i-(G.lastSawIndex??94);
+  if(since<schedule.minGap)return;
   const rng=mulberry32((G.seed^Math.imul(i+1,0x85ebca6b))>>>0);
-  if(i-(G.lastSawIndex??94)<12&&rng()>.22)return;
+  if(since<schedule.targetGap&&rng()>schedule.chance)return;
   const prev=G.floors[G.floors.length-1];if(!prev)return;
   const low=clearanceBounds(G,prev).bottom,high=clearanceBounds(G,f).top;
   if(high-low<82)return;
