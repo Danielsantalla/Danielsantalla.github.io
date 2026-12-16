@@ -118,7 +118,7 @@ const SKINS=[
 const SKIN_MAP=Object.fromEntries(SKINS.map(s=>[s[0],s]));
 const isPremiumSkin=s=>s[2]>=400;
 const UPGRADE_LIST=[
-{id:'magnet',name:'Coin Magnet',desc:'Attract nearby coins',prices:[25,100,250,500,1000],icon:'magnet'},
+{id:'magnet',name:'Coin Magnet',desc:'Attract nearby coins',prices:[25,50,125,250,1000],icon:'magnet'},
 {id:'life',name:'Extra Life',desc:'One extra hit per level',prices:[50,100,200,350,1000],icon:'heart'},
 {id:'brake',name:'Air Brake',desc:'Two fingers · 5s slow flight',prices:[500],icon:'brake'}
 ];
