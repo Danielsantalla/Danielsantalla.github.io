@@ -46,3 +46,8 @@ create trigger paper_plane_replay_guard before insert on public.paper_plane_repl
 create index paper_plane_replay_created_at on public.paper_plane_replays_v1(created_at);
 create extension if not exists pg_cron;
 select cron.schedule('paper-plane-replay-retention','17 * * * *',$cleanup$delete from public.paper_plane_replays_v1 where created_at < now()-interval '14 days' or id in (select id from (select id,row_number() over(partition by seed order by created_at desc,id) as rn from public.paper_plane_replays_v1) r where rn>1000);$cleanup$);
+
+-- Subsequent migration: pseudonymous browser ID shared by live flights and replay ownership.
+-- Old rows remain intact but are not eligible for playback on new clients.
+alter table public.paper_plane_replays_v1 add column if not exists pilot_id uuid;
+grant insert(pilot_id) on public.paper_plane_replays_v1 to anon, authenticated;
