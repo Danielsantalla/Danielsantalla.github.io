@@ -82,6 +82,18 @@ const bandOf=f=>f<9?0:f<22?1:f<45?2:3;
 const gapWidthForBand=b=>[112,92,78,68][b];
 const blackProbForBand=b=>[.05,.18,.30,.40][b];
 let nextCoinId=1;
+// Row index is the number of floors cleared before reaching this row.
+// Start with occasional teeth at 70, then cover every black surface at 150.
+function blackWallSpikes(segments,scoreBeforeRow,rng=Math.random){
+if(scoreBeforeRow<70)return [];
+const coverage=clamp((scoreBeforeRow-69)/81,0,1),spikes=[];
+for(const seg of segments){if(!seg.dangerous)continue;const length=seg.x1-seg.x0;if(length<=0)continue;
+const teeth=Math.ceil(length/10),desired=teeth*coverage,whole=Math.floor(desired);
+const count=Math.min(teeth,whole+(desired>whole&&rng()<desired-whole?1:0));if(!count)continue;
+const first=count===teeth?0:Math.floor(rng()*(teeth-count+1)),width=length/teeth;
+spikes.push({x0:seg.x0+first*width,x1:first+count===teeth?seg.x1:seg.x0+(first+count)*width,count,blackWall:true})}
+return spikes
+}
 function buildRow(y,index,spec){
 const gaps=intervals(spec.gaps),forceWhite=intervals(spec.forceWhite),forceBlack=intervals(spec.forceBlack),cuts=[0,shaftW,...gaps.flatMap(s=>[s.x0,s.x1]),...forceWhite.flatMap(s=>[s.x0,s.x1]),...forceBlack.flatMap(s=>[s.x0,s.x1])].sort((a,b)=>a-b),segments=[];
 for(let i=1;i<cuts.length;i++){let a=cuts[i-1],b=cuts[i],mid=(a+b)/2;if(b-a<.01||inInts(mid,gaps))continue;for(const s of splitInterval(a,b)){let m=(s.x0+s.x1)/2;s.dangerous=!inInts(m,forceWhite)&&(inInts(m,forceBlack)||Math.random()<spec.blackProb);segments.push(s)}}
@@ -90,7 +102,11 @@ let dangerW=segments.filter(s=>s.dangerous).reduce((s,g)=>s+g.x1-g.x0,0),guard=0
 while(dangerW>.45*totalSolid&&guard++<20){const candidates=segments.filter(s=>s.dangerous&&!inInts((s.x0+s.x1)/2,forceBlack));if(!candidates.length)break;const pick=candidates.reduce((a,b)=>b.x1-b.x0>a.x1-a.x0?b:a);pick.dangerous=false;dangerW-=pick.x1-pick.x0}
 const spikes=[],depth=index+1,rest=depth%7===0;
 if(!rest&&depth>=9&&Math.random()<Math.min(.55,.12+depth*.009)){const cand=segments.filter(s=>s.x1-s.x0>=28&&!inInts((s.x0+s.x1)/2,forceWhite));if(cand.length){const s=cand[Math.floor(Math.random()*cand.length)],n=depth>=35&&s.x1-s.x0>=44&&Math.random()<.4?3:2,width=n*10,x0=rand(s.x0+2,Math.max(s.x0+2,s.x1-width-2));spikes.push({x0,x1:x0+width,count:n})}}
-const row={id:0,y,segments,spikes,phase:spec.phase,dir:spec.dir,drift:1,scored:false,removed:false,index,coins:[]};if(!validateRow(row,rest))row.spikes=[];return row
+const wallSpikes=blackWallSpikes(segments,index);
+// Retain existing random spikes unless a new tooth strip overlaps them.
+for(let i=spikes.length-1;i>=0;i--){if(wallSpikes.some(s=>s.x0<spikes[i].x1&&s.x1>spikes[i].x0))spikes.splice(i,1)}
+spikes.push(...wallSpikes);
+const row={id:0,y,segments,spikes,phase:spec.phase,dir:spec.dir,drift:1,scored:false,removed:false,index,coins:[]};if(!validateRow(row,rest))row.spikes=wallSpikes;return row
 }
 function validateRow(row,rest=false){const segs=[...row.segments].sort((a,b)=>a.x0-b.x0);if(!segs.length)return true;for(let i=0;i<segs.length;i++){const n=segs[(i+1)%segs.length];if(n.x0+(i===segs.length-1?shaftW:0)-segs[i].x1>=(rest?100:55))return true}for(const s of segs){if(s.dangerous)continue;let cursor=s.x0;for(const sp of [...row.spikes].sort((a,b)=>a.x0-b.x0)){if(sp.x1<=cursor||sp.x0>=s.x1)continue;if(sp.x0-cursor>=50)return true;cursor=Math.max(cursor,sp.x1)}if(s.x1-cursor>=50)return true}return false}
 function generateCoinsForRow(row){const roll=Math.random();let count=roll<.10?2+Math.floor(Math.random()*2):roll<.40?1:0;if(!count)return[];const segs=[...row.segments].sort((a,b)=>a.x0-b.x0);if(!segs.length)return[];const candidates=[];for(let i=0;i<segs.length;i++){const cur=segs[i],nxt=segs[(i+1)%segs.length],gx0=cur.x1,gx1=nxt.x0+(i===segs.length-1?shaftW:0),gw=gx1-gx0;if(gw>=55)candidates.push({center:wrap((gx0+gx1)/2,shaftW),halfWidth:gw/2})}
@@ -144,7 +160,7 @@ if(G.invuln>0){if(row&&reason!=='spikes'&&!row.removed){spawnFragmentsForRow(row
 if(G.livesLeft>0){G.livesLeft--;G.damage=350;G.invuln=1200;G.shield=300;if(row&&!row.removed){spawnFragmentsForRow(row);row.removed=true;rowScore(row,true)}if(reason==='ceiling')G.ballY=ceilingY()+56;G.ballVy=Math.max(G.ballVy,3);sfx.damage();sfx.shield();haptic('medium');updateHud();return false}
 phase='dying';G.deathReason=reason;G.deathElapsed=0;G.hidden=true;G.shake=3;G.impact=90;spawnSplash();sfx.thud();sfx.breakSfx(90);haptic('medium');G.pointers.clear();keySet.clear();return true
 }
-function hitsSpike(row,px){return row.spikes.some(s=>{for(const d of [-R*.65,0,R*.65]){const x=wrap(px+d,shaftW);if(x>=s.x0&&x<s.x1)return true}return false})}
+function hitsSpike(row,px,blackOnly=false){return row.spikes.some(s=>{if(blackOnly&&!s.blackWall)return false;for(const d of [-R*.65,0,R*.65]){const x=wrap(px+d,shaftW);if(x>=s.x0&&x<s.x1)return true}return false})}
 function updateParticles(){
 for(const f of G.frags){f.x+=f.vx;f.y+=f.vy;f.vy+=.15;f.rot+=f.vr;f.life-=STEP}G.frags=G.frags.filter(f=>f.life>0);
 for(const t of G.trail)t.life-=STEP;G.trail=G.trail.filter(t=>t.life>0);
@@ -166,7 +182,7 @@ if(keySet.has('ArrowLeft')||keySet.has('a'))G.beltOffset-=5.8;if(keySet.has('Arr
 G.smash=prog.fastFallUnlocked&&(G.pointers.size>=2||keySet.has(' '));if(G.smash&&G.ballVy<2)G.ballVy=2;
 const prev=G.ballY;G.ballVy=Math.min(G.smash?21:st.airBrakeClamp,G.ballVy+(G.smash?st.smashGravity:.38));let next=prev+G.ballVy;
 if(G.ballVy>=0){for(const row of G.rows){if(row.removed||row.y<prev-R-16||row.y>next+R+16)continue;const px=wrap(shaftW/2-rowOffset(row,G.beltOffset),shaftW);
-if(prev+R<=row.y-12&&next+R>=row.y-12&&hitsSpike(row,px)&&G.invuln<=0){G.ballY=row.y-12-R;if(hurt('spikes',row))return;next=Math.max(next,G.ballY+1);continue}
+if(G.invuln<=0&&((prev+R<=row.y-12&&next+R>=row.y-12&&hitsSpike(row,px))||(prev+R<=row.y&&next+R>=row.y-12&&hitsSpike(row,px,true)))){G.ballY=row.y-12-R;if(hurt('spikes',row))return;next=Math.max(next,G.ballY+1);continue}
 if(prev+R<=row.y&&next+R>=row.y){let seg=segmentAtPattern(row,px);if(!seg)for(const d of [-R*.7,R*.7]){seg=segmentAtPattern(row,wrap(px+d,shaftW));if(seg)break}
 if(seg){if(seg.dangerous){if(G.invuln>0||G.powered>0){breakRow(row,seg);continue}G.ballY=row.y-R;if(hurt('black',row))return;next=Math.max(next,G.ballY+1);continue}
 if(G.smash||G.powered>0){breakRow(row,seg);continue}
