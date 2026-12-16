@@ -430,25 +430,39 @@ function clearancePass(G,fs){
     if(!next.some(Boolean))return false;reach=next;
   }return true;
 }
+function clearanceBounds(G,f){
+  const shapes=clearanceShapes(G,[f]);return {top:Math.min(f.y,...shapes.map(p=>p.top)),bottom:Math.max(f.y+f.thickness,...shapes.map(p=>p.bottom))};
+}
 function ensureSpikePassage(G,f){
   if(f.checkpointIndex<70)return;
-  const prev=G.floors[G.floors.length-1],pair=prev?[prev,f]:[f];
+  const prev=G.floors[G.floors.length-1],tail=G.clearanceTail||(prev?[prev]:[]);
   const setDepth=d=>{f.spikeDepth=d;spikeCache.delete(f);};
-  // Keep all selected red teeth; recess them rather than remove their coverage.
-  for(const d of [8,6,4,2,0]){setDepth(d);if(clearancePass(G,pair))return;}
-  // A baseline island or other geometry can itself be too narrow. Only then
-  // substitute a wider window; leave all other procedural shapes unchanged.
+  // After a sufficiently long completely open band, any safe exit can reach
+  // any safe entrance. This bounds work without losing path connectivity.
+  const resetGap=Math.ceil((G.wallR-G.wallL-2*CLEAR_RADIUS)/2)+2*(CLEAR_RADIUS+CLEAR_STEP)+16;
+  const bottom=tail.length?Math.max(...tail.map(p=>clearanceBounds(G,p).bottom)):-Infinity;
+  const canReset=()=>clearanceBounds(G,f).top-bottom>=resetGap;
+  const accept=()=>{const group=canReset()?[]:tail;G.clearanceTail=[...group,f];};
+  const pass=()=>clearancePass(G,canReset()?[f]:[...tail,f]);
+  // Keep all selected red teeth; recess them rather than remove coverage.
+  // Long sections get a full-width recovery band to keep validation bounded.
+  setDepth(8);
+  if(tail.length>=12&&!canReset())f.y+=Math.max(0,bottom+resetGap-clearanceBounds(G,f).top);
+  for(const d of [8,6,4,2,0]){setDepth(d);if(pass()){accept();return;}}
   if(!clearancePass(G,[f])){
     const w=112,center=clamp(f.openingCenter,G.wallL+w/2+8,G.wallR-w/2-8),left=center-w/2,right=center+w/2;
     f.rects=[{x:G.wallL,w:left-G.wallL,side:'left'},{x:right,w:G.wallR-right,side:'right'}];
     f.openingCenter=center;f.openingWidth=w;f.topCenter=undefined;f.moveAmp=0;f.clearanceFallback=true;
     setDepth(8);
   }
-  // If two individually passable shapes form a bad transition, add only the
-  // separation needed for a collision-free line, never move the previous row.
   const start=f.y;
-  for(let extra=0;extra<=320;extra+=32){f.y=start+extra;for(const d of [8,6,4,2,0]){setDepth(d);if(clearancePass(G,pair))return;}}
-  throw new Error('Paper Plane clearance validation failed');
+  for(let extra=0;extra<=320;extra+=32){f.y=start+extra;for(const d of [8,6,4,2,0]){setDepth(d);if(pass()){accept();return;}}}
+  // Deterministic last-resort recovery window, separated from all earlier
+  // geometry. Never abort a run or require a life/boost to proceed.
+  const center=(G.wallL+G.wallR)/2,w=128;
+  f.rects=[{x:G.wallL,w:center-w/2-G.wallL,side:'left'},{x:center+w/2,w:G.wallR-center-w/2,side:'right'}];
+  f.openingCenter=center;f.openingWidth=w;f.topCenter=undefined;f.moveAmp=0;f.clearanceFallback=true;setDepth(8);
+  f.y=Math.max(start,bottom+resetGap+SPIKE_DEPTH);accept();
 }
 function spikeWorld(G,f,sp,off){const r=sp.r,shift=clamp(r.x+off,G.wallL,G.wallR-r.w)-r.x;return sp.poly.map(p=>({x:p.x+shift,y:f.y+p.y}));}
 function spikeHit(corners,poly){
