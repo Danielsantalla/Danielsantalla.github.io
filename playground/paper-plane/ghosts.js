@@ -12,23 +12,46 @@ function cleanPilotName(value,fallback='Pilot'){
  return safe||fallback;
 }
 function loadPilotName(){try{return cleanPilotName(window.localStorage.getItem(PILOT_NAME_KEY),'');}catch{return '';}}
+// Use the same public, pseudonymous browser ID for live flights and recordings.
+function remotePilotKeys(p){
+ const keys=['name:'+cleanPilotName(p.name??p.pilot_name).toLowerCase()];
+ if(validReplayPilotId(p.pilot_id))keys.push('pilot:'+p.pilot_id.toLowerCase());
+ return keys;
+}
+// Deduplicate the labels as well as the identities, including older live clients
+// that do not send a persistent ID. Never count duplicates against the draw budget.
+function uniqueVisiblePilots(list,seen=new Set(),limit=Infinity){
+ const result=[];
+ for(const item of list){
+  if(result.length>=limit)break;
+  const keys=remotePilotKeys(item.peer);
+  if(keys.some(k=>seen.has(k)))continue;
+  keys.forEach(k=>seen.add(k));result.push(item);
+ }
+ return result;
+}
+function combineVisiblePilots(live,replays){
+ const seen=new Set(),real=uniqueVisiblePilots(live,seen,GHOST_DRAW_LIMIT);
+ const recorded=uniqueVisiblePilots(replays,seen,Math.max(0,3-real.length));
+ return [...recorded,...real]; // draw the live pilot in front; never display its recording too
+}
 function ghostPacket(p){
  if(!p||p.v!==1||typeof p.id!=='string'||!/^[a-zA-Z0-9-]{8,64}$/.test(p.id)||!Number.isSafeInteger(p.seq)||p.seq<0||!Number.isSafeInteger(p.run)||p.run<0)return null;
  if(!['idle','fly','dead','leave'].includes(p.phase)||!['none','hit','death'].includes(p.fx))return null;
  if(![p.x,p.y,p.a,p.score].every(Number.isFinite)||p.x<0||p.x>375||p.y<0||p.y>1e8||p.a<0||p.a>8||!Number.isSafeInteger(p.score)||p.score<0||p.score>1e7||typeof p.skin!=='string'||p.skin.length>24)return null;
  if(!PAPER_PLANE_REPLAY_SEEDS.includes(p.seed))return null;
- return {v:1,seed:p.seed,id:p.id,seq:p.seq,run:p.run,phase:p.phase,fx:p.fx,x:p.x,y:p.y,a:p.a,skin:p.skin,score:p.score,name:cleanPilotName(p.name)};
+ return {v:1,seed:p.seed,id:p.id,pilot_id:validReplayPilotId(p.pilot_id)?p.pilot_id.toLowerCase():null,seq:p.seq,run:p.run,phase:p.phase,fx:p.fx,x:p.x,y:p.y,a:p.a,skin:p.skin,score:p.score,name:cleanPilotName(p.name)};
 }
 class GhostPeers{
- constructor(id){this.id=id;this.peers=new Map();}
+ constructor(id,pilotId=null){this.id=id;this.pilotId=pilotId;this.peers=new Map();}
  receive(raw,now){
-  const p=ghostPacket(raw);if(!p||p.id===this.id)return false;
+  const p=ghostPacket(raw);if(!p||p.id===this.id||(this.pilotId&&p.pilot_id===this.pilotId))return false;
   let peer=this.peers.get(p.id);if(peer&&p.seq<=peer.seq)return false;
   if(p.phase==='leave'){this.peers.delete(p.id);return true;}
   if(!peer&&this.peers.size>=GHOST_LIMIT)return false;
   const reset=!peer||peer.run!==p.run||peer.phase==='idle'||now-peer.last>900;
   if(reset){peer={id:p.id,run:p.run,samples:[],last:now,seq:-1,phase:p.phase,fx:null};this.peers.set(p.id,peer);}
-  peer.seed=p.seed;peer.seq=p.seq;peer.last=now;peer.phase=p.phase;peer.skin=p.skin;peer.score=p.score;peer.name=p.name;
+  peer.seed=p.seed;peer.pilot_id=p.pilot_id;peer.seq=p.seq;peer.last=now;peer.phase=p.phase;peer.skin=p.skin;peer.score=p.score;peer.name=p.name;
   peer.samples.push({x:p.x,y:p.y,a:p.a,t:now});if(peer.samples.length>8)peer.samples.shift();
   if(p.fx!=='none')peer.fx={type:p.fx,x:p.x,y:p.y,start:now,seq:p.seq};
   return true;
@@ -50,12 +73,12 @@ class GhostPeers{
    if(pos.y<cameraY-70||pos.y>cameraY+height+70)continue;
    list.push({peer:p,pos});
   }
-  return list.sort((a,b)=>Math.abs(a.pos.y-cameraY-height*.3)-Math.abs(b.pos.y-cameraY-height*.3)).slice(0,GHOST_DRAW_LIMIT);
+  return uniqueVisiblePilots(list.sort((a,b)=>Math.abs(a.pos.y-cameraY-height*.3)-Math.abs(b.pos.y-cameraY-height*.3)),new Set(),GHOST_DRAW_LIMIT);
  }
 }
 class PaperPlaneGhostWorld{
  constructor(config=PAPER_PLANE_REALTIME){
-  this.config=config;this.id=globalThis.crypto?.randomUUID?.()||('pilot-'+Date.now()+'-'+Math.random().toString(36).slice(2));this.store=new GhostPeers(this.id);
+  this.config=config;this.id=globalThis.crypto?.randomUUID?.()||('pilot-'+Date.now()+'-'+Math.random().toString(36).slice(2));this.pilotId=getReplayPilotId();this.store=new GhostPeers(this.id,this.pilotId);
   this.name=loadPilotName();this.seq=0;this.run=0;this.lastSend=-Infinity;this.lastPrune=0;this.lastPacket=null;this.mode='offline';this.connected=false;this.ws=null;this.retryAt=0;this.retryDelay=1000;this.ref=0;this.joinRef=null;this.heartbeatAt=0;this.awaitHeartbeat=null;
   this.remote=typeof config.url==='string'&&/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(config.url)&&typeof config.key==='string'&&(config.key.startsWith('sb_publishable_')||/^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(config.key));
   // Refuse legacy privileged JWTs rather than accidentally transmitting them.
@@ -82,7 +105,7 @@ class PaperPlaneGhostWorld{
  nextRun(){this.run++;this.lastSend=-Infinity;}
  publish(g,now,fx='none',forcedPhase){
   const phase=forcedPhase||(['playing','starting'].includes(g.phase)?'fly':g.phase==='crashed'?'dead':'idle');
-  const packet={v:1,seed:g.seed,id:this.id,seq:++this.seq,run:this.run,phase,fx,x:ghostClamp(g.planeX,0,375),y:ghostClamp(g.planeY,0,1e8),a:g.angleIndex,skin:g.skin||'classic',score:g.score,name:this.name||'Pilot'};
+  const packet={v:1,seed:g.seed,id:this.id,pilot_id:this.pilotId,seq:++this.seq,run:this.run,phase,fx,x:ghostClamp(g.planeX,0,375),y:ghostClamp(g.planeY,0,1e8),a:g.angleIndex,skin:g.skin||'classic',score:g.score,name:this.name||'Pilot'};
   this.lastPacket=packet;this.lastSend=now;
   if(this.local){try{this.local.postMessage(packet);}catch{}}
   if(this.connected&&this.ws?.bufferedAmount<16000)this.wire('realtime:'+this.config.topic,'broadcast',{type:'broadcast',event:'pilot',payload:packet},this.joinRef);
@@ -108,9 +131,21 @@ const PAPER_PLANE_REPLAY_SEEDS=Object.freeze([17391,48127,92653]);
 function paperPlaneReplaySeed(day=Math.floor(Date.now()/86400000)){
  return PAPER_PLANE_REPLAY_SEEDS[((day%3)+3)%3];
 }
-const REPLAY_MAX_MS=180000,REPLAY_SAMPLE_MS=100,REPLAY_CACHE='paper-plane-real-replays-v1';
+const REPLAY_MAX_MS=180000,REPLAY_SAMPLE_MS=100,REPLAY_PILOT_KEY='paper-plane-replay-pilot-v1';
+const validReplayPilotId=id=>typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+function getReplayPilotId(){
+ try{
+  const saved=localStorage.getItem(REPLAY_PILOT_KEY);
+  if(validReplayPilotId(saved))return saved.toLowerCase();
+  const id=globalThis.crypto?.randomUUID?.();
+  if(!validReplayPilotId(id))return null;
+  localStorage.setItem(REPLAY_PILOT_KEY,id);
+  const persisted=localStorage.getItem(REPLAY_PILOT_KEY);
+  return validReplayPilotId(persisted)?persisted.toLowerCase():null;
+ }catch{return null;}
+}
 function parsePaperPlaneReplay(r,seed){
- if(!r||r.seed!==seed||typeof r.id!=='string'||!/^[0-9a-f-]{36}$/i.test(r.id)||typeof r.skin!=='string'||! /^[a-zA-Z0-9_-]{1,24}$/.test(r.skin)||!Number.isSafeInteger(r.score)||r.score<0||r.score>10000||!Array.isArray(r.frames)||r.frames.length<2||r.frames.length>1802)return null;
+ if(!r||r.seed!==seed||!validReplayPilotId(r.pilot_id)||typeof r.id!=='string'||!/^[0-9a-f-]{36}$/i.test(r.id)||typeof r.skin!=='string'||! /^[a-zA-Z0-9_-]{1,24}$/.test(r.skin)||!Number.isSafeInteger(r.score)||r.score<0||r.score>10000||!Array.isArray(r.frames)||r.frames.length<2||r.frames.length>1802)return null;
  let last=-1,previousY=-1;
  for(let i=0;i<r.frames.length;i++){
   const f=r.frames[i];
@@ -118,26 +153,25 @@ function parsePaperPlaneReplay(r,seed){
   last=f[0];previousY=f[2];
  }
  if(r.frames[0][0]!==0||r.frames.at(-1)[4]!==2||last<400)return null;
- return {id:r.id,seed:r.seed,skin:r.skin,pilot_name:cleanPilotName(r.pilot_name),score:r.score,frames:r.frames};
+ return {id:r.id,pilot_id:r.pilot_id.toLowerCase(),seed:r.seed,skin:r.skin,pilot_name:cleanPilotName(r.pilot_name),score:r.score,frames:r.frames};
 }
 class PaperPlaneReplayWorld{
  constructor(seed,config=PAPER_PLANE_REALTIME,rng=Math.random){
-  this.seed=seed;this.config=config;this.rng=rng;this.pool=[];this.active=[];this.clock=0;this.ambientClock=0;this.departures=[];this.used=new Set();this.recording=null;this.lastFetch=-Infinity;this.fetching=false;
-  this.readLocal();this.prepare();this.refresh();
+  this.seed=seed;this.config=config;this.rng=rng;this.pilotId=getReplayPilotId();this.pool=[];this.active=[];this.clock=0;this.ambientClock=0;this.departures=[];this.used=new Set();this.recording=null;this.lastFetch=-Infinity;this.fetching=false;
+  // Legacy local recordings lack ownership; never use them as ambient traffic.
+  this.prepare();this.refresh();
  }
- readLocal(){
-  try{const rows=JSON.parse(localStorage.getItem(REPLAY_CACHE)||'[]');if(Array.isArray(rows))this.add(rows);}catch{}
- }
+ isOther(r){return !!this.pilotId&&validReplayPilotId(r?.pilot_id)&&r.pilot_id.toLowerCase()!==this.pilotId;}
  add(rows){
-  const map=new Map(this.pool.map(r=>[r.id,r]));
-  for(const row of rows){const r=parsePaperPlaneReplay(row,this.seed);if(r){map.delete(r.id);map.set(r.id,r);}}
+  const map=new Map(this.pool.filter(r=>this.isOther(r)).map(r=>[r.id,r]));
+  for(const row of rows){const r=parsePaperPlaneReplay(row,this.seed);if(r&&this.isOther(r)){map.delete(r.id);map.set(r.id,r);}}
   this.pool=Array.from(map.values()).slice(-12);
  }
  async refresh(force=false){
-  if(this.fetching||(!force&&performance.now()-this.lastFetch<30000))return;
+  if(!this.pilotId||this.fetching||(!force&&performance.now()-this.lastFetch<30000))return;
   this.fetching=true;this.lastFetch=performance.now();
   try{
-   const url=this.config.url+'/rest/v1/paper_plane_replays_v1?select=id,seed,skin,pilot_name,score,frames&seed=eq.'+this.seed+'&order=created_at.desc&limit=8';
+   const url=this.config.url+'/rest/v1/paper_plane_replays_v1?select=id,pilot_id,seed,skin,pilot_name,score,frames&seed=eq.'+this.seed+'&pilot_id=not.is.null&pilot_id=neq.'+encodeURIComponent(this.pilotId)+'&order=created_at.desc&limit=8';
    const res=await fetch(url,{headers:{apikey:this.config.key},signal:globalThis.AbortSignal?.timeout?.(6000)});
    if(res.ok){const rows=await res.json();if(Array.isArray(rows))this.add(rows.reverse());}
   }catch{}finally{this.fetching=false;}
@@ -164,10 +198,10 @@ class PaperPlaneReplayWorld{
    const due=this.departures[0];
    // Never teleport a late replay into the middle of a run. Depart from the start.
    if(g.planeY>g.H*.85||now-due>2500){this.departures.shift();continue;}
-   const available=this.pool.filter(r=>!this.used.has(r.id));
+   const available=this.pool.filter(r=>this.isOther(r)&&!remotePilotKeys(r).some(k=>this.used.has(k)));
    if(!available.length)break; // allow a slow fetch a small grace period
    const r=available[Math.min(available.length-1,Math.floor(this.rng()*available.length))];
-   this.departures.shift();this.used.add(r.id);
+   this.departures.shift();remotePilotKeys(r).forEach(k=>this.used.add(k));
    this.active.push({r,delay:now,index:0,fx:null});
   }
  }
@@ -175,7 +209,7 @@ class PaperPlaneReplayWorld{
   // The recording clock is local to the player. Ambient flights keep their own clock.
   this.clock=0;
   const id=globalThis.crypto?.randomUUID?.();
-  this.recording=id?{id,seed:this.seed,skin:g.skin||'classic',pilot_name:cleanPilotName(pilotName),score:0,frames:[]}:null;
+  this.recording=id&&this.pilotId?{id,pilot_id:this.pilotId,seed:this.seed,skin:g.skin||'classic',pilot_name:cleanPilotName(pilotName),score:0,frames:[]}:null;
   this.capture(g,0,true);this.refresh();
  }
  advance(dt){this.clock+=dt*1000;}
@@ -191,19 +225,14 @@ class PaperPlaneReplayWorld{
  finish(g){
   this.capture(g,2,true);const r=this.recording;this.recording=null;if(!r)return;
   r.score=g.score;if(!parsePaperPlaneReplay(r,this.seed))return;
-  this.add([r]);
-  try{
-   let rows=JSON.parse(localStorage.getItem(REPLAY_CACHE)||'[]');if(!Array.isArray(rows))rows=[];
-   rows=rows.filter(x=>x?.id!==r.id&&PAPER_PLANE_REPLAY_SEEDS.includes(x?.seed));
-   rows.push(r);const keep=PAPER_PLANE_REPLAY_SEEDS.flatMap(s=>rows.filter(x=>x.seed===s).slice(-4));
-   localStorage.setItem(REPLAY_CACHE,JSON.stringify(keep));
-  }catch{}
-  // Failure never affects the game; this run remains available locally.
+  // Upload for other browsers only; never add our own recording to the pool.
+  // A failed upload does not affect gameplay.
   fetch(this.config.url+'/rest/v1/paper_plane_replays_v1',{method:'POST',headers:{apikey:this.config.key,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify(r),keepalive:JSON.stringify(r).length<55000}).catch(()=>{});
  }
  visible(g,now){
   const result=[];
   for(const a of this.active){
+   if(!this.isOther(a.r))continue;
    const t=this.ambientClock-a.delay,fs=a.r.frames,end=fs.at(-1)[0];if(t<0||t>end+550)continue;
    while(a.index+1<fs.length&&fs[a.index+1][0]<=t){
     a.index++;const f=fs[a.index];if(f[4]){a.fx={type:f[4]===2?'death':'hit',x:f[1],y:f[2],time:f[0]};}
@@ -212,7 +241,7 @@ class PaperPlaneReplayWorld{
    const pos={x:p[1]+(q[1]-p[1])*k,y:p[2]+(q[2]-p[2])*k,a:p[3]+(q[3]-p[3])*k};
    if(pos.y<g.cameraY-70||pos.y>g.cameraY+g.H+70)continue;
    const fx=a.fx?{...a.fx,start:now-(t-a.fx.time)}:null;
-   result.push({pos,peer:{id:a.r.id,phase:t>=end?'dead':'fly',skin:a.r.skin,name:a.r.pilot_name,last:now,fx,replay:true,launchAlpha:ghostClamp(t/220,0,1)}});
+   result.push({pos,peer:{id:a.r.id,pilot_id:a.r.pilot_id,phase:t>=end?'dead':'fly',skin:a.r.skin,name:a.r.pilot_name,last:now,fx,replay:true,launchAlpha:ghostClamp(t/220,0,1)}});
   }
   return result;
  }

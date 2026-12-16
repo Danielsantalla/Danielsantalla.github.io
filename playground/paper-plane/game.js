@@ -672,7 +672,7 @@ function drawPlaneShadow(ctx,G,x,y,rotation,jiggle,scale){
 let ghostWorld=null,replayWorld=null;
 function drawRemotePilots(ctx,G){
  if(G.phase==='over')return;
- const now=performance.now(),live=ghostWorld?.store.visible(G.cameraY,G.H,now,G.seed)||[],replays=replayWorld?.visible(G,now)||[],pilots=[...replays.slice(0,Math.max(0,3-live.length)),...live];
+ const now=performance.now(),live=ghostWorld?.store.visible(G.cameraY,G.H,now,G.seed)||[],replays=replayWorld?.visible(G,now)||[],pilots=typeof combineVisiblePilots==='function'?combineVisiblePilots(live,replays):[];
  for(const {peer,pos} of pilots){
   const fx=peer.fx,age=fx?(now-fx.start)/1000:Infinity;
   const alpha=.42*clamp((6000-(now-peer.last))/1200,0,1)*(peer.launchAlpha??1);
