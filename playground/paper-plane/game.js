@@ -225,11 +225,32 @@ function drawCoins(ctx,G){
   for(const c of G.coinFx){const t=clamp(c.t/.28,0,1);ctx.globalAlpha=1-t;ctx.strokeStyle='#F2C548';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(c.x,c.y-G.cameraY,7+12*t,0,Math.PI*2);ctx.stroke();}
   ctx.restore();
 }
-// Coins are already credited as collected. This adds only the extra 1x, once per completed run.
-function claimShareBonus(run,progress){
-  if(!run||run.phase!=='over'||run.shareBonusClaimed||!Number.isSafeInteger(run.runCoins)||run.runCoins<=0)return 0;
+// Separate persisted quota: gameplay saves in other tabs cannot overwrite it.
+const SHARE_QUOTA_KEY='paper-plane-share-quota-v1',SHARE_LIMIT=3,SHARE_COOLDOWN_MS=24*60*60*1000;
+function cleanShareQuota(value,now=Date.now()){
+  const count=Number(value?.count),resetAt=Number(value?.resetAt);
+  if(!Number.isInteger(count)||count<0||count>SHARE_LIMIT)return {count:0,resetAt:0};
+  if(count===SHARE_LIMIT){
+    if(Number.isSafeInteger(resetAt)&&resetAt>now)return {count,resetAt};
+    return {count:0,resetAt:0};
+  }
+  return {count,resetAt:0};
+}
+function loadShareQuota(now=Date.now()){
+  try{return cleanShareQuota(JSON.parse(window.localStorage.getItem(SHARE_QUOTA_KEY)||'null'),now);}catch{return null;}
+}
+function saveShareQuota(quota){
+  try{window.localStorage.setItem(SHARE_QUOTA_KEY,JSON.stringify(quota));return true;}catch{return false;}
+}
+// Coins are already credited as collected. Only successful, positive rewards consume a slot.
+function claimShareBonus(run,progress,quota,now=Date.now()){
+  if(!quota||!run||run.phase!=='over'||run.shareBonusClaimed||!Number.isSafeInteger(run.runCoins)||run.runCoins<=0)return 0;
+  const current=cleanShareQuota(quota,now);
+  if(current.count>=SHARE_LIMIT)return 0;
   const bonus=Math.min(run.runCoins,Math.max(0,999999999-progress.coins));
   if(!bonus)return 0;
+  quota.count=current.count+1;
+  quota.resetAt=quota.count===SHARE_LIMIT?now+SHARE_COOLDOWN_MS:0;
   run.shareBonusClaimed=true;
   progress.coins+=bonus;
   return bonus;
@@ -1177,21 +1198,27 @@ function mountGame(){
  });
  window.addEventListener('pagehide',()=>ghostWorld?.leave(G,performance.now()));window.addEventListener('blur',()=>{endHold();touches.clear();arrowKeys.clear();});document.addEventListener('visibilitychange',()=>{last=null;if(document.visibilityState!=='visible'){endHold();touches.clear();arrowKeys.clear();}});
  const shareScoreButton=$('share-score'),shareBadge=$('share-bonus'),shareLabel=$('share-bonus-label');
- let sharingScore=false;
+ let sharingScore=false,shareResetTimer=null;
  function updateShareBonus(){
-   const eligible=G.runCoins>0&&!G.shareBonusClaimed&&progress.coins<999999999;
-   shareBadge.hidden=!eligible&&!G.shareBonusClaimed;
+   clearTimeout(shareResetTimer);shareResetTimer=null;
+   const now=Date.now(),quota=loadShareQuota(now),available=!!quota&&quota.count<SHARE_LIMIT;
+   const eligible=available&&G.runCoins>0&&!G.shareBonusClaimed&&progress.coins<999999999;
+   shareBadge.hidden=!available||(!eligible&&!G.shareBonusClaimed);
    shareLabel.textContent=G.shareBonusClaimed?'✓':'2×';
-   shareScoreButton.classList.toggle('is-claimed',G.shareBonusClaimed);
+   shareScoreButton.classList.toggle('is-claimed',available&&G.shareBonusClaimed);
    const bonus=Math.min(G.runCoins,Math.max(0,999999999-progress.coins));
-   const label=eligible?'Share your score for '+bonus+' bonus coins (double this run’s coins)':G.shareBonusClaimed?'Share your score again — bonus already claimed':'Share your score';
+   const label=eligible?'Share your score for '+bonus+' bonus coins (double this run’s coins) · '+(SHARE_LIMIT-quota.count)+' rewards left':G.shareBonusClaimed&&available?'Share your score again — bonus already claimed':'Share your score';
    shareScoreButton.setAttribute('aria-label',label);shareScoreButton.title=label;
+   if(quota?.resetAt>now)shareResetTimer=setTimeout(()=>{if(G.phase==='over')updateShareBonus();},Math.min(2147483647,quota.resetAt-now+25));
  }
+ window.addEventListener('storage',e=>{if((e.key===SHARE_QUOTA_KEY||e.key===null)&&G.phase==='over')updateShareBonus();});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&G.phase==='over')updateShareBonus();});
  function awardSharedRun(run){
    if(G!==run||G.phase!=='over')return false;
+   const quota=loadShareQuota(),bonus=claimShareBonus(run,progress,quota);
+   if(!bonus){updateShareBonus();return false;}
+   if(!saveShareQuota(quota)){progress.coins-=bonus;run.shareBonusClaimed=false;updateShareBonus();return false;}
    finishResultReward();
-   const bonus=claimShareBonus(run,progress);
-   if(!bonus)return false;
    persist();updateShareBonus();
    queueResultReward(bonus,shareScoreButton);renderShop();
    gameAnalytics('score_share_reward',{score:run.score,skin:run.skin,coins:bonus});
