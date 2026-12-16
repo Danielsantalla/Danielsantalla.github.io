@@ -179,7 +179,7 @@ function coinClear(G,x,y,r=11){
 }
 function genCoins(G){
   for(let i=0;i<G.floors.length-1;i++){
-    const f=G.floors[i];if(f.coinDone)continue;f.coinDone=true;
+    const f=G.floors[i];if(f.coinDone||(f.checkpointIndex>=70&&!f.hazardsReady))continue;f.coinDone=true;
     const y=f.y-23,center=f.openingCenter;
     const offsets=f.checkpointIndex%4===2?[-17,0,17]:f.checkpointIndex%3===1?[-9,9]:[0];
     for(const dx of offsets){const x=clamp(center+dx,G.wallL+13,G.wallR-13);
@@ -329,11 +329,11 @@ const MASTERY_CYCLE=[2,3,4,5,6,7,8,3,4,7];
 function makeMasteryCand(G,gap,thickness,s){const pick=MASTERY_CYCLE[s%10];if(pick===8)return makeTunnelCand(G,gap,true,true);const c=makeSinglePatternCand(G,pick,gap,thickness,true);c.patternId=pick;return c;}
 function makePatternCand(G,pattern,gap,thickness,tight){if(pattern===9)return makeDoubleCand(G,gap,thickness,tight);if(pattern===10)return makeMasteryCand(G,gap,thickness,G.nextCheckpointIndex%10);return makeSinglePatternCand(G,pattern,gap,thickness,tight);}
 function alternateCand(G,pattern,gap,thickness,tight){const s=G.nextCheckpointIndex%10;if(pattern===9)return makeDoubleCand(G,gap,thickness,tight,(s+1)%10);if(pattern===10)return makeMasteryCand(G,gap,thickness,(s+1)%10);return makeWindowCand(G,120,false,3);}
-function pushCand(G,c,gap,baseThickness){const cp=G.nextCheckpointIndex,n=cp+1,thickness=c.thickness||baseThickness;let y=G.nextFloorY;if(c.tunnelExit)c=validateTunnelExit(G,c,thickness,gap);const floor={index:cp,checkpointIndex:cp,topCenter:c.topCenter,y,thickness,rects:c.rects,openingCenter:c.openingCenter,openingWidth:c.openingWidth,passed:false,tunnelExit:c.tunnelExit};if(c.moveAmp){floor.moveAmp=c.moveAmp;floor.movePeriod=c.movePeriod;floor.movePhase=c.movePhase;floor.baseCenter=c.baseCenter;}const previousClearance=G.clearanceTail||G.floors.slice(-1);ensureSpikePassage(G,floor);maybeAddSaw(G,floor,previousClearance);y=floor.y;if(floor.clearanceFallback)c={...c,rects:floor.rects,openingCenter:floor.openingCenter,openingWidth:floor.openingWidth,topCenter:floor.topCenter};G.floors.push(floor);if(n%6===0){const decoY=y-gap/2,decoX=clamp(c.openingCenter,G.wallL+20,G.wallR-20);let overlaps=false;for(const r of c.rects){const ry=y+(r.dy||0),rh=r.h||thickness;if(decoY>ry-12&&decoY<ry+rh+12&&decoX>r.x-12&&decoX<r.x+r.w+12){overlaps=true;break;}}if(!overlaps)G.decos.push({y:decoY,x:decoX,kind:n%3,size:16+G.rng()*10});}const mid=(G.wallL+G.wallR)/2,sideLabel=labelOfCenter(c.openingCenter,mid);G.prevCenter=c.openingCenter;const trackSide=sideLabel==='center'?G.lastSide:sideLabel;if(trackSide&&G.lastSide===trackSide)G.sameCount+=1;else G.sameCount=1;G.lastSide=trackSide;const secStep=cp%10;if(secStep===0){G.sectionSide=null;G.sectionCount=0;}G.sectionStep=secStep;G.sectionCount=secStep+1;if(sideLabel!=='center')G.sectionSide=sideLabel;if(c.patternId===4&&c.rects.length)G.labSide=c.rects[0].side==='right'?'right':'left';if(c.patternId)G.patternHist.push(c.patternId);if(secStep===9&&G.tunnelPlan&&G.tunnelPlan.startIndex===cp-9)G.tunnelPlan=null;G.nextCheckpointIndex+=1;G.nextFloorIndex+=1;if(c.tunnelExit)G.nextFloorY=floorBottom(floor)+(G.wallR-G.wallL);else G.nextFloorY=y+gap;}
+function pushCand(G,c,gap,baseThickness){const cp=G.nextCheckpointIndex,n=cp+1,y=G.nextFloorY,thickness=c.thickness||baseThickness;if(c.tunnelExit)c=validateTunnelExit(G,c,thickness,gap);const floor={index:cp,checkpointIndex:cp,topCenter:c.topCenter,y,thickness,rects:c.rects,openingCenter:c.openingCenter,openingWidth:c.openingWidth,passed:false,tunnelExit:c.tunnelExit};if(c.moveAmp){floor.moveAmp=c.moveAmp;floor.movePeriod=c.movePeriod;floor.movePhase=c.movePhase;floor.baseCenter=c.baseCenter;}G.floors.push(floor);if(n%6===0){const decoY=y-gap/2,decoX=clamp(c.openingCenter,G.wallL+20,G.wallR-20);let overlaps=false;for(const r of c.rects){const ry=y+(r.dy||0),rh=r.h||thickness;if(decoY>ry-12&&decoY<ry+rh+12&&decoX>r.x-12&&decoX<r.x+r.w+12){overlaps=true;break;}}if(!overlaps)G.decos.push({y:decoY,x:decoX,kind:n%3,size:16+G.rng()*10});}const mid=(G.wallL+G.wallR)/2,sideLabel=labelOfCenter(c.openingCenter,mid);G.prevCenter=c.openingCenter;const trackSide=sideLabel==='center'?G.lastSide:sideLabel;if(trackSide&&G.lastSide===trackSide)G.sameCount+=1;else G.sameCount=1;G.lastSide=trackSide;const secStep=cp%10;if(secStep===0){G.sectionSide=null;G.sectionCount=0;}G.sectionStep=secStep;G.sectionCount=secStep+1;if(sideLabel!=='center')G.sectionSide=sideLabel;if(c.patternId===4&&c.rects.length)G.labSide=c.rects[0].side==='right'?'right':'left';if(c.patternId)G.patternHist.push(c.patternId);if(secStep===9&&G.tunnelPlan&&G.tunnelPlan.startIndex===cp-9)G.tunnelPlan=null;G.nextCheckpointIndex+=1;G.nextFloorIndex+=1;if(c.tunnelExit)G.nextFloorY=floorBottom(floor)+(G.wallR-G.wallL);else G.nextFloorY=y+gap;}
 function genPatternFloor(G,gapIn,thicknessIn){const cp=G.nextCheckpointIndex,sec=sectionOf(cp),secStep=cp%10,pattern=sec<10?sec+1:sec%2===0?9:10,tight=sec>=9;let gap=gapIn;if(pattern===2&&secStep%4<3)gap*=0.94;const isBoundary=secStep===0&&G.floors.length>0;if(sec===7){const tunnelCand=secStep===9?makeTunnelExitCand(G,gap):makeTunnelCand(G,gap,tight);if(isBoundary)G.nextFloorY+=TRANSITION_CLEARANCE;pushCand(G,tunnelCand,gap,thicknessIn);return;}const exit=exitInfo(G),transitionGap=gap+TRANSITION_CLEARANCE,prevFloor=G.floors.length?G.floors[G.floors.length-1]:null,prevTunnelExit=!!prevFloor?.tunnelExit,reachGap=prevTunnelExit?(G.wallR-G.wallL)+gap:(isBoundary?transitionGap:gap);let cand=null,lastCand=null;for(let attempt=0;attempt<24;attempt++){const c=makePatternCand(G,pattern,gap,thicknessIn,tight);lastCand=c;if(isBoundary&&Math.abs(c.openingCenter-exit.center)>130)continue;if(sequenceOk(G,c,reachGap)){cand=c;break;}}if(!cand){for(let attempt=0;attempt<12;attempt++){const c=alternateCand(G,pattern,gap,thicknessIn,tight);lastCand=c;if(isBoundary&&Math.abs(c.openingCenter-exit.center)>130)continue;if(sequenceOk(G,c,reachGap)){cand=c;break;}}}if(!cand){if(isBoundary)cand=makeTransitionWindowCand(G);else cand=sec===0?makeZigzagFallback(G):lastCand||makeWindowCand(G,120,false,3);}if(isBoundary){const prevSectionTunnel=cp>0&&sectionOf(cp-1)===7,boundaryClearance=secStep===0&&prevSectionTunnel?0:TRANSITION_CLEARANCE;G.nextFloorY+=boundaryClearance;}pushCand(G,cand,gap,thicknessIn);}
-function genOneFloor(G){const cp=G.nextCheckpointIndex,n=cp+1,rng=G.rng,mid=(G.wallL+G.wallR)/2,pw=G.wallR-G.wallL,y=G.nextFloorY,thickness=thicknessFor(n,rng),gap=gapFor(n,rng,pw);if(sectionOf(cp)>0){genPatternFloor(G,gap,thickness);return;}let chosenSide;if(G.lastSide===null)chosenSide=rng()<0.5?'left':'right';else if(G.sameCount>=2)chosenSide=G.lastSide==='left'?'right':'left';else{const opposite=G.lastSide==='left'?'right':'left';chosenSide=rng()<0.72?opposite:G.lastSide;}const prevFloor=G.floors.length?G.floors[G.floors.length-1]:null,prevPrevFloor=G.floors.length>1?G.floors[G.floors.length-2]:null,safeOf=f=>[f.openingCenter-f.openingWidth/2+15,f.openingCenter+f.openingWidth/2-15],prevSafe=prevFloor?safeOf(prevFloor):null,prevPrevSafe=prevPrevFloor?safeOf(prevPrevFloor):null,prevSide=prevFloor&&prevFloor.rects.length?prevFloor.rects[0].side:G.lastSide;let side=chosenSide,center=mid,openingWidth=pw*0.36;for(let attempt=0;attempt<24;attempt++){const isLast=attempt===23;if(isLast&&G.lastSide!==null)side=G.lastSide==='left'?'right':'left';else side=chosenSide;const ledgeLength=pw*ledgeFraction(n,rng);openingWidth=Math.max(62,pw-ledgeLength);const lo=G.wallL+openingWidth/2+8,hi=G.wallR-openingWidth/2-8;if(isLast)center=side==='left'?hi:lo;else if(side==='left')center=hi-rng()*26;else center=lo+rng()*26;center=clamp(center,lo,hi);if(side==='left'&&center<=mid+18)center=clamp(hi-rng()*26,lo,hi);if(side==='right'&&center>=mid-18)center=clamp(lo+rng()*26,lo,hi);center=clamp(center,lo,hi);if(isLast)break;const openL=center-openingWidth/2,openR=center+openingWidth/2,safe=[openL+15,openR-15];let ok=true;if(prevFloor&&prevSafe){const shift=Math.abs(center-G.prevCenter);if(shift>150)ok=false;if(prevSide!==null&&side!==prevSide){if(!(safe[1]<=prevSafe[0]||safe[0]>=prevSafe[1]))ok=false;}else if(prevSide!==null&&side===prevSide){if(shift<34)ok=false;}}if(ok&&prevSafe&&prevPrevSafe){const interLo=Math.max(safe[0],prevSafe[0],prevPrevSafe[0]),interHi=Math.min(safe[1],prevSafe[1],prevPrevSafe[1]);if(interLo<interHi)ok=false;}if(ok)break;}
+function genBaseFloor(G){const cp=G.nextCheckpointIndex,n=cp+1,rng=G.rng,mid=(G.wallL+G.wallR)/2,pw=G.wallR-G.wallL,y=G.nextFloorY,thickness=thicknessFor(n,rng),gap=gapFor(n,rng,pw);if(sectionOf(cp)>0){genPatternFloor(G,gap,thickness);return;}let chosenSide;if(G.lastSide===null)chosenSide=rng()<0.5?'left':'right';else if(G.sameCount>=2)chosenSide=G.lastSide==='left'?'right':'left';else{const opposite=G.lastSide==='left'?'right':'left';chosenSide=rng()<0.72?opposite:G.lastSide;}const prevFloor=G.floors.length?G.floors[G.floors.length-1]:null,prevPrevFloor=G.floors.length>1?G.floors[G.floors.length-2]:null,safeOf=f=>[f.openingCenter-f.openingWidth/2+15,f.openingCenter+f.openingWidth/2-15],prevSafe=prevFloor?safeOf(prevFloor):null,prevPrevSafe=prevPrevFloor?safeOf(prevPrevFloor):null,prevSide=prevFloor&&prevFloor.rects.length?prevFloor.rects[0].side:G.lastSide;let side=chosenSide,center=mid,openingWidth=pw*0.36;for(let attempt=0;attempt<24;attempt++){const isLast=attempt===23;if(isLast&&G.lastSide!==null)side=G.lastSide==='left'?'right':'left';else side=chosenSide;const ledgeLength=pw*ledgeFraction(n,rng);openingWidth=Math.max(62,pw-ledgeLength);const lo=G.wallL+openingWidth/2+8,hi=G.wallR-openingWidth/2-8;if(isLast)center=side==='left'?hi:lo;else if(side==='left')center=hi-rng()*26;else center=lo+rng()*26;center=clamp(center,lo,hi);if(side==='left'&&center<=mid+18)center=clamp(hi-rng()*26,lo,hi);if(side==='right'&&center>=mid-18)center=clamp(lo+rng()*26,lo,hi);center=clamp(center,lo,hi);if(isLast)break;const openL=center-openingWidth/2,openR=center+openingWidth/2,safe=[openL+15,openR-15];let ok=true;if(prevFloor&&prevSafe){const shift=Math.abs(center-G.prevCenter);if(shift>150)ok=false;if(prevSide!==null&&side!==prevSide){if(!(safe[1]<=prevSafe[0]||safe[0]>=prevSafe[1]))ok=false;}else if(prevSide!==null&&side===prevSide){if(shift<34)ok=false;}}if(ok&&prevSafe&&prevPrevSafe){const interLo=Math.max(safe[0],prevSafe[0],prevPrevSafe[0]),interHi=Math.min(safe[1],prevSafe[1],prevPrevSafe[1]);if(interLo<interHi)ok=false;}if(ok)break;}
 const openL=center-openingWidth/2,openR=center+openingWidth/2,rects=side==='left'?[{x:G.wallL,w:Math.max(0,openL-G.wallL),side:'left'}]:[{x:openR,w:Math.max(0,G.wallR-openR),side:'right'}];G.floors.push({index:cp,checkpointIndex:cp,y,thickness,rects,openingCenter:center,openingWidth,passed:false});if(n%6===0){const decoX=clamp(center,G.wallL+20,G.wallR-20);G.decos.push({y:y-gap/2,x:decoX,kind:n%3,size:16+rng()*10});}G.prevCenter=center;if(G.lastSide===side)G.sameCount+=1;else G.sameCount=1;G.lastSide=side;const secStep0=cp%10;if(secStep0===0){G.sectionSide=null;G.sectionCount=0;}G.sectionStep=secStep0;G.sectionCount=secStep0+1;G.sectionSide=side==='left'?'right':'left';G.patternHist.push(1);G.nextCheckpointIndex+=1;G.nextFloorIndex+=1;G.nextFloorY=y+gap;}
-function createState(W,H,seed){const wallL=W*0.0747,wallR=W-wallL;const G={W,H,seed,dpr:1,wallL,wallR,anchorY:H*0.3,phase:'ready',planeX:W/2,planeY:0,angleIndex:4,cameraY:-H*0.3,floors:[],decos:[],nextFloorY:Math.ceil(H*.7+START_CLEARANCE),nextFloorIndex:1,nextCheckpointIndex:0,tunnelPlan:null,lastFunnelZone:null,prevCenter:W/2,lastSide:null,sameCount:0,elapsed:0,sectionStep:0,sectionSide:null,sectionCount:0,patternHist:[],labSide:null,rng:mulberry32(seed),score:0,trail:[],trailEnabled:TRAIL_ON,fragments:[],impactFx:null,crashElapsed:0,overShown:false,idleTime:0,idleScroll:0,startElapsed:0,transitionStartScale:1};while(G.nextFloorY<G.planeY+1700)genOneFloor(G);return G;}
+function createState(W,H,seed){const wallL=W*0.0747,wallR=W-wallL;const G={W,H,seed,dpr:1,wallL,wallR,anchorY:H*0.3,phase:'ready',planeX:W/2,planeY:0,angleIndex:4,cameraY:-H*0.3,floors:[],decos:[],nextFloorY:Math.ceil(H*.7+START_CLEARANCE),nextFloorIndex:1,nextCheckpointIndex:0,tunnelPlan:null,lastFunnelZone:null,prevCenter:W/2,lastSide:null,sameCount:0,elapsed:0,sectionStep:0,sectionSide:null,sectionCount:0,patternHist:[],labSide:null,rng:mulberry32(seed),score:0,trail:[],trailEnabled:TRAIL_ON,fragments:[],impactFx:null,crashElapsed:0,overShown:false,idleTime:0,idleScroll:0,startElapsed:0,transitionStartScale:1};fillCourse(G,G.planeY+1700);return G;}
 // Keep a short polyline of the actual flight path and interpolate dots
 // at fixed distances behind the current plane, every rendered frame.
 const TRAIL_SPACING=5.5,TRAIL_COUNT=10;
@@ -358,18 +358,18 @@ function trailDots(G){
   }
   return dots.reverse();
 }
-function genAhead(G){while(G.nextFloorY<G.planeY+1700)genOneFloor(G);if(G.floors.length&&floorBottom(G.floors[0])<G.cameraY-60)G.floors=G.floors.filter(f=>floorBottom(f)>G.cameraY-60);if(G.decos.length&&G.decos[0].y<G.cameraY-80)G.decos=G.decos.filter(d=>d.y>G.cameraY-80);}
+function genAhead(G){fillCourse(G,G.planeY+1700);if(G.floors.length&&floorBottom(G.floors[0])<G.cameraY-60)G.floors=G.floors.filter(f=>floorBottom(f)>G.cameraY-60);if(G.decos.length&&G.decos[0].y<G.cameraY-80)G.decos=G.decos.filter(d=>d.y>G.cameraY-80);}
 function planeCorners(G){const deg=-90+G.angleIndex*22.5,a=deg*Math.PI/180,dx=Math.sin(a),dy=Math.cos(a),px=Math.cos(a),py=-Math.sin(a),cx=G.planeX,cy=G.planeY;return[{x:cx+dx*13,y:cy+dy*13},{x:cx+px*9,y:cy+py*9},{x:cx-dx*13,y:cy-dy*13},{x:cx-px*9,y:cy-py*9}];}
 function project(pts,ax,ay){let mn=Infinity,mx=-Infinity;for(const p of pts){const d=p.x*ax+p.y*ay;if(d<mn)mn=d;if(d>mx)mx=d;}return{mn,mx};}
 function polyPolyHit(corners,poly,dirX,dirY,perpX,perpY){const axes=[[dirX,dirY],[perpX,perpY]];for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length];axes.push([-(b.y-a.y),b.x-a.x]);}for(const[ax,ay]of axes){const p=project(corners,ax,ay),q=project(poly,ax,ay);if(p.mx<q.mn||q.mx<p.mn)return false;}return true;}
 function polyRectHit(corners,rx,ry,rw,rh,dirX,dirY,perpX,perpY){const rectPts=[{x:rx,y:ry},{x:rx+rw,y:ry},{x:rx,y:ry+rh},{x:rx+rw,y:ry+rh}],axes=[[dirX,dirY],[perpX,perpY],[1,0],[0,1]];for(const[ax,ay]of axes){const a=project(corners,ax,ay),b=project(rectPts,ax,ay);if(a.mx<b.mn||b.mx<a.mn)return false;}return true;}
 // Independent seeded decoration: never consume the layout/replay RNG.
-const SPIKE_DEPTH=8,SPIKE_PITCH=12,spikeCache=new WeakMap();
+const SPIKE_DEPTH=8,SPIKE_PITCH=12;
 // Ramp from 1% at score 70 to 40% at 130; cap there for the rest of the run.
 function spikeCoverage(index){return index<70?0:0.01+0.39*clamp((index-70)/60,0,1);}
-function floorSpikes(G,f){
+function floorSpikes(G,f){return f.spikes||[];}
+function spikeCandidates(G,f){
   const coverage=spikeCoverage(f.checkpointIndex);if(!coverage)return [];
-  if(spikeCache.has(f))return spikeCache.get(f);
   const rng=mulberry32((G.seed^Math.imul(f.checkpointIndex+1,0x9e3779b1))>>>0),all=[],depth=f.spikeDepth??SPIKE_DEPTH;
   for(const r of f.rects){
     if(r.w<=0)continue;
@@ -390,7 +390,7 @@ function floorSpikes(G,f){
     }
   }
   all.sort((a,b)=>a.order-b.order);
-  const selected=all.slice(0,Math.ceil(all.length*coverage));spikeCache.set(f,selected);return selected;
+  return all;
 }
 // Clearance validator: a conservative 32-unit square surrounds the plane's
 // 26-unit maximum diameter. Sweep moving obstacles through their entire range.
@@ -415,85 +415,100 @@ function clearanceSpan(poly,y0,y1){
     if(a.y!==b.y)for(const y of [y0,y1])if(y>=Math.min(a.y,b.y)&&y<=Math.max(a.y,b.y))add(a.x+(b.x-a.x)*(y-a.y)/(b.y-a.y));
   }return lo<=hi?[lo,hi]:null;
 }
-function clearancePass(G,fs){
-  const shapes=clearanceShapes(G,fs);if(!shapes.length)return true;
-  const R=CLEAR_RADIUS,D=CLEAR_STEP,x0=G.wallL+R,n=Math.floor((G.wallR-G.wallL-2*R)/D)+1;
-  let reach=new Uint8Array(n).fill(1),top=Math.min(...shapes.map(p=>p.top)),bottom=Math.max(...shapes.map(p=>p.bottom));
-  for(let y=Math.floor((top-R-D)/D)*D;y<=Math.ceil((bottom+R+D)/D)*D;y+=D){
-    const blocked=new Uint8Array(n),next=new Uint8Array(n);
-    // A full strip covers the movement between adjacent samples.
+// Find a connected route for the original geometry before adding hazards.
+// The plane fits inside a radius-13 circle; the extra .5 is safety clearance.
+// Max horizontal/vertical speed ratio is 190/26; use a smaller ratio of 6.
+function clearanceRoute(G,fs,D=2,R=13.5){
+  const shapes=clearanceShapes(G,fs);if(!shapes.length)return null;
+  const x0=G.wallL+R,n=Math.floor((G.wallR-G.wallL-2*R)/D)+1,J=6;
+  const top=Math.floor((Math.min(...shapes.map(p=>p.top))-R-D)/D)*D,bottom=Math.ceil((Math.max(...shapes.map(p=>p.bottom))+R+D)/D)*D;
+  let reach=new Uint8Array(n).fill(1);const parents=[];
+  for(let y=top;y<=bottom;y+=D){
+    const blocked=new Uint8Array(n),next=new Uint8Array(n),parent=new Int16Array(n).fill(-1);
     for(const p of shapes){if(p.top>y+R+D||p.bottom<y-R-D)continue;
       const span=clearanceSpan(p.poly,y-R-D,y+R+D);if(!span)continue;
       const lo=Math.max(0,Math.ceil((span[0]+p.min-R-x0)/D)),hi=Math.min(n-1,Math.floor((span[1]+p.max+R-x0)/D));
       for(let j=lo;j<=hi;j++)blocked[j]=1;
     }
+    // Reachable predecessors in the same continuous free interval.
     for(let i=0;i<n;i++){if(blocked[i])continue;
-      for(let j=Math.max(0,i-2);j<=Math.min(n-1,i+2);j++){if(!reach[j])continue;let ok=true;for(let k=Math.min(i,j);k<=Math.max(i,j);k++)if(blocked[k]){ok=false;break;}if(ok){next[i]=1;break;}}
+      if(reach[i]){next[i]=1;parent[i]=i;continue;}
+      for(let sign of [-1,1]){for(let d=1;d<=J;d++){const j=i+sign*d;if(j<0||j>=n||blocked[j])break;if(reach[j]){next[i]=1;parent[i]=j;break;}}if(next[i])break;}
     }
-    if(!next.some(Boolean))return false;reach=next;
-  }return true;
+    if(!next.some(Boolean))return null;reach=next;parents.push(parent);
+  }
+  let i=Math.floor(n/2);if(!reach[i]){let best=-1;for(let j=0;j<n;j++)if(reach[j]&&(best<0||Math.abs(j-i)<Math.abs(best-i)))best=j;i=best;}
+  const xs=new Float64Array(parents.length);
+  for(let k=parents.length-1;k>=0;k--){xs[k]=x0+i*D;i=parents[k][i];}
+  return {top,D,R,xs};
 }
+function clearancePass(G,fs){return !!(clearanceRoute(G,fs)||clearanceRoute(G,fs,1));}
 function clearanceBounds(G,f){
   const shapes=clearanceShapes(G,[f]);return {top:Math.min(f.y,...shapes.map(p=>p.top)),bottom:Math.max(f.y+f.thickness,...shapes.map(p=>p.bottom))};
 }
-function ensureSpikePassage(G,f){
-  if(f.checkpointIndex<70)return;
-  const prev=G.floors[G.floors.length-1],tail=G.clearanceTail||(prev?[prev]:[]);
-  const setDepth=d=>{f.spikeDepth=d;spikeCache.delete(f);};
-  // After a sufficiently long completely open band, any safe exit can reach
-  // any safe entrance. This bounds work without losing path connectivity.
-  const resetGap=Math.ceil((G.wallR-G.wallL-2*CLEAR_RADIUS)/2)+2*(CLEAR_RADIUS+CLEAR_STEP)+16;
-  const bottom=tail.length?Math.max(...tail.map(p=>clearanceBounds(G,p).bottom)):-Infinity;
-  const canReset=()=>clearanceBounds(G,f).top-bottom>=resetGap;
-  const accept=()=>{const group=canReset()?[]:tail;G.clearanceTail=[...group,f];};
-  const pass=()=>clearancePass(G,canReset()?[f]:[...tail,f]);
-  // Teeth always project from the true wall edge; never recess into geometry.
-  // Long sections get a full-width recovery band to keep validation bounded.
-  setDepth(8);
-  if(tail.length>=12&&!canReset())f.y+=Math.max(0,bottom+resetGap-clearanceBounds(G,f).top);
-  for(const d of [8,7,6]){setDepth(d);if(pass()){accept();return;}}
-  if(!clearancePass(G,[f])){
-    const w=112,center=clamp(f.openingCenter,G.wallL+w/2+8,G.wallR-w/2-8),left=center-w/2,right=center+w/2;
-    f.rects=[{x:G.wallL,w:left-G.wallL,side:'left'},{x:right,w:G.wallR-right,side:'right'}];
-    f.openingCenter=center;f.openingWidth=w;f.topCenter=undefined;f.moveAmp=0;f.clearanceFallback=true;
-    setDepth(8);
-  }
-  const start=f.y;
-  for(let extra=0;extra<=320;extra+=32){f.y=start+extra;for(const d of [8,7,6]){setDepth(d);if(pass()){accept();return;}}}
-  // Deterministic last-resort recovery window, separated from all earlier
-  // geometry. Never abort a run or require a life/boost to proceed.
-  const center=(G.wallL+G.wallR)/2,w=128;
-  f.rects=[{x:G.wallL,w:center-w/2-G.wallL,side:'left'},{x:center+w/2,w:G.wallR-center-w/2,side:'right'}];
-  f.openingCenter=center;f.openingWidth=w;f.topCenter=undefined;f.moveAmp=0;f.clearanceFallback=true;setDepth(8);
-  f.y=Math.max(start,bottom+resetGap+SPIKE_DEPTH);accept();
+function shapeAvoidsRoute(p,route){
+  const {top,D,R,xs}=route,lo=Math.max(0,Math.ceil((p.top-R-D-top)/D)),hi=Math.min(xs.length-1,Math.floor((p.bottom+R+D-top)/D));
+  for(let i=lo;i<=hi;i++){const y=top+i*D,span=clearanceSpan(p.poly,y-R-D,y+R+D);if(!span)continue;
+    const a=Math.min(xs[i],xs[Math.max(0,i-1)]),b=Math.max(xs[i],xs[Math.max(0,i-1)]);
+    if(b>=span[0]+p.min-R&&a<=span[1]+p.max+R)return false;
+  }return true;
 }
-// Occasional seeded moving saws. Validate their entire swept envelope, not
-// just their initial position; no reliance on invulnerability or timing.
+function spikeShape(G,f,sp){
+  const r=sp.r,amp=Math.abs(f.moveAmp||0),poly=sp.poly.map(p=>({x:p.x,y:p.y+f.y})),ys=poly.map(p=>p.y);
+  return {poly,top:Math.min(...ys),bottom:Math.max(...ys),min:clamp(r.x-amp,G.wallL,G.wallR-r.w)-r.x,max:clamp(r.x+amp,G.wallL,G.wallR-r.w)-r.x};
+}
 const SAW_RADIUS=17;
 function sawSchedule(i){
   const t=clamp((i-100)/120,0,1);
   return {minGap:Math.round(6-4*t),targetGap:Math.round(12-8*t),chance:.22+.43*t};
 }
-function maybeAddSaw(G,f,previousClearance){
-  const i=f.checkpointIndex;if(i<100)return;
+function placeSaw(G,f,prev,route){
+  const i=f.checkpointIndex;if(i<100||!prev)return;
   const schedule=sawSchedule(i),since=i-(G.lastSawIndex??94);
   if(since<schedule.minGap)return;
   const rng=mulberry32((G.seed^Math.imul(i+1,0x85ebca6b))>>>0);
   if(since<schedule.targetGap&&rng()>schedule.chance)return;
-  const prev=G.floors[G.floors.length-1];if(!prev)return;
   const low=clearanceBounds(G,prev).bottom,high=clearanceBounds(G,f).top;
-  if(high-low<82)return;
+  if(high-low<48)return;
   const y=(low+high)/2,phase=rng()*Math.PI*2,period=2.8+rng()*.7;
-  const mid=(G.wallL+G.wallR)/2,span=G.wallR-G.wallL,side=rng()<.5?-1:1;
-  const group=[...previousClearance,f];
-  for(const amp of [36,28,20])for(const x of [mid,mid+side*span*.24,mid-side*span*.24]){
-    if(x-amp-SAW_RADIUS<G.wallL+6||x+amp+SAW_RADIUS>G.wallR-6)continue;
-    f.saw={x,y,amp,phase,period,radius:SAW_RADIUS};
-    if(clearancePass(G,group)){
-      G.lastSawIndex=i;G.clearanceTail=group;return;
-    }
+  const xRoute=route.xs[clamp(Math.round((y-route.top)/route.D),0,route.xs.length-1)];
+  let best=null,bestDist=Infinity;
+  for(const amp of [36,28,20])for(let x=G.wallL+amp+SAW_RADIUS+6;x<=G.wallR-amp-SAW_RADIUS-6;x+=6){
+    const left=x-amp-SAW_RADIUS,right=x+amp+SAW_RADIUS,top=y-SAW_RADIUS,bottom=y+SAW_RADIUS;
+    const shape={poly:[{x:left,y:top},{x:right,y:top},{x:right,y:bottom},{x:left,y:bottom}],top,bottom,min:0,max:0};
+    if(!shapeAvoidsRoute(shape,route))continue;
+    const distance=Math.abs(x-xRoute)-amp-SAW_RADIUS+(36-amp)*.2;
+    if(distance<bestDist){bestDist=distance;best={x,y,amp,phase,period,radius:SAW_RADIUS};}
   }
-  delete f.saw;
+  if(best){f.saw=best;G.lastSawIndex=i;}
+}
+function planHazardGroup(G,group){
+  // Never change original walls or spacing. When the baseline itself cannot
+  // be certified by this conservative model, add no hazards to that group.
+  const route=clearanceRoute(G,group)||clearanceRoute(G,group,1);
+  for(const f of group){
+    f.hazardsReady=true;
+    if(!route||f.checkpointIndex<70)continue;
+    const candidates=spikeCandidates(G,f),target=Math.ceil(candidates.length*spikeCoverage(f.checkpointIndex));
+    f.spikes=candidates.filter(sp=>shapeAvoidsRoute(spikeShape(G,f,sp),route)).slice(0,target);
+  }
+  if(route)for(let i=1;i<group.length;i++)placeSaw(G,group[i],group[i-1],route);
+}
+function genOneFloor(G){
+  genBaseFloor(G);const f=G.floors[G.floors.length-1];if(f.checkpointIndex<69)return;
+  const pending=G.pendingHazards||(G.pendingHazards=[]);
+  if(pending.length){
+    const bottom=Math.max(...pending.map(p=>clearanceBounds(G,p).bottom)),top=clearanceBounds(G,f).top;
+    // Existing full-width bands separate route planning without adding space.
+    if(top-bottom>=220){planHazardGroup(G,pending);G.pendingHazards=[f];return;}
+    // Bound lookahead for unusual original layouts. Do not add hazards to an
+    // unresolved segment, nor change its geometry to manufacture a safe band.
+    if(pending.length>=30){for(const p of pending)p.hazardsReady=true;G.pendingHazards=[f];return;}
+  }
+  pending.push(f);
+}
+function fillCourse(G,limit){
+  while(G.nextFloorY<limit||(G.pendingHazards?.length&&G.pendingHazards[0].y<limit+100))genOneFloor(G);
 }
 function sawCenter(a,t){return {x:a.x+Math.sin(t*2*Math.PI/a.period+a.phase)*a.amp,y:a.y};}
 function sawHits(corners,c,r){
