@@ -170,7 +170,7 @@ function drawSkin(ctx,id,damaged=false){
 /* Coins occupy clear spaces, outside the swept bounds of moving geometry. */
 function coinClear(G,x,y,r=11){
   if(x-r<G.wallL||x+r>G.wallR)return false;
-  for(const f of G.floors){for(const b of f.rects){
+  for(const f of G.floors){if(f.saw){const a=f.saw;if(Math.abs(y-a.y)<=r+a.radius&&Math.abs(x-a.x)<=r+a.radius+a.amp)return false;}for(const b of f.rects){
     let x0=b.x,x1=b.x+b.w,y0=f.y+(b.dy||0),y1=y0+(b.h||f.thickness);
     if(b.poly?.length){x0=Math.min(...b.poly.map(p=>p.x));x1=Math.max(...b.poly.map(p=>p.x));y0=f.y+Math.min(...b.poly.map(p=>p.y));y1=f.y+Math.max(...b.poly.map(p=>p.y));}
     const pad=spikeCoverage(f.checkpointIndex)>0?SPIKE_DEPTH:0;if(y+r<y0-pad||y-r>y1+pad)continue;
@@ -329,7 +329,7 @@ const MASTERY_CYCLE=[2,3,4,5,6,7,8,3,4,7];
 function makeMasteryCand(G,gap,thickness,s){const pick=MASTERY_CYCLE[s%10];if(pick===8)return makeTunnelCand(G,gap,true,true);const c=makeSinglePatternCand(G,pick,gap,thickness,true);c.patternId=pick;return c;}
 function makePatternCand(G,pattern,gap,thickness,tight){if(pattern===9)return makeDoubleCand(G,gap,thickness,tight);if(pattern===10)return makeMasteryCand(G,gap,thickness,G.nextCheckpointIndex%10);return makeSinglePatternCand(G,pattern,gap,thickness,tight);}
 function alternateCand(G,pattern,gap,thickness,tight){const s=G.nextCheckpointIndex%10;if(pattern===9)return makeDoubleCand(G,gap,thickness,tight,(s+1)%10);if(pattern===10)return makeMasteryCand(G,gap,thickness,(s+1)%10);return makeWindowCand(G,120,false,3);}
-function pushCand(G,c,gap,baseThickness){const cp=G.nextCheckpointIndex,n=cp+1,thickness=c.thickness||baseThickness;let y=G.nextFloorY;if(c.tunnelExit)c=validateTunnelExit(G,c,thickness,gap);const floor={index:cp,checkpointIndex:cp,topCenter:c.topCenter,y,thickness,rects:c.rects,openingCenter:c.openingCenter,openingWidth:c.openingWidth,passed:false,tunnelExit:c.tunnelExit};if(c.moveAmp){floor.moveAmp=c.moveAmp;floor.movePeriod=c.movePeriod;floor.movePhase=c.movePhase;floor.baseCenter=c.baseCenter;}ensureSpikePassage(G,floor);y=floor.y;if(floor.clearanceFallback)c={...c,rects:floor.rects,openingCenter:floor.openingCenter,openingWidth:floor.openingWidth,topCenter:floor.topCenter};G.floors.push(floor);if(n%6===0){const decoY=y-gap/2,decoX=clamp(c.openingCenter,G.wallL+20,G.wallR-20);let overlaps=false;for(const r of c.rects){const ry=y+(r.dy||0),rh=r.h||thickness;if(decoY>ry-12&&decoY<ry+rh+12&&decoX>r.x-12&&decoX<r.x+r.w+12){overlaps=true;break;}}if(!overlaps)G.decos.push({y:decoY,x:decoX,kind:n%3,size:16+G.rng()*10});}const mid=(G.wallL+G.wallR)/2,sideLabel=labelOfCenter(c.openingCenter,mid);G.prevCenter=c.openingCenter;const trackSide=sideLabel==='center'?G.lastSide:sideLabel;if(trackSide&&G.lastSide===trackSide)G.sameCount+=1;else G.sameCount=1;G.lastSide=trackSide;const secStep=cp%10;if(secStep===0){G.sectionSide=null;G.sectionCount=0;}G.sectionStep=secStep;G.sectionCount=secStep+1;if(sideLabel!=='center')G.sectionSide=sideLabel;if(c.patternId===4&&c.rects.length)G.labSide=c.rects[0].side==='right'?'right':'left';if(c.patternId)G.patternHist.push(c.patternId);if(secStep===9&&G.tunnelPlan&&G.tunnelPlan.startIndex===cp-9)G.tunnelPlan=null;G.nextCheckpointIndex+=1;G.nextFloorIndex+=1;if(c.tunnelExit)G.nextFloorY=floorBottom(floor)+(G.wallR-G.wallL);else G.nextFloorY=y+gap;}
+function pushCand(G,c,gap,baseThickness){const cp=G.nextCheckpointIndex,n=cp+1,thickness=c.thickness||baseThickness;let y=G.nextFloorY;if(c.tunnelExit)c=validateTunnelExit(G,c,thickness,gap);const floor={index:cp,checkpointIndex:cp,topCenter:c.topCenter,y,thickness,rects:c.rects,openingCenter:c.openingCenter,openingWidth:c.openingWidth,passed:false,tunnelExit:c.tunnelExit};if(c.moveAmp){floor.moveAmp=c.moveAmp;floor.movePeriod=c.movePeriod;floor.movePhase=c.movePhase;floor.baseCenter=c.baseCenter;}const previousClearance=G.clearanceTail||G.floors.slice(-1);ensureSpikePassage(G,floor);maybeAddSaw(G,floor,previousClearance);y=floor.y;if(floor.clearanceFallback)c={...c,rects:floor.rects,openingCenter:floor.openingCenter,openingWidth:floor.openingWidth,topCenter:floor.topCenter};G.floors.push(floor);if(n%6===0){const decoY=y-gap/2,decoX=clamp(c.openingCenter,G.wallL+20,G.wallR-20);let overlaps=false;for(const r of c.rects){const ry=y+(r.dy||0),rh=r.h||thickness;if(decoY>ry-12&&decoY<ry+rh+12&&decoX>r.x-12&&decoX<r.x+r.w+12){overlaps=true;break;}}if(!overlaps)G.decos.push({y:decoY,x:decoX,kind:n%3,size:16+G.rng()*10});}const mid=(G.wallL+G.wallR)/2,sideLabel=labelOfCenter(c.openingCenter,mid);G.prevCenter=c.openingCenter;const trackSide=sideLabel==='center'?G.lastSide:sideLabel;if(trackSide&&G.lastSide===trackSide)G.sameCount+=1;else G.sameCount=1;G.lastSide=trackSide;const secStep=cp%10;if(secStep===0){G.sectionSide=null;G.sectionCount=0;}G.sectionStep=secStep;G.sectionCount=secStep+1;if(sideLabel!=='center')G.sectionSide=sideLabel;if(c.patternId===4&&c.rects.length)G.labSide=c.rects[0].side==='right'?'right':'left';if(c.patternId)G.patternHist.push(c.patternId);if(secStep===9&&G.tunnelPlan&&G.tunnelPlan.startIndex===cp-9)G.tunnelPlan=null;G.nextCheckpointIndex+=1;G.nextFloorIndex+=1;if(c.tunnelExit)G.nextFloorY=floorBottom(floor)+(G.wallR-G.wallL);else G.nextFloorY=y+gap;}
 function genPatternFloor(G,gapIn,thicknessIn){const cp=G.nextCheckpointIndex,sec=sectionOf(cp),secStep=cp%10,pattern=sec<10?sec+1:sec%2===0?9:10,tight=sec>=9;let gap=gapIn;if(pattern===2&&secStep%4<3)gap*=0.94;const isBoundary=secStep===0&&G.floors.length>0;if(sec===7){const tunnelCand=secStep===9?makeTunnelExitCand(G,gap):makeTunnelCand(G,gap,tight);if(isBoundary)G.nextFloorY+=TRANSITION_CLEARANCE;pushCand(G,tunnelCand,gap,thicknessIn);return;}const exit=exitInfo(G),transitionGap=gap+TRANSITION_CLEARANCE,prevFloor=G.floors.length?G.floors[G.floors.length-1]:null,prevTunnelExit=!!prevFloor?.tunnelExit,reachGap=prevTunnelExit?(G.wallR-G.wallL)+gap:(isBoundary?transitionGap:gap);let cand=null,lastCand=null;for(let attempt=0;attempt<24;attempt++){const c=makePatternCand(G,pattern,gap,thicknessIn,tight);lastCand=c;if(isBoundary&&Math.abs(c.openingCenter-exit.center)>130)continue;if(sequenceOk(G,c,reachGap)){cand=c;break;}}if(!cand){for(let attempt=0;attempt<12;attempt++){const c=alternateCand(G,pattern,gap,thicknessIn,tight);lastCand=c;if(isBoundary&&Math.abs(c.openingCenter-exit.center)>130)continue;if(sequenceOk(G,c,reachGap)){cand=c;break;}}}if(!cand){if(isBoundary)cand=makeTransitionWindowCand(G);else cand=sec===0?makeZigzagFallback(G):lastCand||makeWindowCand(G,120,false,3);}if(isBoundary){const prevSectionTunnel=cp>0&&sectionOf(cp-1)===7,boundaryClearance=secStep===0&&prevSectionTunnel?0:TRANSITION_CLEARANCE;G.nextFloorY+=boundaryClearance;}pushCand(G,cand,gap,thicknessIn);}
 function genOneFloor(G){const cp=G.nextCheckpointIndex,n=cp+1,rng=G.rng,mid=(G.wallL+G.wallR)/2,pw=G.wallR-G.wallL,y=G.nextFloorY,thickness=thicknessFor(n,rng),gap=gapFor(n,rng,pw);if(sectionOf(cp)>0){genPatternFloor(G,gap,thickness);return;}let chosenSide;if(G.lastSide===null)chosenSide=rng()<0.5?'left':'right';else if(G.sameCount>=2)chosenSide=G.lastSide==='left'?'right':'left';else{const opposite=G.lastSide==='left'?'right':'left';chosenSide=rng()<0.72?opposite:G.lastSide;}const prevFloor=G.floors.length?G.floors[G.floors.length-1]:null,prevPrevFloor=G.floors.length>1?G.floors[G.floors.length-2]:null,safeOf=f=>[f.openingCenter-f.openingWidth/2+15,f.openingCenter+f.openingWidth/2-15],prevSafe=prevFloor?safeOf(prevFloor):null,prevPrevSafe=prevPrevFloor?safeOf(prevPrevFloor):null,prevSide=prevFloor&&prevFloor.rects.length?prevFloor.rects[0].side:G.lastSide;let side=chosenSide,center=mid,openingWidth=pw*0.36;for(let attempt=0;attempt<24;attempt++){const isLast=attempt===23;if(isLast&&G.lastSide!==null)side=G.lastSide==='left'?'right':'left';else side=chosenSide;const ledgeLength=pw*ledgeFraction(n,rng);openingWidth=Math.max(62,pw-ledgeLength);const lo=G.wallL+openingWidth/2+8,hi=G.wallR-openingWidth/2-8;if(isLast)center=side==='left'?hi:lo;else if(side==='left')center=hi-rng()*26;else center=lo+rng()*26;center=clamp(center,lo,hi);if(side==='left'&&center<=mid+18)center=clamp(hi-rng()*26,lo,hi);if(side==='right'&&center>=mid-18)center=clamp(lo+rng()*26,lo,hi);center=clamp(center,lo,hi);if(isLast)break;const openL=center-openingWidth/2,openR=center+openingWidth/2,safe=[openL+15,openR-15];let ok=true;if(prevFloor&&prevSafe){const shift=Math.abs(center-G.prevCenter);if(shift>150)ok=false;if(prevSide!==null&&side!==prevSide){if(!(safe[1]<=prevSafe[0]||safe[0]>=prevSafe[1]))ok=false;}else if(prevSide!==null&&side===prevSide){if(shift<34)ok=false;}}if(ok&&prevSafe&&prevPrevSafe){const interLo=Math.max(safe[0],prevSafe[0],prevPrevSafe[0]),interHi=Math.min(safe[1],prevSafe[1],prevPrevSafe[1]);if(interLo<interHi)ok=false;}if(ok)break;}
 const openL=center-openingWidth/2,openR=center+openingWidth/2,rects=side==='left'?[{x:G.wallL,w:Math.max(0,openL-G.wallL),side:'left'}]:[{x:openR,w:Math.max(0,G.wallR-openR),side:'right'}];G.floors.push({index:cp,checkpointIndex:cp,y,thickness,rects,openingCenter:center,openingWidth,passed:false});if(n%6===0){const decoX=clamp(center,G.wallL+20,G.wallR-20);G.decos.push({y:y-gap/2,x:decoX,kind:n%3,size:16+rng()*10});}G.prevCenter=center;if(G.lastSide===side)G.sameCount+=1;else G.sameCount=1;G.lastSide=side;const secStep0=cp%10;if(secStep0===0){G.sectionSide=null;G.sectionCount=0;}G.sectionStep=secStep0;G.sectionCount=secStep0+1;G.sectionSide=side==='left'?'right':'left';G.patternHist.push(1);G.nextCheckpointIndex+=1;G.nextFloorIndex+=1;G.nextFloorY=y+gap;}
@@ -398,6 +398,8 @@ const CLEAR_RADIUS=16,CLEAR_STEP=4;
 function clearanceShapes(G,fs){
   const shapes=[];
   for(const f of fs){
+    if(f.saw){const a=f.saw,left=a.x-a.amp-a.radius,right=a.x+a.amp+a.radius,top=a.y-a.radius,bottom=a.y+a.radius;
+      shapes.push({poly:[{x:left,y:top},{x:right,y:top},{x:right,y:bottom},{x:left,y:bottom}],top,bottom,min:0,max:0});}
     const amp=Math.abs(f.moveAmp||0),parts=f.rects.filter(r=>r.w>0).map(r=>{const y=r.dy||0,h=r.h||f.thickness;return {r,poly:r.poly||[{x:r.x,y},{x:r.x+r.w,y},{x:r.x+r.w,y:y+h},{x:r.x,y:y+h}]};});
     parts.push(...floorSpikes(G,f));
     for(const {r,poly} of parts){
@@ -465,6 +467,52 @@ function ensureSpikePassage(G,f){
   f.openingCenter=center;f.openingWidth=w;f.topCenter=undefined;f.moveAmp=0;f.clearanceFallback=true;setDepth(8);
   f.y=Math.max(start,bottom+resetGap+SPIKE_DEPTH);accept();
 }
+// Occasional seeded moving saws. Validate their entire swept envelope, not
+// just their initial position; no reliance on invulnerability or timing.
+const SAW_RADIUS=17,SAW_MIN_GAP=6;
+function maybeAddSaw(G,f,previousClearance){
+  const i=f.checkpointIndex;if(i<100||i-(G.lastSawIndex??94)<SAW_MIN_GAP)return;
+  const rng=mulberry32((G.seed^Math.imul(i+1,0x85ebca6b))>>>0);
+  if(i-(G.lastSawIndex??94)<12&&rng()>.22)return;
+  const prev=G.floors[G.floors.length-1];if(!prev)return;
+  const low=clearanceBounds(G,prev).bottom,high=clearanceBounds(G,f).top;
+  if(high-low<82)return;
+  const y=(low+high)/2,phase=rng()*Math.PI*2,period=2.8+rng()*.7;
+  const mid=(G.wallL+G.wallR)/2,span=G.wallR-G.wallL,side=rng()<.5?-1:1;
+  const group=[...previousClearance,f];
+  for(const amp of [36,28,20])for(const x of [mid,mid+side*span*.24,mid-side*span*.24]){
+    if(x-amp-SAW_RADIUS<G.wallL+6||x+amp+SAW_RADIUS>G.wallR-6)continue;
+    f.saw={x,y,amp,phase,period,radius:SAW_RADIUS};
+    if(clearancePass(G,group)){
+      G.lastSawIndex=i;G.clearanceTail=group;return;
+    }
+  }
+  delete f.saw;
+}
+function sawCenter(a,t){return {x:a.x+Math.sin(t*2*Math.PI/a.period+a.phase)*a.amp,y:a.y};}
+function sawHits(corners,c,r){
+  let positive=false,negative=false;
+  for(let i=0;i<corners.length;i++){
+    const a=corners[i],b=corners[(i+1)%corners.length],dx=b.x-a.x,dy=b.y-a.y,cross=dx*(c.y-a.y)-dy*(c.x-a.x);
+    if(cross>0)positive=true;if(cross<0)negative=true;
+    const u=clamp(((c.x-a.x)*dx+(c.y-a.y)*dy)/(dx*dx+dy*dy),0,1);
+    if((a.x+u*dx-c.x)**2+(a.y+u*dy-c.y)**2<=r*r)return true;
+  }
+  return !(positive&&negative);
+}
+function drawSaws(ctx,G){
+  ctx.save();
+  for(const f of G.floors){const a=f.saw;if(!a)continue;const c=sawCenter(a,G.elapsed),y=c.y-G.cameraY;if(y<-25||y>G.H+25)continue;
+    // Thin dotted track previews the entire side-to-side movement.
+    ctx.strokeStyle='#b8b8b8';ctx.lineWidth=1;ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(a.x-a.amp,y);ctx.lineTo(a.x+a.amp,y);ctx.stroke();ctx.setLineDash([]);
+    ctx.save();ctx.translate(c.x,y);ctx.rotate(G.elapsed*5+a.phase);
+    ctx.beginPath();for(let i=0;i<12;i++){const t=i*Math.PI/6;for(const [offset,r] of [[0,12.5],[.12,16.5],[.25,16.5],[.40,12.5]]){const angle=t+offset,x=Math.cos(angle)*r,y=Math.sin(angle)*r;if(i===0&&offset===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}}ctx.closePath();
+    ctx.fillStyle='#E8212E';ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=1;ctx.stroke();
+    ctx.beginPath();ctx.arc(0,0,9,0,Math.PI*2);ctx.fillStyle='#111';ctx.fill();
+    ctx.beginPath();ctx.arc(0,0,3.5,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();ctx.restore();
+  }
+  ctx.restore();
+}
 function spikeWorld(G,f,sp,off){const r=sp.r,shift=clamp(r.x+off,G.wallL,G.wallR-r.w)-r.x;return sp.poly.map(p=>({x:p.x+shift,y:f.y+p.y}));}
 function spikeHit(corners,poly){
   // SAT using all actual diamond and triangle edge normals.
@@ -481,7 +529,7 @@ function drawSpikes(ctx,G){
     ctx.fill();ctx.stroke();
   }ctx.restore();
 }
-function checkCollision(G){const corners=planeCorners(G);for(const c of corners){if(c.x<G.wallL+0.5||c.x>G.wallR-0.5)return true;}const deg=(-90+G.angleIndex*22.5)*Math.PI/180,dirX=Math.sin(deg),dirY=Math.cos(deg),perpX=Math.cos(deg),perpY=-Math.sin(deg);for(const f of G.floors){let top=f.y,bottom=f.y+f.thickness;for(const r of f.rects){top=Math.min(top,f.y+(r.dy||0));bottom=Math.max(bottom,f.y+(r.dy||0)+(r.h||f.thickness));}if(top>G.planeY+42||bottom<G.planeY-42)continue;const off=floorOffset(f,G.elapsed);for(const sp of floorSpikes(G,f)){const p=spikeWorld(G,f,sp,off);if(spikeHit(corners,p))return true;}for(const r of f.rects){const rx=clamp(r.x+off,G.wallL,G.wallR-r.w);if(r.poly){const delta=rx-r.x,poly=r.poly.map(p=>({x:p.x+delta,y:f.y+p.y}));if(polyPolyHit(corners,poly,dirX,dirY,perpX,perpY))return true;}else if(polyRectHit(corners,rx,f.y+(r.dy||0),r.w,r.h||f.thickness,dirX,dirY,perpX,perpY))return true;}}return false;}
+function checkCollision(G){const corners=planeCorners(G);for(const c of corners){if(c.x<G.wallL+0.5||c.x>G.wallR-0.5)return true;}const deg=(-90+G.angleIndex*22.5)*Math.PI/180,dirX=Math.sin(deg),dirY=Math.cos(deg),perpX=Math.cos(deg),perpY=-Math.sin(deg);for(const f of G.floors){if(f.saw&&Math.abs(G.planeY-f.saw.y)<=f.saw.radius+13&&sawHits(corners,sawCenter(f.saw,G.elapsed),f.saw.radius))return true;let top=f.y,bottom=f.y+f.thickness;for(const r of f.rects){top=Math.min(top,f.y+(r.dy||0));bottom=Math.max(bottom,f.y+(r.dy||0)+(r.h||f.thickness));}if(top>G.planeY+42||bottom<G.planeY-42)continue;const off=floorOffset(f,G.elapsed);for(const sp of floorSpikes(G,f)){const p=spikeWorld(G,f,sp,off);if(spikeHit(corners,p))return true;}for(const r of f.rects){const rx=clamp(r.x+off,G.wallL,G.wallR-r.w);if(r.poly){const delta=rx-r.x,poly=r.poly.map(p=>({x:p.x+delta,y:f.y+p.y}));if(polyPolyHit(corners,poly,dirX,dirY,perpX,perpY))return true;}else if(polyRectHit(corners,rx,f.y+(r.dy||0),r.w,r.h||f.thickness,dirX,dirY,perpX,perpY))return true;}}return false;}
 function ledgePath(ctx,x,y,w,h,side,r,kind,dy){const rr=Math.min(r,h/2,w/2);ctx.beginPath();if(kind==='vertical'){const freeTop=(dy||0)<0;if(freeTop){ctx.moveTo(x+rr,y);ctx.lineTo(x+w-rr,y);ctx.quadraticCurveTo(x+w,y,x+w,y+rr);ctx.lineTo(x+w,y+h);ctx.lineTo(x,y+h);ctx.lineTo(x,y+rr);ctx.quadraticCurveTo(x,y,x+rr,y);}else{ctx.moveTo(x,y);ctx.lineTo(x+w,y);ctx.lineTo(x+w,y+h-rr);ctx.quadraticCurveTo(x+w,y+h,x+w-rr,y+h);ctx.lineTo(x+rr,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-rr);ctx.lineTo(x,y);}ctx.closePath();return;}if(side==='center'){ctx.moveTo(x+rr,y);ctx.lineTo(x+w-rr,y);ctx.quadraticCurveTo(x+w,y,x+w,y+rr);ctx.lineTo(x+w,y+h-rr);ctx.quadraticCurveTo(x+w,y+h,x+w-rr,y+h);ctx.lineTo(x+rr,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-rr);ctx.lineTo(x,y+rr);ctx.quadraticCurveTo(x,y,x+rr,y);ctx.closePath();return;}if(side==='left'){ctx.moveTo(x,y);ctx.lineTo(x+w-rr,y);ctx.quadraticCurveTo(x+w,y,x+w,y+rr);ctx.lineTo(x+w,y+h-rr);ctx.quadraticCurveTo(x+w,y+h,x+w-rr,y+h);ctx.lineTo(x,y+h);ctx.closePath();}else{ctx.moveTo(x+rr,y);ctx.lineTo(x+w,y);ctx.lineTo(x+w,y+h);ctx.lineTo(x+rr,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-rr);ctx.lineTo(x,y+rr);ctx.quadraticCurveTo(x,y,x+rr,y);ctx.closePath();}}
 /* Experimental art direction: cached ordered dither, screen-space drop shadows.
    No shadow is part of the collision geometry. */
@@ -604,7 +652,7 @@ function backgroundPhase(G){return ((G.cameraY+G.idleScroll)%BG_SPACING+BG_SPACI
 function startSpeedFactor(t){const p=clamp(t/START_SPEED_RAMP,0,1),e=p*p*(3-2*p);return IDLE_SCROLL_SPEED/MAX_SPEED+(1-IDLE_SCROLL_SPEED/MAX_SPEED)*e;}
 function tickIdleFlight(G,dt){G.idleTime+=dt;G.idleScroll=(G.idleScroll+IDLE_SCROLL_SPEED*dt)%BG_SPACING;}
 function drawScene(ctx,G){const{W,H}=G;ctx.setTransform(G.dpr,0,0,G.dpr,-G.wallL*G.dpr,0);ctx.fillStyle='#FFFFFF';ctx.fillRect(0,0,W,H);const spacing=BG_SPACING,off=backgroundPhase(G);ctx.fillStyle='#E5E5E5';ctx.beginPath();for(let sy=-off;sy<H+spacing;sy+=spacing){for(let sx=12;sx<W;sx+=spacing){ctx.moveTo(sx+1.5,sy);ctx.arc(sx,sy,1.5,0,Math.PI*2);}}ctx.fill();/* Background decorations intentionally not rendered; keep generator RNG sequence unchanged. */
-drawFloorLayer(ctx,G,true);drawRemotePilots(ctx,G);drawFloorLayer(ctx,G,false);drawSpikes(ctx,G);
+drawFloorLayer(ctx,G,true);drawRemotePilots(ctx,G);drawFloorLayer(ctx,G,false);drawSpikes(ctx,G);drawSaws(ctx,G);
 if(G.coins)drawCoins(ctx,G);
 if(G.trailEnabled&&G.trail.length>1&&G.phase!=='crashed'&&G.phase!=='over'){for(const t of trailDots(G)){const sy=t.y-G.cameraY,frac=t.frac,radius=Math.max(0.5+frac*1.5,0.75/Math.max(0.1,G.dpr)),trailFade=G.phase==='starting'?clamp((G.startElapsed-0.3)/0.3,0,1):1;ctx.globalAlpha=(0.2+frac*0.6)*trailFade;ctx.fillStyle='#B8B8B8';ctx.beginPath();ctx.arc(t.x,sy,radius,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=1;}
 if(G.damageFx)drawDamageFx(ctx,G);
