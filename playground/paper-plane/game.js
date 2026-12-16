@@ -573,7 +573,7 @@ function mountGame(){
  function gameAnalytics(event,properties={}){try{window.SiteAnalytics?.capture(event,{game:'paper_plane',...properties});}catch{}}
  const $=id=>document.getElementById(id),frame=$('frame'),stage=$('stage'),canvas=$('canvas'),ctx=canvas.getContext('2d'),intro=$('intro'),hud=$('hud'),scoreEl=$('score'),ring=$('ring'),bestEl=$('best'),over=$('over'),overScore=$('over-score'),overBest=$('over-best'),newBestEl=$('new-best'),retry=$('retry'),wallet=$('wallet-value'),abilities=$('abilities'),collection=$('collection'),collectionGrid=$('collection-grid'),collectionCount=$('collection-count');
  if(!ctx)throw new Error('Canvas unavailable');
- let progress=loadProgress(),G=createState(WORLD_WIDTH,VIEW_HEIGHT,paperPlaneReplaySeed()),best=loadBest(),isNewBest=false,hold={timer:null,side:0,pointerId:null,key:null},scoreAnim=null,ringAnim=null,offers=[],touches=new Set(),arrowKeys=new Set();
+ let progress=loadProgress(),G=createState(WORLD_WIDTH,VIEW_HEIGHT,typeof paperPlaneReplaySeed==='function'?paperPlaneReplaySeed():(Date.now()^0x9e3779b9)>>>0),best=loadBest(),isNewBest=false,hold={timer:null,side:0,pointerId:null,key:null},scoreAnim=null,ringAnim=null,offers=[],touches=new Set(),arrowKeys=new Set();
  initRun(G,progress);
  if(typeof PaperPlaneGhostWorld!=='undefined')ghostWorld=new PaperPlaneGhostWorld();
  if(typeof PaperPlaneReplayWorld!=='undefined')replayWorld=new PaperPlaneReplayWorld(G.seed);

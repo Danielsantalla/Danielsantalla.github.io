@@ -1,4 +1,4 @@
-/* Paper Plane ambient multiplayer. No account, no shared collisions, no persistent remote data.
+/* Paper Plane ambient multiplayer and short-lived cosmetic flight recordings. No account or shared collisions.
  * Configure only a project URL and a public publishable/anon key. Never a secret/service-role key.
  * Public Realtime Broadcast is a cosmetic, untrusted transport, not an authoritative leaderboard.
  * Until configured, BroadcastChannel provides a same-origin, same-browser test only.
@@ -138,7 +138,7 @@ class PaperPlaneReplayWorld{
   this.fetching=true;this.lastFetch=performance.now();
   try{
    const url=this.config.url+'/rest/v1/paper_plane_replays_v1?select=id,seed,skin,pilot_name,score,frames&seed=eq.'+this.seed+'&order=created_at.desc&limit=8';
-   const res=await fetch(url,{headers:{apikey:this.config.key},signal:AbortSignal.timeout?AbortSignal.timeout(6000):undefined});
+   const res=await fetch(url,{headers:{apikey:this.config.key},signal:globalThis.AbortSignal?.timeout?.(6000)});
    if(res.ok){const rows=await res.json();if(Array.isArray(rows))this.add(rows.reverse());}
   }catch{}finally{this.fetching=false;}
  }

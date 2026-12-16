@@ -31,6 +31,8 @@ jobs:
           node-version: '22'
       - name: Run social interface tests
         run: node tests/test_social_ui.cjs
+      - name: Run Paper Plane regression tests
+        run: node --check playground/paper-plane/game.js && node --check playground/paper-plane/ghosts.js && node tests/test_paper_plane_replays.cjs && node tests/test_paper_plane_share.cjs
       - name: Build public files only
         run: python scripts/build_site.py _site
       - name: Reuse unexpired published cache (no paid API requests)
