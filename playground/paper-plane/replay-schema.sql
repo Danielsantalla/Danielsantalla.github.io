@@ -13,3 +13,7 @@ grant insert (id,seed,skin,score,frames) on public.paper_plane_replays_v1 to ano
 create policy replay_read on public.paper_plane_replays_v1 for select to anon, authenticated using (created_at > now()-interval '14 days');
 create policy replay_insert on public.paper_plane_replays_v1 for insert to anon, authenticated with check (created_at >= now()-interval '1 minute');
 create index paper_plane_replay_seed_recent on public.paper_plane_replays_v1(seed, created_at desc);
+
+-- Subsequent migration: public pilot alias for recorded flights.
+alter table public.paper_plane_replays_v1 add column pilot_name text not null default 'Pilot' check (char_length(pilot_name) between 1 and 16 and octet_length(pilot_name)<=64 and pilot_name !~ '[[:cntrl:]]');
+grant insert(pilot_name) on public.paper_plane_replays_v1 to anon, authenticated;

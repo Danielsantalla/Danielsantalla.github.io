@@ -118,7 +118,7 @@ function parsePaperPlaneReplay(r,seed){
   last=f[0];previousY=f[2];
  }
  if(r.frames[0][0]!==0||r.frames.at(-1)[4]!==2||last<400)return null;
- return {id:r.id,seed:r.seed,skin:r.skin,score:r.score,frames:r.frames};
+ return {id:r.id,seed:r.seed,skin:r.skin,pilot_name:cleanPilotName(r.pilot_name),score:r.score,frames:r.frames};
 }
 class PaperPlaneReplayWorld{
  constructor(seed,config=PAPER_PLANE_REALTIME){
@@ -137,19 +137,19 @@ class PaperPlaneReplayWorld{
   if(this.fetching||(!force&&performance.now()-this.lastFetch<30000))return;
   this.fetching=true;this.lastFetch=performance.now();
   try{
-   const url=this.config.url+'/rest/v1/paper_plane_replays_v1?select=id,seed,skin,score,frames&seed=eq.'+this.seed+'&order=created_at.desc&limit=8';
+   const url=this.config.url+'/rest/v1/paper_plane_replays_v1?select=id,seed,skin,pilot_name,score,frames&seed=eq.'+this.seed+'&order=created_at.desc&limit=8';
    const res=await fetch(url,{headers:{apikey:this.config.key},signal:AbortSignal.timeout?AbortSignal.timeout(6000):undefined});
    if(res.ok){const rows=await res.json();if(Array.isArray(rows))this.add(rows.reverse());}
   }catch{}finally{this.fetching=false;}
  }
- start(g){
+ start(g,pilotName='Pilot'){
   this.clock=0;
   // Shuffle actual runs, then stagger their launches by a few tenths of a second.
   const pool=this.pool.slice();
   for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
   this.active=pool.slice(0,3).map((r,i)=>({r,delay:180+i*340+Math.random()*170,index:0,lastFxIndex:-1,fx:null}));
   const id=globalThis.crypto?.randomUUID?.();
-  this.recording=id?{id,seed:this.seed,skin:g.skin||'classic',score:0,frames:[]}:null;
+  this.recording=id?{id,seed:this.seed,skin:g.skin||'classic',pilot_name:cleanPilotName(pilotName),score:0,frames:[]}:null;
   this.capture(g,0,true);this.refresh();
  }
  advance(dt){this.clock+=dt*1000;}
@@ -186,7 +186,7 @@ class PaperPlaneReplayWorld{
    const pos={x:p[1]+(q[1]-p[1])*k,y:p[2]+(q[2]-p[2])*k,a:p[3]+(q[3]-p[3])*k};
    if(pos.y<g.cameraY-70||pos.y>g.cameraY+g.H+70)continue;
    const fx=a.fx?{...a.fx,start:now-(t-a.fx.time)}:null;
-   result.push({pos,peer:{id:a.r.id,phase:t>=end?'dead':'fly',skin:a.r.skin,name:'Replay',last:now,fx,replay:true}});
+   result.push({pos,peer:{id:a.r.id,phase:t>=end?'dead':'fly',skin:a.r.skin,name:a.r.pilot_name,last:now,fx,replay:true}});
   }
   return result;
  }
