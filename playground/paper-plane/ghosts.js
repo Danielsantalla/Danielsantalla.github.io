@@ -121,9 +121,9 @@ function parsePaperPlaneReplay(r,seed){
  return {id:r.id,seed:r.seed,skin:r.skin,pilot_name:cleanPilotName(r.pilot_name),score:r.score,frames:r.frames};
 }
 class PaperPlaneReplayWorld{
- constructor(seed,config=PAPER_PLANE_REALTIME){
-  this.seed=seed;this.config=config;this.pool=[];this.active=[];this.clock=0;this.recording=null;this.lastFetch=-Infinity;this.fetching=false;
-  this.readLocal();this.refresh();
+ constructor(seed,config=PAPER_PLANE_REALTIME,rng=Math.random){
+  this.seed=seed;this.config=config;this.rng=rng;this.pool=[];this.active=[];this.clock=0;this.ambientClock=0;this.departures=[];this.used=new Set();this.recording=null;this.lastFetch=-Infinity;this.fetching=false;
+  this.readLocal();this.prepare();this.refresh();
  }
  readLocal(){
   try{const rows=JSON.parse(localStorage.getItem(REPLAY_CACHE)||'[]');if(Array.isArray(rows))this.add(rows);}catch{}
@@ -142,12 +142,38 @@ class PaperPlaneReplayWorld{
    if(res.ok){const rows=await res.json();if(Array.isArray(rows))this.add(rows.reverse());}
   }catch{}finally{this.fetching=false;}
  }
+ // Choose sparse departures on entering the ready screen, not when the player taps.
+ // 55% of attempts have no recorded traffic; most other attempts have just one.
+ prepare(){
+  this.ambientClock=0;this.active=[];this.used.clear();this.departures=[];
+  const roll=this.rng(),count=roll<.55?0:roll<.90?1:2;
+  if(count){
+   const first=800+this.rng()*5200;
+   this.departures.push(first);
+   if(count===2)this.departures.push(first+1800+this.rng()*4000);
+  }
+  this.refresh();
+ }
+ tickAmbient(dt,g){
+  if(!['ready','starting','playing','crashed'].includes(g.phase))return;
+  this.ambientClock+=dt*1000;
+  const now=this.ambientClock;
+  this.active=this.active.filter(a=>now-a.delay<=a.r.frames.at(-1)[0]+550);
+  if(g.phase==='crashed')return;
+  while(this.departures.length&&this.departures[0]<=now){
+   const due=this.departures[0];
+   // Never teleport a late replay into the middle of a run. Depart from the start.
+   if(g.planeY>g.H*.85||now-due>2500){this.departures.shift();continue;}
+   const available=this.pool.filter(r=>!this.used.has(r.id));
+   if(!available.length)break; // allow a slow fetch a small grace period
+   const r=available[Math.min(available.length-1,Math.floor(this.rng()*available.length))];
+   this.departures.shift();this.used.add(r.id);
+   this.active.push({r,delay:now,index:0,fx:null});
+  }
+ }
  start(g,pilotName='Pilot'){
+  // The recording clock is local to the player. Ambient flights keep their own clock.
   this.clock=0;
-  // Shuffle actual runs, then stagger their launches by a few tenths of a second.
-  const pool=this.pool.slice();
-  for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
-  this.active=pool.slice(0,3).map((r,i)=>({r,delay:180+i*340+Math.random()*170,index:0,lastFxIndex:-1,fx:null}));
   const id=globalThis.crypto?.randomUUID?.();
   this.recording=id?{id,seed:this.seed,skin:g.skin||'classic',pilot_name:cleanPilotName(pilotName),score:0,frames:[]}:null;
   this.capture(g,0,true);this.refresh();
@@ -178,7 +204,7 @@ class PaperPlaneReplayWorld{
  visible(g,now){
   const result=[];
   for(const a of this.active){
-   const t=this.clock-a.delay,fs=a.r.frames,end=fs.at(-1)[0];if(t<0||t>end+550)continue;
+   const t=this.ambientClock-a.delay,fs=a.r.frames,end=fs.at(-1)[0];if(t<0||t>end+550)continue;
    while(a.index+1<fs.length&&fs[a.index+1][0]<=t){
     a.index++;const f=fs[a.index];if(f[4]){a.fx={type:f[4]===2?'death':'hit',x:f[1],y:f[2],time:f[0]};}
    }
@@ -186,7 +212,7 @@ class PaperPlaneReplayWorld{
    const pos={x:p[1]+(q[1]-p[1])*k,y:p[2]+(q[2]-p[2])*k,a:p[3]+(q[3]-p[3])*k};
    if(pos.y<g.cameraY-70||pos.y>g.cameraY+g.H+70)continue;
    const fx=a.fx?{...a.fx,start:now-(t-a.fx.time)}:null;
-   result.push({pos,peer:{id:a.r.id,phase:t>=end?'dead':'fly',skin:a.r.skin,name:a.r.pilot_name,last:now,fx,replay:true}});
+   result.push({pos,peer:{id:a.r.id,phase:t>=end?'dead':'fly',skin:a.r.skin,name:a.r.pilot_name,last:now,fx,replay:true,launchAlpha:ghostClamp(t/220,0,1)}});
   }
   return result;
  }

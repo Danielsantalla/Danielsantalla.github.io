@@ -1,20 +1,6 @@
-const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../playground/paper-plane/ghosts.js'),'utf8');
 const context=vm.createContext({performance:{now:()=>1000},Math,Date,AbortSignal,fetch:async()=>({ok:true,json:async()=>[]}),localStorage:{getItem:()=>null,setItem:()=>{}},crypto:{randomUUID:()=> '00000000-0000-4000-8000-000000000001'}});
 vm.runInContext(source,context);
-vm.runInContext(`
-const r={id:'00000000-0000-4000-8000-000000000002',seed:17391,skin:'classic',score:1,frames:[[0,180,0,4,0],[500,180,120,4,0],[1000,200,240,5,2]]};
-if(!parsePaperPlaneReplay(r,17391)||parsePaperPlaneReplay(r,48127))throw Error('seed validation');
-if(parsePaperPlaneReplay({...r,frames:[[0,180,0,4,0],[500,180,120,4,0]]},17391))throw Error('incomplete replay accepted');
-const w=new PaperPlaneReplayWorld(17391);w.add([r,r]);if(w.pool.length!==1)throw Error('dedup');
-w.start({planeX:187.5,planeY:0,angleIndex:4,skin:'classic'});
-w.active[0].delay=0;w.clock=750;
-const g={cameraY:0,H:550};let v=w.visible(g,1000);
-if(v.length!==1||v[0].pos.x!==190||!v[0].peer.replay)throw Error('interpolation');
-w.clock=1100;v=w.visible(g,1350);
-if(v[0].peer.phase!=='dead'||v[0].peer.fx.type!=='death')throw Error('death replay');
-w.clock=1600;if(w.visible(g,1850).length)throw Error('death expiry');
-w.clock=500;w.finish({planeX:200,planeY:150,angleIndex:5,score:1});
-if(w.pool.length!==2)throw Error('recording not saved locally');
-`,context);
-console.log('Replay validation, interpolation, death, deduplication and capture passed');
+vm.runInContext("\nconst r={id:'00000000-0000-4000-8000-000000000002',seed:17391,skin:'classic',pilot_name:'Ace',score:1,frames:[[0,180,0,4,0],[500,180,120,4,0],[1000,200,240,5,2]]};\nconst g={cameraY:0,H:550,planeX:187.5,planeY:0,angleIndex:4,skin:'classic',phase:'ready'};\nconst assert=(v,m)=>{if(!v)throw Error(m)};\nassert(parsePaperPlaneReplay(r,17391)&&!parsePaperPlaneReplay(r,48127),'seed validation');\nassert(!parsePaperPlaneReplay({...r,frames:r.frames.slice(0,2)},17391),'incomplete recording');\nconst solo=new PaperPlaneReplayWorld(17391,undefined,()=>.1);solo.add([r]);solo.tickAmbient(10,g);assert(!solo.active.length&&!solo.departures.length,'solo cycle');\nconst w=new PaperPlaneReplayWorld(17391,undefined,()=>.6);w.add([r,r]);assert(w.pool.length===1,'dedup');\nassert(w.departures.length===1,'one departure');\nw.tickAmbient(3,g);assert(!w.active.length,'no early launch');\nw.tickAmbient(1,g);assert(w.active.length===1,'launch while ready');\nw.tickAmbient(.75,g);let v=w.visible(g,1000);\nassert(v.length===1&&v[0].pos.x===190&&v[0].peer.name==='Ace','interpolation/name in ready');\nw.start(g,'Me');assert(w.active.length===1&&w.ambientClock===4750&&w.clock===0,'player start must not restart ghost');\ng.phase='playing';w.tickAmbient(.35,g);v=w.visible(g,1350);\nassert(v[0].peer.phase==='dead'&&v[0].peer.fx.type==='death','death after local launch');\nw.tickAmbient(.5,g);assert(!w.visible(g,1850).length,'death expiry');\nw.advance(.5);w.finish({...g,planeX:200,planeY:150,angleIndex:5,score:1});\nassert(w.pool.length===2&&w.pool.at(-1).pilot_name==='Me','recording independent');\nconst later=new PaperPlaneReplayWorld(17391,undefined,()=>.6);later.add([r]);later.start(g);later.tickAmbient(4,g);assert(later.active.length===1,'departure after local start');\nconst far=new PaperPlaneReplayWorld(17391,undefined,()=>.6);far.add([r]);far.tickAmbient(4,{...g,planeY:1000});assert(!far.active.length,'no teleport far into course');\nconst two=new PaperPlaneReplayWorld(17391,undefined,()=>.95);assert(two.departures.length===2&&two.departures[1]-two.departures[0]>=1800,'rare separated departures');\n",context);
+console.log('Replay timing, solo runs, interpolation, death and recording passed');

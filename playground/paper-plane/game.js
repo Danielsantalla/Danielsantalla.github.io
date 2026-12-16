@@ -463,11 +463,11 @@ function drawPlaneShadow(ctx,G,x,y,rotation,jiggle,scale){
 // Cosmetic remote planes, drawn behind the local obstacles and never registered as colliders.
 let ghostWorld=null,replayWorld=null;
 function drawRemotePilots(ctx,G){
- if(G.phase==='over'||G.phase==='ready')return;
+ if(G.phase==='over')return;
  const now=performance.now(),live=ghostWorld?.store.visible(G.cameraY,G.H,now,G.seed)||[],replays=replayWorld?.visible(G,now)||[],pilots=[...replays.slice(0,Math.max(0,3-live.length)),...live];
  for(const {peer,pos} of pilots){
   const fx=peer.fx,age=fx?(now-fx.start)/1000:Infinity;
-  const alpha=.42*clamp((6000-(now-peer.last))/1200,0,1);
+  const alpha=.42*clamp((6000-(now-peer.last))/1200,0,1)*(peer.launchAlpha??1);
   const y=pos.y-G.cameraY,skin=Object.hasOwn(SKIN_MAP,peer.skin)?peer.skin:'classic';
   if(fx&&age<.55){
    const p=clamp(age/.55,0,1),r=9+40*easeOutCubic(p),x=fx.x,sy=fx.y-G.cameraY;ctx.save();ctx.globalAlpha=alpha*(1-p);ctx.strokeStyle=fx.type==='hit'?'#E03438':'#555';ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(x,sy,r,0,Math.PI*2);ctx.stroke();ctx.fillStyle=ctx.strokeStyle;
@@ -914,7 +914,7 @@ function mountGame(){
  function doStep(dir){if(!rankModal.hidden||!pilotForm.hidden||!collection.hidden||G.phase==='crashed'||G.phase==='over')return;if(G.phase==='ready'){sfx.resume();G.transitionStartScale=1+0.015*(1-Math.cos(2*Math.PI*G.idleTime/2.5));G.startElapsed=0;rankSession=rankClient?.begin()||null;gameAnalytics('game_start',{skin:G.skin});replayWorld?.start(G,pilotName);setPhase('starting');}const ni=clamp(G.angleIndex+dir,0,8);if(ni!==G.angleIndex){G.angleIndex=ni;sfx.click();}}
  function beginHold(dir){const pid=hold.pointerId,k=hold.key;endHold();hold.pointerId=pid;hold.key=k;hold.side=dir;doStep(dir);hold.timer=setInterval(()=>doStep(dir),REPEAT_MS);}
  function activateBrake(){if(!['starting','playing'].includes(G.phase)||!G.brakeReady)return;G.brakeReady=false;G.brakeTime=5;brakeLearned=true;tutorialWrite(brakeTutorialKey);if(coachKind==='brake')hideCoach();sfx.tone(440,.14,.07);updateHud();}
- function resetGame(){if(!rankModal.hidden)return;rankResultEpoch++;closeRanking();recordRank=null;ghostWorld?.nextRun();endHold();touches.clear();arrowKeys.clear();closeCollection(true);clearToast();lastPickupHaptic=-Infinity;counters.clear();stage.querySelectorAll('.heart-ghost').forEach(e=>e.remove());previousMagnet=null;cancelMotion(scoreEl);cancelMotion(over);scoreAnim?.cancel();ringAnim?.cancel();scoreEl.style.transform='';ring.style.transform='';ring.style.opacity='0';const old=G;G=createState(old.W,old.H,old.seed);replayWorld?.refresh();G.dpr=old.dpr;G.trailEnabled=TRAIL_ON;initRun(G,progress);isNewBest=false;intro.style.opacity='';intro.style.transform='';setPhase('ready');}
+ function resetGame(){if(!rankModal.hidden)return;rankResultEpoch++;closeRanking();recordRank=null;ghostWorld?.nextRun();endHold();touches.clear();arrowKeys.clear();closeCollection(true);clearToast();lastPickupHaptic=-Infinity;counters.clear();stage.querySelectorAll('.heart-ghost').forEach(e=>e.remove());previousMagnet=null;cancelMotion(scoreEl);cancelMotion(over);scoreAnim?.cancel();ringAnim?.cancel();scoreEl.style.transform='';ring.style.transform='';ring.style.opacity='0';const old=G;G=createState(old.W,old.H,old.seed);replayWorld?.prepare();G.dpr=old.dpr;G.trailEnabled=TRAIL_ON;initRun(G,progress);isNewBest=false;intro.style.opacity='';intro.style.transform='';setPhase('ready');}
  function milestone(){scoreAnim?.cancel();ringAnim?.cancel();if(scoreEl.animate){scoreAnim=scoreEl.animate([{transform:'scale(1)'},{transform:'scale(1.2)',offset:.25},{transform:'scale(1)'}],{duration:400,easing:'cubic-bezier(.34,1.56,.64,1)'});ringAnim=ring.animate([{transform:'scale(1)',opacity:.9},{transform:'scale(1.6)',opacity:0}],{duration:450,easing:'ease-out'});}}
  function crash(Gc){arrowKeys.clear();gameAnalytics('game_over',{skin:Gc.skin,score:Gc.score,coins:Gc.runCoins,duration_seconds:Math.round(Gc.elapsed)});setPhase('crashed');endHold();Gc.damageFx=null;Gc.fragments=makeFragments(Gc);Gc.impactFx=makeImpactFx(Gc);Gc.crashElapsed=0;Gc.overShown=false;try{navigator.vibrate?.(30);}catch{}sfx.death();if(Gc.score>best){best=Gc.score;isNewBest=true;try{window.localStorage.setItem(BEST_KEY,String(best));}catch{}updateHud();}else isNewBest=false;submitRank(Gc);}
  // Safari can throttle animation frames in Low Power Mode. Keep simulation
@@ -936,6 +936,7 @@ function mountGame(){
    drawScene(ctx,Gc);
  }
  function simulateFrame(Gc,dt,now){
+   replayWorld?.tickAmbient(dt,Gc);
    if(Gc.phase==='ready')tickIdleFlight(Gc,dt);
    if(Gc.phase==='playing'||Gc.phase==='starting'){
      replayWorld?.advance(dt);
