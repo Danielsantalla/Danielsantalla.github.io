@@ -6,5 +6,5 @@ class PaperPlaneRank{
  async request(action,data={}){if(!this.token)throw Error('Device identity unavailable');const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),7000);try{const r=await fetch(RANK_API,{method:'POST',headers:{apikey:RANK_ANON,Authorization:'Bearer '+RANK_ANON,'Content-Type':'application/json'},body:JSON.stringify({action,token:this.token,...data}),signal:controller.signal});if(!r.ok)throw Error('Ranking unavailable');return await r.json();}finally{clearTimeout(timer);}}
  begin(){let run;try{run=crypto.randomUUID();}catch{return null;}const started=this.pending.catch(()=>{}).then(()=>this.request('start',{run}));this.pending=started;started.catch(()=>{});return {run,started};}
  finish(session,name,skin,score){if(!session)return Promise.reject(Error('No session'));const p=session.started.then(r=>{if(!r.ok)throw Error('Run not registered');return this.request('finish',{run:session.run,name,skin,score});}).then(r=>{if(!r.ok)throw Error('Score not accepted');return r;});this.pending=p;p.catch(()=>{});return p;}
- read(period){return this.request('rank',{period});}
+ read(period){return this.request('rank',{period,limit:100});}
 }
