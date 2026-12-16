@@ -365,9 +365,8 @@ function polyPolyHit(corners,poly,dirX,dirY,perpX,perpY){const axes=[[dirX,dirY]
 function polyRectHit(corners,rx,ry,rw,rh,dirX,dirY,perpX,perpY){const rectPts=[{x:rx,y:ry},{x:rx+rw,y:ry},{x:rx,y:ry+rh},{x:rx+rw,y:ry+rh}],axes=[[dirX,dirY],[perpX,perpY],[1,0],[0,1]];for(const[ax,ay]of axes){const a=project(corners,ax,ay),b=project(rectPts,ax,ay);if(a.mx<b.mn||b.mx<a.mn)return false;}return true;}
 // Independent seeded decoration: never consume the layout/replay RNG.
 const SPIKE_DEPTH=8,SPIKE_PITCH=12,spikeCache=new WeakMap();
-// Exactly one tooth per checkpoint forever after score 70, regardless of perimeter.
-const SPIKES_PER_CHECKPOINT=1;
-function spikeCoverage(index){return index>=70?1:0;}
+// Ramp from 1% at score 70 to 40% at 130; cap there for the rest of the run.
+function spikeCoverage(index){return index<70?0:0.01+0.39*clamp((index-70)/60,0,1);}
 function floorSpikes(G,f){
   const coverage=spikeCoverage(f.checkpointIndex);if(!coverage)return [];
   if(spikeCache.has(f))return spikeCache.get(f);
@@ -391,7 +390,7 @@ function floorSpikes(G,f){
     }
   }
   all.sort((a,b)=>a.order-b.order);
-  const selected=all.slice(0,SPIKES_PER_CHECKPOINT);spikeCache.set(f,selected);return selected;
+  const selected=all.slice(0,Math.ceil(all.length*coverage));spikeCache.set(f,selected);return selected;
 }
 // Clearance validator: a conservative 32-unit square surrounds the plane's
 // 26-unit maximum diameter. Sweep moving obstacles through their entire range.
