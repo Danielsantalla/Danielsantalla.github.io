@@ -329,7 +329,7 @@ const MASTERY_CYCLE=[2,3,4,5,6,7,8,3,4,7];
 function makeMasteryCand(G,gap,thickness,s){const pick=MASTERY_CYCLE[s%10];if(pick===8)return makeTunnelCand(G,gap,true,true);const c=makeSinglePatternCand(G,pick,gap,thickness,true);c.patternId=pick;return c;}
 function makePatternCand(G,pattern,gap,thickness,tight){if(pattern===9)return makeDoubleCand(G,gap,thickness,tight);if(pattern===10)return makeMasteryCand(G,gap,thickness,G.nextCheckpointIndex%10);return makeSinglePatternCand(G,pattern,gap,thickness,tight);}
 function alternateCand(G,pattern,gap,thickness,tight){const s=G.nextCheckpointIndex%10;if(pattern===9)return makeDoubleCand(G,gap,thickness,tight,(s+1)%10);if(pattern===10)return makeMasteryCand(G,gap,thickness,(s+1)%10);return makeWindowCand(G,120,false,3);}
-function pushCand(G,c,gap,baseThickness){const cp=G.nextCheckpointIndex,n=cp+1,y=G.nextFloorY,thickness=c.thickness||baseThickness;if(c.tunnelExit)c=validateTunnelExit(G,c,thickness,gap);const floor={index:cp,checkpointIndex:cp,topCenter:c.topCenter,y,thickness,rects:c.rects,openingCenter:c.openingCenter,openingWidth:c.openingWidth,passed:false,tunnelExit:c.tunnelExit};if(c.moveAmp){floor.moveAmp=c.moveAmp;floor.movePeriod=c.movePeriod;floor.movePhase=c.movePhase;floor.baseCenter=c.baseCenter;}G.floors.push(floor);if(n%6===0){const decoY=y-gap/2,decoX=clamp(c.openingCenter,G.wallL+20,G.wallR-20);let overlaps=false;for(const r of c.rects){const ry=y+(r.dy||0),rh=r.h||thickness;if(decoY>ry-12&&decoY<ry+rh+12&&decoX>r.x-12&&decoX<r.x+r.w+12){overlaps=true;break;}}if(!overlaps)G.decos.push({y:decoY,x:decoX,kind:n%3,size:16+G.rng()*10});}const mid=(G.wallL+G.wallR)/2,sideLabel=labelOfCenter(c.openingCenter,mid);G.prevCenter=c.openingCenter;const trackSide=sideLabel==='center'?G.lastSide:sideLabel;if(trackSide&&G.lastSide===trackSide)G.sameCount+=1;else G.sameCount=1;G.lastSide=trackSide;const secStep=cp%10;if(secStep===0){G.sectionSide=null;G.sectionCount=0;}G.sectionStep=secStep;G.sectionCount=secStep+1;if(sideLabel!=='center')G.sectionSide=sideLabel;if(c.patternId===4&&c.rects.length)G.labSide=c.rects[0].side==='right'?'right':'left';if(c.patternId)G.patternHist.push(c.patternId);if(secStep===9&&G.tunnelPlan&&G.tunnelPlan.startIndex===cp-9)G.tunnelPlan=null;G.nextCheckpointIndex+=1;G.nextFloorIndex+=1;if(c.tunnelExit)G.nextFloorY=floorBottom(floor)+(G.wallR-G.wallL);else G.nextFloorY=y+gap;}
+function pushCand(G,c,gap,baseThickness){const cp=G.nextCheckpointIndex,n=cp+1,thickness=c.thickness||baseThickness;let y=G.nextFloorY;if(c.tunnelExit)c=validateTunnelExit(G,c,thickness,gap);const floor={index:cp,checkpointIndex:cp,topCenter:c.topCenter,y,thickness,rects:c.rects,openingCenter:c.openingCenter,openingWidth:c.openingWidth,passed:false,tunnelExit:c.tunnelExit};if(c.moveAmp){floor.moveAmp=c.moveAmp;floor.movePeriod=c.movePeriod;floor.movePhase=c.movePhase;floor.baseCenter=c.baseCenter;}ensureSpikePassage(G,floor);y=floor.y;if(floor.clearanceFallback)c={...c,rects:floor.rects,openingCenter:floor.openingCenter,openingWidth:floor.openingWidth,topCenter:floor.topCenter};G.floors.push(floor);if(n%6===0){const decoY=y-gap/2,decoX=clamp(c.openingCenter,G.wallL+20,G.wallR-20);let overlaps=false;for(const r of c.rects){const ry=y+(r.dy||0),rh=r.h||thickness;if(decoY>ry-12&&decoY<ry+rh+12&&decoX>r.x-12&&decoX<r.x+r.w+12){overlaps=true;break;}}if(!overlaps)G.decos.push({y:decoY,x:decoX,kind:n%3,size:16+G.rng()*10});}const mid=(G.wallL+G.wallR)/2,sideLabel=labelOfCenter(c.openingCenter,mid);G.prevCenter=c.openingCenter;const trackSide=sideLabel==='center'?G.lastSide:sideLabel;if(trackSide&&G.lastSide===trackSide)G.sameCount+=1;else G.sameCount=1;G.lastSide=trackSide;const secStep=cp%10;if(secStep===0){G.sectionSide=null;G.sectionCount=0;}G.sectionStep=secStep;G.sectionCount=secStep+1;if(sideLabel!=='center')G.sectionSide=sideLabel;if(c.patternId===4&&c.rects.length)G.labSide=c.rects[0].side==='right'?'right':'left';if(c.patternId)G.patternHist.push(c.patternId);if(secStep===9&&G.tunnelPlan&&G.tunnelPlan.startIndex===cp-9)G.tunnelPlan=null;G.nextCheckpointIndex+=1;G.nextFloorIndex+=1;if(c.tunnelExit)G.nextFloorY=floorBottom(floor)+(G.wallR-G.wallL);else G.nextFloorY=y+gap;}
 function genPatternFloor(G,gapIn,thicknessIn){const cp=G.nextCheckpointIndex,sec=sectionOf(cp),secStep=cp%10,pattern=sec<10?sec+1:sec%2===0?9:10,tight=sec>=9;let gap=gapIn;if(pattern===2&&secStep%4<3)gap*=0.94;const isBoundary=secStep===0&&G.floors.length>0;if(sec===7){const tunnelCand=secStep===9?makeTunnelExitCand(G,gap):makeTunnelCand(G,gap,tight);if(isBoundary)G.nextFloorY+=TRANSITION_CLEARANCE;pushCand(G,tunnelCand,gap,thicknessIn);return;}const exit=exitInfo(G),transitionGap=gap+TRANSITION_CLEARANCE,prevFloor=G.floors.length?G.floors[G.floors.length-1]:null,prevTunnelExit=!!prevFloor?.tunnelExit,reachGap=prevTunnelExit?(G.wallR-G.wallL)+gap:(isBoundary?transitionGap:gap);let cand=null,lastCand=null;for(let attempt=0;attempt<24;attempt++){const c=makePatternCand(G,pattern,gap,thicknessIn,tight);lastCand=c;if(isBoundary&&Math.abs(c.openingCenter-exit.center)>130)continue;if(sequenceOk(G,c,reachGap)){cand=c;break;}}if(!cand){for(let attempt=0;attempt<12;attempt++){const c=alternateCand(G,pattern,gap,thicknessIn,tight);lastCand=c;if(isBoundary&&Math.abs(c.openingCenter-exit.center)>130)continue;if(sequenceOk(G,c,reachGap)){cand=c;break;}}}if(!cand){if(isBoundary)cand=makeTransitionWindowCand(G);else cand=sec===0?makeZigzagFallback(G):lastCand||makeWindowCand(G,120,false,3);}if(isBoundary){const prevSectionTunnel=cp>0&&sectionOf(cp-1)===7,boundaryClearance=secStep===0&&prevSectionTunnel?0:TRANSITION_CLEARANCE;G.nextFloorY+=boundaryClearance;}pushCand(G,cand,gap,thicknessIn);}
 function genOneFloor(G){const cp=G.nextCheckpointIndex,n=cp+1,rng=G.rng,mid=(G.wallL+G.wallR)/2,pw=G.wallR-G.wallL,y=G.nextFloorY,thickness=thicknessFor(n,rng),gap=gapFor(n,rng,pw);if(sectionOf(cp)>0){genPatternFloor(G,gap,thickness);return;}let chosenSide;if(G.lastSide===null)chosenSide=rng()<0.5?'left':'right';else if(G.sameCount>=2)chosenSide=G.lastSide==='left'?'right':'left';else{const opposite=G.lastSide==='left'?'right':'left';chosenSide=rng()<0.72?opposite:G.lastSide;}const prevFloor=G.floors.length?G.floors[G.floors.length-1]:null,prevPrevFloor=G.floors.length>1?G.floors[G.floors.length-2]:null,safeOf=f=>[f.openingCenter-f.openingWidth/2+15,f.openingCenter+f.openingWidth/2-15],prevSafe=prevFloor?safeOf(prevFloor):null,prevPrevSafe=prevPrevFloor?safeOf(prevPrevFloor):null,prevSide=prevFloor&&prevFloor.rects.length?prevFloor.rects[0].side:G.lastSide;let side=chosenSide,center=mid,openingWidth=pw*0.36;for(let attempt=0;attempt<24;attempt++){const isLast=attempt===23;if(isLast&&G.lastSide!==null)side=G.lastSide==='left'?'right':'left';else side=chosenSide;const ledgeLength=pw*ledgeFraction(n,rng);openingWidth=Math.max(62,pw-ledgeLength);const lo=G.wallL+openingWidth/2+8,hi=G.wallR-openingWidth/2-8;if(isLast)center=side==='left'?hi:lo;else if(side==='left')center=hi-rng()*26;else center=lo+rng()*26;center=clamp(center,lo,hi);if(side==='left'&&center<=mid+18)center=clamp(hi-rng()*26,lo,hi);if(side==='right'&&center>=mid-18)center=clamp(lo+rng()*26,lo,hi);center=clamp(center,lo,hi);if(isLast)break;const openL=center-openingWidth/2,openR=center+openingWidth/2,safe=[openL+15,openR-15];let ok=true;if(prevFloor&&prevSafe){const shift=Math.abs(center-G.prevCenter);if(shift>150)ok=false;if(prevSide!==null&&side!==prevSide){if(!(safe[1]<=prevSafe[0]||safe[0]>=prevSafe[1]))ok=false;}else if(prevSide!==null&&side===prevSide){if(shift<34)ok=false;}}if(ok&&prevSafe&&prevPrevSafe){const interLo=Math.max(safe[0],prevSafe[0],prevPrevSafe[0]),interHi=Math.min(safe[1],prevSafe[1],prevPrevSafe[1]);if(interLo<interHi)ok=false;}if(ok)break;}
 const openL=center-openingWidth/2,openR=center+openingWidth/2,rects=side==='left'?[{x:G.wallL,w:Math.max(0,openL-G.wallL),side:'left'}]:[{x:openR,w:Math.max(0,G.wallR-openR),side:'right'}];G.floors.push({index:cp,checkpointIndex:cp,y,thickness,rects,openingCenter:center,openingWidth,passed:false});if(n%6===0){const decoX=clamp(center,G.wallL+20,G.wallR-20);G.decos.push({y:y-gap/2,x:decoX,kind:n%3,size:16+rng()*10});}G.prevCenter=center;if(G.lastSide===side)G.sameCount+=1;else G.sameCount=1;G.lastSide=side;const secStep0=cp%10;if(secStep0===0){G.sectionSide=null;G.sectionCount=0;}G.sectionStep=secStep0;G.sectionCount=secStep0+1;G.sectionSide=side==='left'?'right':'left';G.patternHist.push(1);G.nextCheckpointIndex+=1;G.nextFloorIndex+=1;G.nextFloorY=y+gap;}
@@ -369,7 +369,7 @@ function spikeCoverage(index){return clamp((index-69)/81,0,1);}
 function floorSpikes(G,f){
   const coverage=spikeCoverage(f.checkpointIndex);if(!coverage)return [];
   if(spikeCache.has(f))return spikeCache.get(f);
-  const rng=mulberry32((G.seed^Math.imul(f.checkpointIndex+1,0x9e3779b1))>>>0),all=[];
+  const rng=mulberry32((G.seed^Math.imul(f.checkpointIndex+1,0x9e3779b1))>>>0),all=[],depth=f.spikeDepth??SPIKE_DEPTH,inset=SPIKE_DEPTH-depth;
   for(const r of f.rects){
     if(r.w<=0)continue;
     const y=r.dy||0,h=r.h||f.thickness,poly=r.poly||[{x:r.x,y},{x:r.x+r.w,y},{x:r.x+r.w,y:y+h},{x:r.x,y:y+h}];
@@ -382,14 +382,73 @@ function floorSpikes(G,f){
       if(sectionOf(f.checkpointIndex)===7&&Math.abs(dy)<.01&&((a.y<0&&f.checkpointIndex%10!==0)||(a.y>f.thickness&&!f.tunnelExit)))continue;
       const count=Math.max(1,Math.ceil(len/SPIKE_PITCH));
       for(let j=0;j<count;j++){
-        const t=j/count,u=(j+1)/count,m=(t+u)/2,tipX=a.x+dx*m+nx*SPIKE_DEPTH,tipY=a.y+dy*m+ny*SPIKE_DEPTH;
+        const t=j/count,u=(j+1)/count,m=(t+u)/2,tipX=a.x+dx*m+nx*depth,tipY=a.y+dy*m+ny*depth;
         if(tipX<G.wallL||tipX>G.wallR)continue;
-        all.push({r,poly:[{x:a.x+dx*t,y:a.y+dy*t},{x:tipX,y:tipY},{x:a.x+dx*u,y:a.y+dy*u}],order:rng()});
+        all.push({r,poly:[{x:a.x+dx*t-nx*inset,y:a.y+dy*t-ny*inset},{x:tipX,y:tipY},{x:a.x+dx*u-nx*inset,y:a.y+dy*u-ny*inset}],order:rng()});
       }
     }
   }
   all.sort((a,b)=>a.order-b.order);
   const selected=all.slice(0,Math.ceil(all.length*coverage));spikeCache.set(f,selected);return selected;
+}
+// Clearance validator: a conservative 32-unit square surrounds the plane's
+// 26-unit maximum diameter. Sweep moving obstacles through their entire range.
+const CLEAR_RADIUS=16,CLEAR_STEP=4;
+function clearanceShapes(G,fs){
+  const shapes=[];
+  for(const f of fs){
+    const amp=Math.abs(f.moveAmp||0),parts=f.rects.filter(r=>r.w>0).map(r=>{const y=r.dy||0,h=r.h||f.thickness;return {r,poly:r.poly||[{x:r.x,y},{x:r.x+r.w,y},{x:r.x+r.w,y:y+h},{x:r.x,y:y+h}]};});
+    parts.push(...floorSpikes(G,f));
+    for(const {r,poly} of parts){
+      const p=poly.map(v=>({x:v.x,y:v.y+f.y})),ys=p.map(v=>v.y);
+      shapes.push({poly:p,top:Math.min(...ys),bottom:Math.max(...ys),min:clamp(r.x-amp,G.wallL,G.wallR-r.w)-r.x,max:clamp(r.x+amp,G.wallL,G.wallR-r.w)-r.x});
+    }
+  }return shapes;
+}
+function clearanceSpan(poly,y0,y1){
+  let lo=Infinity,hi=-Infinity;const add=x=>{lo=Math.min(lo,x);hi=Math.max(hi,x);};
+  for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length];
+    if(a.y>=y0&&a.y<=y1)add(a.x);
+    if(a.y!==b.y)for(const y of [y0,y1])if(y>=Math.min(a.y,b.y)&&y<=Math.max(a.y,b.y))add(a.x+(b.x-a.x)*(y-a.y)/(b.y-a.y));
+  }return lo<=hi?[lo,hi]:null;
+}
+function clearancePass(G,fs){
+  const shapes=clearanceShapes(G,fs);if(!shapes.length)return true;
+  const R=CLEAR_RADIUS,D=CLEAR_STEP,x0=G.wallL+R,n=Math.floor((G.wallR-G.wallL-2*R)/D)+1;
+  let reach=new Uint8Array(n).fill(1),top=Math.min(...shapes.map(p=>p.top)),bottom=Math.max(...shapes.map(p=>p.bottom));
+  for(let y=top-R-D;y<=bottom+R+D;y+=D){
+    const blocked=new Uint8Array(n),next=new Uint8Array(n);
+    // A full strip covers the movement between adjacent samples.
+    for(const p of shapes){if(p.top>y+R+D||p.bottom<y-R-D)continue;
+      const span=clearanceSpan(p.poly,y-R-D,y+R+D);if(!span)continue;
+      const lo=Math.max(0,Math.ceil((span[0]+p.min-R-x0)/D)),hi=Math.min(n-1,Math.floor((span[1]+p.max+R-x0)/D));
+      for(let j=lo;j<=hi;j++)blocked[j]=1;
+    }
+    for(let i=0;i<n;i++){if(blocked[i])continue;
+      for(let j=Math.max(0,i-2);j<=Math.min(n-1,i+2);j++){if(!reach[j])continue;let ok=true;for(let k=Math.min(i,j);k<=Math.max(i,j);k++)if(blocked[k]){ok=false;break;}if(ok){next[i]=1;break;}}
+    }
+    if(!next.some(Boolean))return false;reach=next;
+  }return true;
+}
+function ensureSpikePassage(G,f){
+  if(f.checkpointIndex<70)return;
+  const prev=G.floors[G.floors.length-1],pair=prev?[prev,f]:[f];
+  const setDepth=d=>{f.spikeDepth=d;spikeCache.delete(f);};
+  // Keep all selected red teeth; recess them rather than remove their coverage.
+  for(const d of [8,6,4,2,0]){setDepth(d);if(clearancePass(G,pair))return;}
+  // A baseline island or other geometry can itself be too narrow. Only then
+  // substitute a wider window; leave all other procedural shapes unchanged.
+  if(!clearancePass(G,[f])){
+    const w=112,center=clamp(f.openingCenter,G.wallL+w/2+8,G.wallR-w/2-8),left=center-w/2,right=center+w/2;
+    f.rects=[{x:G.wallL,w:left-G.wallL,side:'left'},{x:right,w:G.wallR-right,side:'right'}];
+    f.openingCenter=center;f.openingWidth=w;f.topCenter=undefined;f.moveAmp=0;f.clearanceFallback=true;
+    setDepth(8);
+  }
+  // If two individually passable shapes form a bad transition, add only the
+  // separation needed for a collision-free line, never move the previous row.
+  const start=f.y;
+  for(let extra=0;extra<=320;extra+=32){f.y=start+extra;for(const d of [8,6,4,2,0]){setDepth(d);if(clearancePass(G,pair))return;}}
+  throw new Error('Paper Plane clearance validation failed');
 }
 function spikeWorld(G,f,sp,off){const r=sp.r,shift=clamp(r.x+off,G.wallL,G.wallR-r.w)-r.x;return sp.poly.map(p=>({x:p.x+shift,y:f.y+p.y}));}
 function spikeHit(corners,poly){
