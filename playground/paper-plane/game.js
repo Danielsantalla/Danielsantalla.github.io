@@ -365,7 +365,8 @@ function polyPolyHit(corners,poly,dirX,dirY,perpX,perpY){const axes=[[dirX,dirY]
 function polyRectHit(corners,rx,ry,rw,rh,dirX,dirY,perpX,perpY){const rectPts=[{x:rx,y:ry},{x:rx+rw,y:ry},{x:rx,y:ry+rh},{x:rx+rw,y:ry+rh}],axes=[[dirX,dirY],[perpX,perpY],[1,0],[0,1]];for(const[ax,ay]of axes){const a=project(corners,ax,ay),b=project(rectPts,ax,ay);if(a.mx<b.mn||b.mx<a.mn)return false;}return true;}
 // Independent seeded decoration: never consume the layout/replay RNG.
 const SPIKE_DEPTH=8,SPIKE_PITCH=12,spikeCache=new WeakMap();
-function spikeCoverage(index){return clamp((index-69)/81,0,1);}
+// Keep the initial score-70 spike density for the rest of the run.
+function spikeCoverage(index){return index>=70?1/81:0;}
 function floorSpikes(G,f){
   const coverage=spikeCoverage(f.checkpointIndex);if(!coverage)return [];
   if(spikeCache.has(f))return spikeCache.get(f);
