@@ -1203,11 +1203,12 @@ function mountGame(){
    clearTimeout(shareResetTimer);shareResetTimer=null;
    const now=Date.now(),quota=loadShareQuota(now),available=!!quota&&quota.count<SHARE_LIMIT;
    const eligible=available&&G.runCoins>0&&!G.shareBonusClaimed&&progress.coins<999999999;
-   shareBadge.hidden=!available||(!eligible&&!G.shareBonusClaimed);
+   // Advertise available rewards even on zero-coin runs; only a positive bonus uses a slot.
+   shareBadge.hidden=!available;
    shareLabel.textContent=G.shareBonusClaimed?'✓':'2×';
    shareScoreButton.classList.toggle('is-claimed',available&&G.shareBonusClaimed);
    const bonus=Math.min(G.runCoins,Math.max(0,999999999-progress.coins));
-   const label=eligible?'Share your score for '+bonus+' bonus coins (double this run’s coins) · '+(SHARE_LIMIT-quota.count)+' rewards left':G.shareBonusClaimed&&available?'Share your score again — bonus already claimed':'Share your score';
+   const label=eligible?'Share your score for '+bonus+' bonus coins (double this run’s coins) · '+(SHARE_LIMIT-quota.count)+' rewards left':G.shareBonusClaimed&&available?'Share your score again — bonus already claimed':available?'Share your score · '+(SHARE_LIMIT-quota.count)+' rewards left (collect coins to earn 2×)':quota?'Share your score · bonus returns in '+Math.max(1,Math.ceil((quota.resetAt-now)/3600000))+'h':'Share your score · bonus unavailable (storage blocked)';
    shareScoreButton.setAttribute('aria-label',label);shareScoreButton.title=label;
    if(quota?.resetAt>now)shareResetTimer=setTimeout(()=>{if(G.phase==='over')updateShareBonus();},Math.min(2147483647,quota.resetAt-now+25));
  }
