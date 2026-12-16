@@ -416,7 +416,7 @@ function clearancePass(G,fs){
   const shapes=clearanceShapes(G,fs);if(!shapes.length)return true;
   const R=CLEAR_RADIUS,D=CLEAR_STEP,x0=G.wallL+R,n=Math.floor((G.wallR-G.wallL-2*R)/D)+1;
   let reach=new Uint8Array(n).fill(1),top=Math.min(...shapes.map(p=>p.top)),bottom=Math.max(...shapes.map(p=>p.bottom));
-  for(let y=top-R-D;y<=bottom+R+D;y+=D){
+  for(let y=Math.floor((top-R-D)/D)*D;y<=Math.ceil((bottom+R+D)/D)*D;y+=D){
     const blocked=new Uint8Array(n),next=new Uint8Array(n);
     // A full strip covers the movement between adjacent samples.
     for(const p of shapes){if(p.top>y+R+D||p.bottom<y-R-D)continue;
