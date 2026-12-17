@@ -1149,10 +1149,11 @@ function mountGame(){
    const stats=PaperPlaneChallenge.read(),streak=PaperPlaneChallenge.streak(stats);
    $('daily-link').href=PaperPlaneChallenge.dailyQuery(today);$('result-daily').href=PaperPlaneChallenge.dailyQuery(today);$('challenge-next-day').href=PaperPlaneChallenge.dailyQuery(today);
    $('daily-entry').hidden=!ready;
+   $('daily-link').classList.toggle('is-unplayed',!Object.hasOwn(stats,today));
    $('challenge-classic').hidden=!fair;$('daily-link').hidden=fair;
    $('mode-title-text').textContent=fair?'DAILY CHALLENGE':'Tap to start';
    $('mode-context').hidden=!fair;
-   $('mode-context').textContent=fair?((challenge.target!==null?'Beat '+formatScore(challenge.target)+' points':'Everyone play the same track')+'\none life, no upgrades'):'';
+   $('mode-context').textContent=fair?((challenge.target!==null?'Beat '+formatScore(challenge.target)+' points':'Everyone plays the same track')+'\nOne life, no upgrades'):'';
    $('mode-extra').hidden=!fair;$('daily-start-prompt').hidden=!fair;
    $('mode-extra').textContent=fair?(challenge.day===today?PaperPlaneChallenge.countdown():challenge.day+' · Archived track'):'';
    $('daily-entry-detail').hidden=!streak;
