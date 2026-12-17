@@ -24,3 +24,12 @@ const ctx=vm.createContext({console,Math,Date,JSON,performance:{now:()=>0}});vm.
 const course=(seed)=>{const g=ctx.test.createState(ctx.test.WORLD_WIDTH,ctx.test.VIEW_HEIGHT,seed);ctx.test.fillCourse(g,25000);return JSON.stringify(g.floors);};
 assert.equal(course(c.seed(day)),course(c.seed(day)));assert.notEqual(course(c.seed(day)),course(c.seed('2026-12-15')));
 console.log('PASS deterministic courses, date/invite validation, local records and streak');
+
+// A changed ranking client must use a different URL on repeat visits, including Safari.
+const rankCode=fs.readFileSync(path.join(base,'ranking.js'));
+const rankingVersion=require('node:crypto').createHash('sha1').update('blob '+rankCode.length+'\0').update(rankCode).digest('hex').slice(0,12);
+const indexHtml=fs.readFileSync(path.join(base,'index.html'),'utf8');
+assert.ok(indexHtml.includes('./ranking.js?v='+rankingVersion+'"'),'Cache-bust ranking.js whenever its contents change');
+const rankContext=vm.createContext({});vm.runInContext(rankCode.toString('utf8')+"\n;globalThis.dailyRankAvailable=typeof PaperPlaneDailyRank==='function';",rankContext);
+assert.equal(rankContext.dailyRankAvailable,true,'Daily ranking client must be defined');
+console.log('PASS ranking script cache version and Daily Challenge client availability');
