@@ -831,9 +831,12 @@ function mountGame(){
    const epoch=++dailyRequestEpoch;dailyRankMessage('Loading daily rankings…');
    if(!dailyRankClient){dailyRankMessage('Daily rankings unavailable on this device.');return;}
    try{
-     if(runResult)await runResult.catch(()=>{});
+     const submission=runResult?await runResult.catch(()=>null):null;
      const data=await dailyRankClient.read(challenge.day);
-     if(epoch===dailyRequestEpoch&&G.phase==='over')renderDailyRank(data);
+     if(epoch===dailyRequestEpoch&&G.phase==='over'){
+       renderDailyRank(data);
+       if(!submission?.ok){const note=document.createElement('p');note.textContent='This flight could not be ranked. You can try again.';$('challenge-board-list').prepend(note);}
+     }
    }catch{if(epoch===dailyRequestEpoch&&G.phase==='over')dailyRankMessage('Daily rankings unavailable. Your personal best is saved on this device.');}
  }
  const recordKey='paper-plane-pending-name-v1' ,recordBanner=$('rank-record'),recordStatus=$('rank-record-status'),recordForm=$('rank-name-form'),recordInput=$('rank-name-input'),recordContinue=$('rank-continue'),rankClose=$('rank-close');
@@ -1158,8 +1161,8 @@ function mountGame(){
    for(const el of over.querySelectorAll('.results-shop,.results-upgrades,#over-nav'))el.hidden=fair;
    if(fair&&ended){
      const won=challenge.target!==null&&G.score>challenge.target;
-     $('challenge-result-title').textContent=challenge.target===null?'DAILY BEST '+formatScore(dailyBest):won?'CHALLENGE BEATEN!':G.score===challenge.target?'TIED! BEAT IT NEXT FLIGHT':'BEAT '+formatScore(challenge.target);
-     $('challenge-result-detail').textContent='Your daily best '+formatScore(dailyBest)+' · '+streak+' day'+(streak===1?'':'s')+' streak';
+     $('challenge-result-title').textContent=challenge.target===null?streak+' DAY'+(streak===1?'':'S')+' STREAK':won?'CHALLENGE BEATEN!':G.score===challenge.target?'TIED! BEAT IT NEXT FLIGHT':'BEAT '+formatScore(challenge.target);
+     $('challenge-result-detail').textContent=challenge.target===null?'Same course for everyone':'Course best '+formatScore(dailyBest)+' · '+streak+' day'+(streak===1?'':'s')+' streak';
      $('challenge-board').querySelector('h2').textContent='COURSE LEADERBOARD · '+challenge.day;
    }
  }
@@ -1305,7 +1308,11 @@ function mountGame(){
    if(G.phase!=='over'||sharingScore)return;
    sharingScore=true;shareScoreButton.disabled=true;retry.disabled=true;
    const run=G,score=run.score,skin=run.skin;
-   const url=fair?PaperPlaneChallenge.shareURL(challenge.day,score):'https://danielsantalla.com/playground/paper-plane/?utm_source=paper_plane_share';
+   let url;
+   try{
+     url=fair?PaperPlaneChallenge.shareURL(challenge.day,score):'https://danielsantalla.com/playground/paper-plane/?utm_source=paper_plane_share';
+     if(fair&&['raw.githack.com','rawcdn.githack.com'].includes(location.hostname))url=location.origin+location.pathname+new URL(url).search;
+   }catch{showToast('SCORE CANNOT BE SHARED');sharingScore=false;shareScoreButton.disabled=false;retry.disabled=false;return;}
    const text='✈ PAPER PLANE\n\nMy score: '+formatScore(score)+'\n'+(fair?'Can you beat me on the exact same course?':'Can you beat me?')+'\n\nPlay free:';
    const message=text+'\n'+url;
    gameAnalytics('score_share_open',{score,skin});if(fair)gameAnalytics('challenge_share_open',{score});
@@ -1314,7 +1321,7 @@ function mountGame(){
      if(typeof navigator.share==='function'){
        try{
          let file=null;
-         try{if(typeof File==='function'&&typeof navigator.canShare==='function')file=createScoreCard(run,fair?dailyBest:best);}catch{}
+         try{if(!fair&&typeof File==='function'&&typeof navigator.canShare==='function')file=createScoreCard(run,best);}catch{}
          if(!fair&&file&&navigator.canShare({files:[file],text:message})){
            await navigator.share({files:[file],text:message});
            gameAnalytics('score_share_card',{score,skin});
