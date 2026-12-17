@@ -93,9 +93,9 @@ button:not(:disabled):active{transform:scale(.96)}
 
 /* Experimental print-like drop shadows: no blur, no layout changes. */
 :root{--dither-shadow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Cpath d='M0 0h1.5v1.5H0zM2 2h1.5v1.5H2z' fill='%23555'/%3E%3C/svg%3E")}
-#retry,#ready-collection,#collection-button,#ready-ranking,#over-ranking,.upgrade,.offer,.collection-item,.collection-panel{position:relative;isolation:isolate}
+#retry,#ready-collection,#collection-button,#ready-ranking,#over-ranking,#daily-link,.upgrade,.offer,.collection-item,.collection-panel{position:relative;isolation:isolate}
 #ready-collection{position:absolute}
-#retry::after,#ready-collection::after,#collection-button::after,#ready-ranking::after,#over-ranking::after,.upgrade::after,.offer::after,.collection-item::after,.collection-panel::after{content:"";position:absolute;inset:0;transform:translate(var(--shadow-x,-4px),var(--shadow-y,4px));pointer-events:none;background-image:var(--dither-shadow);clip-path:var(--shadow-clip,polygon(0 0,4px 0,4px calc(100% - 4px),100% calc(100% - 4px),100% 100%,0 100%));border-radius:inherit;z-index:-1}
+#retry::after,#ready-collection::after,#collection-button::after,#ready-ranking::after,#over-ranking::after,#daily-link::after,.upgrade::after,.offer::after,.collection-item::after,.collection-panel::after{content:"";position:absolute;inset:0;transform:translate(var(--shadow-x,-4px),var(--shadow-y,4px));pointer-events:none;background-image:var(--dither-shadow);clip-path:var(--shadow-clip,polygon(0 0,4px 0,4px calc(100% - 4px),100% calc(100% - 4px),100% 100%,0 100%));border-radius:inherit;z-index:-1}
 .collection-panel{box-shadow:none}
 .collection-item.locked::after{opacity:.55}
 
