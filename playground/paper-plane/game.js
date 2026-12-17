@@ -1319,8 +1319,8 @@ function mountGame(){
      url=fair?PaperPlaneChallenge.shareURL(challenge.day,score):'https://danielsantalla.com/playground/paper-plane/?utm_source=paper_plane_share';
      if(fair&&['raw.githack.com','rawcdn.githack.com'].includes(location.hostname))url=location.origin+location.pathname+new URL(url).search;
    }catch{showToast('SCORE CANNOT BE SHARED');sharingScore=false;shareScoreButton.disabled=false;retry.disabled=false;return;}
-   const text='✈ PAPER PLANE\n\nMy score: '+formatScore(score)+'\n'+(fair?'Can you beat me on the exact same course?':'Can you beat me?')+'\n\nPlay free:';
-   const message=text+'\n'+url;
+   const text=fair?'I got '+score+' point'+(score===1?'':'s')+' in Paper Plane 😈\nThink you can beat me? Same track, one life.':'✈ PAPER PLANE\n\nMy score: '+formatScore(score)+'\nCan you beat me?\n\nPlay free:';
+   const message=text+(fair?'\n\n':'\n')+url;
    gameAnalytics('score_share_open',{score,skin});if(fair)gameAnalytics('challenge_share_open',{score});
    sfx.resume();sfx.click();
    try{
