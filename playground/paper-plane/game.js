@@ -1150,7 +1150,7 @@ function mountGame(){
    $('daily-link').href=PaperPlaneChallenge.dailyQuery(today);$('result-daily').href=PaperPlaneChallenge.dailyQuery(today);$('challenge-next-day').href=PaperPlaneChallenge.dailyQuery(today);
    $('daily-entry').hidden=!ready;
    $('challenge-classic').hidden=!fair;$('daily-link').hidden=fair;
-   $('mode-title').textContent=fair?'DAILY CHALLENGE':'How far can you fall?';
+   $('mode-title').textContent=fair?'DAILY CHALLENGE':'Tap to start';
    $('mode-context').hidden=!fair;
    $('mode-context').textContent=fair?((challenge.target!==null?'Beat '+formatScore(challenge.target)+' points':'Everyone play the same track')+'\none life, no upgrades'):'';
    $('mode-extra').hidden=!fair;
