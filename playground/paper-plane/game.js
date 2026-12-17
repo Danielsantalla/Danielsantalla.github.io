@@ -1018,7 +1018,7 @@ function mountGame(){
    if(card){const target=card.querySelector('button[data-upgrade]')||card.querySelector('svg')||card;spawnPurchaseImpact(target);animate(card,[{transform:'scale(.97)',backgroundColor:'#fff5cf',borderColor:'#111'},{transform:'scale(1.025)',offset:.35,backgroundColor:'#fff8dc',borderColor:'#111'},{transform:'scale(1)'}],{duration:480,easing:ease});punch(target,1.18,350);const last=card.querySelector('.levels i.filled:last-of-type')||Array.from(card.querySelectorAll('.levels i.filled')).pop();if(last)punch(last,1.45,300);}
    punch($('over-wallet'),1.10,260);playPurchase();showToast(message);
  }
- function introMotion(){enter(intro.querySelector('h1'),0,11,360);enter($('game-credit'),210,4,320);enter(intro.querySelector('.subtitle'),85,8,320);if(!holdLearned){enter(instruction,155,6,320);enter(steerDemo,200,5,300);}animate($('ready-nav'),[{opacity:0,transform:'translate(-50%,7px)'},{opacity:1,transform:'translate(-50%,0)'}],{duration:300,delay:150,fill:'backwards'});enter(pilotFooter,170,5,280);enter(hud,40, -6,290);}
+ function introMotion(){enter(intro.querySelector('h1'),0,11,360);enter($('game-credit'),210,4,320);enter(intro.querySelector('.subtitle'),85,8,320);enter($('mode-context'),100,7,320);enter($('mode-extra'),120,6,320);enter($('daily-entry').querySelector(fair?'#challenge-classic':'#daily-link'),170,5,280);if(!holdLearned){enter(instruction,155,6,320);enter(steerDemo,200,5,300);}animate($('ready-nav'),[{opacity:0,transform:'translate(-50%,7px)'},{opacity:1,transform:'translate(-50%,0)'}],{duration:300,delay:150,fill:'backwards'});enter(pilotFooter,170,5,280);enter(hud,40, -6,290);}
 
  // Presentation only: collectCoins already credits and persists the reward.
  function finishResultReward(){
@@ -1149,13 +1149,13 @@ function mountGame(){
    const stats=PaperPlaneChallenge.read(),streak=PaperPlaneChallenge.streak(stats);
    $('daily-link').href=PaperPlaneChallenge.dailyQuery(today);$('result-daily').href=PaperPlaneChallenge.dailyQuery(today);$('challenge-next-day').href=PaperPlaneChallenge.dailyQuery(today);
    $('daily-entry').hidden=!ready;
-   const classicMode=$('challenge-classic'),dailyMode=$('daily-link'),meta=$('daily-entry-meta');
-   if(fair){classicMode.removeAttribute('aria-current');dailyMode.setAttribute('aria-current','page');}
-   else{dailyMode.removeAttribute('aria-current');classicMode.setAttribute('aria-current','page');}
-   $('daily-entry-detail').textContent=fair?(challenge.target!==null?'Beat '+formatScore(challenge.target)+' · One life, no upgrades':'Same course · One life, no upgrades'):'Endless flights · Coins & upgrades';
-   meta.hidden=!fair&&!streak;
-   meta.textContent=fair?(challenge.day===today?'New course in '+PaperPlaneChallenge.countdown():challenge.day+' · Archived course'):(streak+' day'+(streak===1?'':'s')+' daily streak');
-   $('daily-mode-tag').hidden=!fair;$('daily-mode-tag').textContent=fair?(challenge.day===today?'DAILY CHALLENGE':'PAST COURSE'):'';
+   $('challenge-classic').hidden=!fair;$('daily-link').hidden=fair;
+   $('mode-title').textContent=fair?'DAILY CHALLENGE':'CLASSIC MODE';
+   $('mode-context').textContent=fair?(challenge.target!==null?'Beat '+formatScore(challenge.target)+' · One life, no upgrades':'Same course · One life, no upgrades'):'How far can you fall?';
+   $('mode-extra').hidden=!fair;
+   $('mode-extra').textContent=fair?(challenge.day===today?'New course in '+PaperPlaneChallenge.countdown():challenge.day+' · Archived course'):'';
+   $('daily-entry-detail').textContent=streak?'Same course · '+streak+' day streak':'Same course for everyone';
+   $('daily-mode-tag').hidden=!fair||ready;$('daily-mode-tag').textContent=fair?(challenge.day===today?'DAILY CHALLENGE':'PAST COURSE'):'';
    $('result-daily').hidden=fair||!ended;
    $('challenge-summary').hidden=!fair||!ended;$('challenge-board').hidden=!fair||!ended;$('challenge-result-nav').hidden=!fair||!ended;
    $('challenge-next-day').hidden=challenge.day===today;
@@ -1358,7 +1358,6 @@ function mountGame(){
  stage.style.setProperty('--shadow-x',d.x+'px');stage.style.setProperty('--shadow-y',d.y+'px');stage.style.setProperty('--shadow-clip',shadowClip(d.x,d.y));
 
  resize();if(window.ResizeObserver){new ResizeObserver(resize).observe(frame);new ResizeObserver(fitResults).observe(over.querySelector('.over-inner'));}else window.addEventListener('resize',resize);
- for(const id of ['challenge-classic','daily-link'])$(id).addEventListener('click',e=>{if(e.currentTarget.getAttribute('aria-current')==='page')e.preventDefault();});
  stage.classList.toggle('is-challenge',fair);
  if(fair){$('ghost-status').hidden=true;pilotFooter.querySelector('.pilot-divider').hidden=true;pilotFooter.style.display='flex';pilotFooter.style.justifyContent='center';gameAnalytics(challenge.kind==='challenge'?'challenge_received':'daily_open');}
  if(challenge.invalid)setTimeout(()=>showToast('INVALID CHALLENGE · CLASSIC MODE'),350);
