@@ -1152,9 +1152,9 @@ function mountGame(){
    $('challenge-classic').hidden=!fair;$('daily-link').hidden=fair;
    $('mode-title').textContent=fair?'DAILY CHALLENGE':'How far can you fall?';
    $('mode-context').hidden=!fair;
-   $('mode-context').textContent=fair?(challenge.target!==null?'Beat '+formatScore(challenge.target)+' · One life, no upgrades':'Same course · One life, no upgrades'):'';
+   $('mode-context').textContent=fair?((challenge.target!==null?'Beat '+formatScore(challenge.target)+' points':'Everyone play the same track')+'\none life, no upgrades'):'';
    $('mode-extra').hidden=!fair;
-   $('mode-extra').textContent=fair?(challenge.day===today?'New course in '+PaperPlaneChallenge.countdown():challenge.day+' · Archived course'):'';
+   $('mode-extra').textContent=fair?(challenge.day===today?'New track in '+PaperPlaneChallenge.countdown():challenge.day+' · Archived track'):'';
    $('daily-entry-detail').hidden=!streak;
    $('daily-entry-detail').textContent=streak?streak+' day streak':'';
    $('daily-mode-tag').hidden=!fair||ready;$('daily-mode-tag').textContent=fair?(challenge.day===today?'DAILY CHALLENGE':'PAST COURSE'):'';
