@@ -1147,7 +1147,7 @@ function mountGame(){
  function refreshChallengeUI(){
    const ready=G.phase==='ready',ended=G.phase==='over',today=PaperPlaneChallenge.today();
    const stats=PaperPlaneChallenge.read(),streak=PaperPlaneChallenge.streak(stats);
-   $('daily-link').href=PaperPlaneChallenge.dailyQuery(today);$('result-daily').href=PaperPlaneChallenge.dailyQuery(today);$('challenge-next-day').href=PaperPlaneChallenge.dailyQuery(today);
+   $('daily-link').href=PaperPlaneChallenge.dailyQuery(today);$('challenge-next-day').href=PaperPlaneChallenge.dailyQuery(today);
    $('daily-entry').hidden=!ready;
    $('daily-link').classList.toggle('is-unplayed',!Object.hasOwn(stats,today));
    $('challenge-classic').hidden=!fair;$('daily-link').hidden=fair;
@@ -1159,7 +1159,6 @@ function mountGame(){
    $('daily-entry-detail').hidden=!streak;
    $('daily-entry-detail').textContent=streak?streak+' day streak':'';
    $('daily-mode-tag').hidden=!fair||ready;$('daily-mode-tag').textContent=fair?(challenge.day===today?'DAILY CHALLENGE':'PAST COURSE'):'';
-   $('result-daily').hidden=fair||!ended;
    $('challenge-summary').hidden=!fair||!ended;$('challenge-board').hidden=!fair||!ended;$('challenge-result-nav').hidden=!fair||!ended;
    $('challenge-next-day').hidden=challenge.day===today;
    $('over-wallet').hidden=fair;$('wallet').hidden=fair;$('result-rank').hidden=fair;
