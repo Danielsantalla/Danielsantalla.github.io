@@ -1148,11 +1148,14 @@ function mountGame(){
    const ready=G.phase==='ready',ended=G.phase==='over',today=PaperPlaneChallenge.today();
    const stats=PaperPlaneChallenge.read(),streak=PaperPlaneChallenge.streak(stats);
    $('daily-link').href=PaperPlaneChallenge.dailyQuery(today);$('result-daily').href=PaperPlaneChallenge.dailyQuery(today);$('challenge-next-day').href=PaperPlaneChallenge.dailyQuery(today);
-   $('daily-entry').hidden=fair||!ready;$('daily-entry-detail').textContent=streak?streak+' DAY STREAK · RESET '+PaperPlaneChallenge.countdown():'Same course for everyone';
-   $('challenge-ready').hidden=!fair||!ready;$('challenge-classic').hidden=!fair||!ready;
+   $('daily-entry').hidden=!ready;
+   const classicMode=$('challenge-classic'),dailyMode=$('daily-link'),meta=$('daily-entry-meta');
+   if(fair){classicMode.removeAttribute('aria-current');dailyMode.setAttribute('aria-current','page');}
+   else{dailyMode.removeAttribute('aria-current');classicMode.setAttribute('aria-current','page');}
+   $('daily-entry-detail').textContent=fair?(challenge.target!==null?'Beat '+formatScore(challenge.target)+' · One life, no upgrades':'Same course · One life, no upgrades'):'Endless flights · Coins & upgrades';
+   meta.hidden=!fair&&!streak;
+   meta.textContent=fair?(challenge.day===today?'New course in '+PaperPlaneChallenge.countdown():challenge.day+' · Archived course'):(streak+' day'+(streak===1?'':'s')+' daily streak');
    $('daily-mode-tag').hidden=!fair;$('daily-mode-tag').textContent=fair?(challenge.day===today?'DAILY CHALLENGE':'PAST COURSE'):'';
-   $('challenge-heading').textContent=challenge.target!==null?'BEAT '+formatScore(challenge.target)+' POINTS':'DAILY CHALLENGE';
-   $('challenge-details').textContent=fair?(challenge.day+' · '+(challenge.day===today?'New course in '+PaperPlaneChallenge.countdown():'Archived course')+' · One life, no upgrades'):'';
    $('result-daily').hidden=fair||!ended;
    $('challenge-summary').hidden=!fair||!ended;$('challenge-board').hidden=!fair||!ended;$('challenge-result-nav').hidden=!fair||!ended;
    $('challenge-next-day').hidden=challenge.day===today;
@@ -1355,6 +1358,7 @@ function mountGame(){
  stage.style.setProperty('--shadow-x',d.x+'px');stage.style.setProperty('--shadow-y',d.y+'px');stage.style.setProperty('--shadow-clip',shadowClip(d.x,d.y));
 
  resize();if(window.ResizeObserver){new ResizeObserver(resize).observe(frame);new ResizeObserver(fitResults).observe(over.querySelector('.over-inner'));}else window.addEventListener('resize',resize);
+ for(const id of ['challenge-classic','daily-link'])$(id).addEventListener('click',e=>{if(e.currentTarget.getAttribute('aria-current')==='page')e.preventDefault();});
  stage.classList.toggle('is-challenge',fair);
  if(fair){$('ghost-status').hidden=true;pilotFooter.querySelector('.pilot-divider').hidden=true;pilotFooter.style.display='flex';pilotFooter.style.justifyContent='center';gameAnalytics(challenge.kind==='challenge'?'challenge_received':'daily_open');}
  if(challenge.invalid)setTimeout(()=>showToast('INVALID CHALLENGE · CLASSIC MODE'),350);
