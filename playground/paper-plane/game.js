@@ -1018,7 +1018,7 @@ function mountGame(){
    if(card){const target=card.querySelector('button[data-upgrade]')||card.querySelector('svg')||card;spawnPurchaseImpact(target);animate(card,[{transform:'scale(.97)',backgroundColor:'#fff5cf',borderColor:'#111'},{transform:'scale(1.025)',offset:.35,backgroundColor:'#fff8dc',borderColor:'#111'},{transform:'scale(1)'}],{duration:480,easing:ease});punch(target,1.18,350);const last=card.querySelector('.levels i.filled:last-of-type')||Array.from(card.querySelectorAll('.levels i.filled')).pop();if(last)punch(last,1.45,300);}
    punch($('over-wallet'),1.10,260);playPurchase();showToast(message);
  }
- function introMotion(){enter(intro.querySelector('h1'),0,11,360);enter($('game-credit'),210,4,320);enter(intro.querySelector('.subtitle'),85,8,320);enter($('mode-context'),100,7,320);enter($('mode-extra'),120,6,320);enter($('daily-entry').querySelector(fair?'#challenge-classic':'#daily-link'),170,5,280);if(!holdLearned){enter(instruction,155,6,320);enter(steerDemo,200,5,300);}animate($('ready-nav'),[{opacity:0,transform:'translate(-50%,7px)'},{opacity:1,transform:'translate(-50%,0)'}],{duration:300,delay:150,fill:'backwards'});enter(pilotFooter,170,5,280);enter(hud,40, -6,290);}
+ function introMotion(){enter(intro.querySelector('h1'),0,11,360);enter($('game-credit'),210,4,320);enter(intro.querySelector('.subtitle'),85,8,320);enter($('mode-context'),100,7,320);enter($('mode-extra'),120,6,320);enter($('ready-play'),145,6,300);enter($('daily-entry').querySelector(fair?'#challenge-classic':'#daily-link'),170,5,280);if(!holdLearned){enter(instruction,155,6,320);enter(steerDemo,200,5,300);}animate($('ready-nav'),[{opacity:0,transform:'translate(-50%,7px)'},{opacity:1,transform:'translate(-50%,0)'}],{duration:300,delay:150,fill:'backwards'});enter(pilotFooter,170,5,280);enter(hud,40, -6,290);}
 
  // Presentation only: collectCoins already credits and persists the reward.
  function finishResultReward(){
@@ -1148,10 +1148,12 @@ function mountGame(){
    const ready=G.phase==='ready',ended=G.phase==='over',today=PaperPlaneChallenge.today();
    const stats=PaperPlaneChallenge.read(),streak=PaperPlaneChallenge.streak(stats);
    $('daily-link').href=PaperPlaneChallenge.dailyQuery(today);$('result-daily').href=PaperPlaneChallenge.dailyQuery(today);$('challenge-next-day').href=PaperPlaneChallenge.dailyQuery(today);
-   $('daily-entry').hidden=!ready;
+   $('daily-entry').hidden=!ready;$('ready-play-wrap').hidden=!ready;
+   $('ready-play-label').textContent=fair?'PLAY DAILY CHALLENGE':'PLAY CLASSIC';
    $('challenge-classic').hidden=!fair;$('daily-link').hidden=fair;
-   $('mode-title').textContent=fair?'DAILY CHALLENGE':'CLASSIC MODE';
-   $('mode-context').textContent=fair?(challenge.target!==null?'Beat '+formatScore(challenge.target)+' · One life, no upgrades':'Same course · One life, no upgrades'):'How far can you fall?';
+   $('mode-title').textContent=fair?'DAILY CHALLENGE':'How far can you fall?';
+   $('mode-context').hidden=!fair;
+   $('mode-context').textContent=fair?(challenge.target!==null?'Beat '+formatScore(challenge.target)+' · One life, no upgrades':'Same course · One life, no upgrades'):'';
    $('mode-extra').hidden=!fair;
    $('mode-extra').textContent=fair?(challenge.day===today?'New course in '+PaperPlaneChallenge.countdown():challenge.day+' · Archived course'):'';
    $('daily-entry-detail').textContent=streak?'Same course · '+streak+' day streak':'Same course for everyone';
@@ -1348,6 +1350,7 @@ function mountGame(){
      window.prompt('Copy your challenge:',message);
    }finally{sharingScore=false;shareScoreButton.disabled=false;retry.disabled=false;}
  });
+ $('ready-play').addEventListener('click',()=>{if(G.phase!=='ready'||!rankModal.hidden||!pilotForm.hidden||!collection.hidden)return;sfx.resume();sfx.click();doStep(0);});
  retry.addEventListener('click',()=>{gameAnalytics('play_again',{previous_score:G.score});sfx.resume();sfx.click();resetGame();});$('collection-button').addEventListener('click',openCollection);$('ready-collection').addEventListener('click',openCollection);$('close-collection').addEventListener('click',closeCollection);for(const [id,dir] of [['collection-prev',-1],['collection-next',1]])$(id).addEventListener('click',()=>{if(collectionClosing||collection.hidden)return;collectionPage+=dir;renderCollection();sfx.resume();sfx.click();});
  collection.addEventListener('click',e=>{if(e.target===collection)closeCollection();});
  collectionGrid.addEventListener('click',e=>{const id=e.target.closest('[data-equip]')?.dataset.equip;if(collectionClosing||!id||!progress.owned.includes(id)||progress.equipped===id)return;progress.equipped=id;gameAnalytics('skin_equip',{skin:id});if(G.phase==='ready')G.skin=id;persist();renderCollection();sfx.resume();sfx.tone(880,.08,.05);punch(collectionGrid.querySelector('[data-equip="'+id+'"]'),1.09,280);});
