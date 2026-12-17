@@ -7,8 +7,8 @@ const game = fs.readFileSync(__dirname + '/../playground/paper-plane/game.js', '
 const pref = 'ds-analytics-consent-v1';
 const host = 'https://danielsantalla.com';
 
-async function load({origin=host, saved, dnt, gpc, sdkOptOut, redirect=false}={}) {
-  const store = new Map([[pref,saved],['__ph_opt_in_out_phc_test',sdkOptOut]]);
+async function load({origin=host, saved, dnt, gpc, sdkOptOut, redirect=false, qa, search="?token=private"}={}) {
+  const store = new Map([[pref,saved],['__ph_opt_in_out_phc_test',sdkOptOut],['ds-analytics-test-v1',qa]]);
   const records = [];
   const requests = [];
   let config, disabled = false, click;
@@ -23,9 +23,9 @@ async function load({origin=host, saved, dnt, gpc, sdkOptOut, redirect=false}={}
     opt_out_capturing() { disabled=true; }
   };
   const context = vm.createContext({
-    URL, URLSearchParams, location: new URL(origin+'/playground/paper-plane/?token=private'),
+    URL, URLSearchParams, location: new URL(origin+'/playground/paper-plane/'+search),
     navigator: {doNotTrack:dnt, globalPrivacyControl:gpc},
-    localStorage: {getItem:k=>store.get(k)??null, setItem:(k,v)=>store.set(k,v)},
+    localStorage: {getItem:k=>store.get(k)??null, setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},history:{state:null,replaceState(){}},
     document: {
       cookie:'',
       querySelector:s=>s.startsWith('meta')?redirect:s.startsWith('link')?{}:button,
@@ -52,6 +52,17 @@ async function load({origin=host, saved, dnt, gpc, sdkOptOut, redirect=false}={}
     assert.equal((await load(options)).requests.length,0);
   }
   assert.equal((await load({sdkOptOut:'0'})).records.length,0);
+  assert.equal((await load({qa:'1'})).records.length,0);
+  assert.equal((await load({search:'?analytics_test=1'})).requests.length,0);
+  assert.equal((await load({qa:'1',search:'?analytics_test=0',saved:'no'})).requests.length,0);
+  const active=await load({qa:'1',search:'?analytics_test=0&utm_source=twitter&utm_medium=social&utm_campaign=launch'});
+  assert.equal(active.records[0].properties.utm_source,'twitter');
+  assert.equal(active.records[0].properties.utm_medium,'social');
+  assert.equal(active.records[0].properties.utm_campaign,'launch');
+  active.api.capture('challenge_start',{mode:'challenge',course_day:20803,target_score:84,playerName:'private'});
+  assert.equal(active.records.at(-1).properties.mode,'challenge');
+  assert.equal(active.records.at(-1).properties.target_score,84);
+  assert.ok(!JSON.stringify(active.records).includes('private'));
   for(const saved of [null,'yes']){
     const {api,config,records,requests,store,click}=await load({saved});
     assert.equal(requests.length,2);

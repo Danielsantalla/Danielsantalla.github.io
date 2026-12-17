@@ -2,7 +2,7 @@ name: Check social integration
 on:
   pull_request:
   push:
-    branches: [social/connect-x-youtube, dev/seo-phase-2, dev/paper-plane-replays, dev/paper-plane-replay-self-filter, dev/paper-plane-unique-pilots]
+    branches: [social/connect-x-youtube, dev/seo-phase-2, dev/paper-plane-replays, dev/paper-plane-replay-self-filter, dev/paper-plane-unique-pilots, dev/paper-plane-growth]
 permissions:
   contents: read
 jobs:
@@ -19,5 +19,6 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - run: node --check tweet-metrics.js && node tests/test_social_ui.cjs
       - run: node --check playground/paper-plane/game.js && node --check playground/paper-plane/ghosts.js && node tests/test_paper_plane_replays.cjs && node tests/test_paper_plane_share.cjs
+      - run: node --check playground/paper-plane/challenge.js && node --check playground/paper-plane/ranking.js && node tests/test_paper_plane_daily.cjs && node tests/test_analytics.cjs
       - run: python scripts/build_site.py _site
       - run: git diff --check

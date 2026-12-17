@@ -778,13 +778,17 @@ function fitResultsScale(natural,available){return natural>0?Math.min(1,Math.max
 // UI motion uses presentation-only counters; actual balance and purchases stay synchronous.
 function counterAt(from,to,t){return Math.round(from+(to-from)*easeOutCubic(clamp(t,0,1)));}
 function mountGame(){
- function gameAnalytics(event,properties={}){try{window.SiteAnalytics?.capture(event,{game:'paper_plane',...properties});}catch{}}
+ const challenge=PaperPlaneChallenge.parse(location.search),fair=challenge.kind!=='classic';
+ const courseProps={mode:challenge.kind,...(fair?{course_day:Math.floor(Date.parse(challenge.day+'T00:00:00Z')/86400000),...(challenge.target!==null?{target_score:challenge.target}:{})}:{})};
+ function gameAnalytics(event,properties={}){try{window.SiteAnalytics?.capture(event,{game:'paper_plane',...courseProps,...properties});}catch{}}
  const $=id=>document.getElementById(id),frame=$('frame'),stage=$('stage'),canvas=$('canvas'),ctx=canvas.getContext('2d'),intro=$('intro'),hud=$('hud'),scoreEl=$('score'),ring=$('ring'),bestEl=$('best'),over=$('over'),overScore=$('over-score'),overBest=$('over-best'),newBestEl=$('new-best'),retry=$('retry'),wallet=$('wallet-value'),abilities=$('abilities'),collection=$('collection'),collectionGrid=$('collection-grid'),collectionCount=$('collection-count');
  if(!ctx)throw new Error('Canvas unavailable');
- let progress=loadProgress(),G=createState(WORLD_WIDTH,VIEW_HEIGHT,typeof paperPlaneReplaySeed==='function'?paperPlaneReplaySeed():(Date.now()^0x9e3779b9)>>>0),best=loadBest(),isNewBest=false,hold={timer:null,side:0,pointerId:null,key:null},scoreAnim=null,ringAnim=null,offers=[],touches=new Set(),arrowKeys=new Set();
- initRun(G,progress);
- if(typeof PaperPlaneGhostWorld!=='undefined')ghostWorld=new PaperPlaneGhostWorld();
- if(typeof PaperPlaneReplayWorld!=='undefined')replayWorld=new PaperPlaneReplayWorld(G.seed);
+ let progress=loadProgress(),G=createState(WORLD_WIDTH,VIEW_HEIGHT,fair?challenge.seed:(typeof paperPlaneReplaySeed==='function'?paperPlaneReplaySeed():(Date.now()^0x9e3779b9)>>>0)),best=loadBest(),isNewBest=false,hold={timer:null,side:0,pointerId:null,key:null},scoreAnim=null,ringAnim=null,offers=[],touches=new Set(),arrowKeys=new Set();
+ const fairProgress=()=>({...progress,upgrades:{magnet:0,life:0,brake:0}});
+ function initializeFlight(g){initRun(g,fair?fairProgress():progress);if(fair)g.coins=[];}
+ initializeFlight(G);
+ if(!fair&&typeof PaperPlaneGhostWorld!=='undefined')ghostWorld=new PaperPlaneGhostWorld();
+ if(!fair&&typeof PaperPlaneReplayWorld!=='undefined')replayWorld=new PaperPlaneReplayWorld(G.seed);
  const coach=$('steer-coach'),steerDemo=$('steer-demo'),instruction=$('steer-instruction');
  const tutorialKey='paper-plane-steering-score-learned-v2',brakeTutorialKey='paper-plane-brake-learned-v1';
  function tutorialRead(key){try{return localStorage.getItem(key)==='1';}catch{return false;}}
@@ -812,7 +816,27 @@ function mountGame(){
  pilotForm.addEventListener('submit',e=>{e.preventDefault();savePilotName();});
  renderPilotName();
  const rankClient=typeof PaperPlaneRank!=='undefined'?new PaperPlaneRank():null,rankModal=$('ranking');let rankPeriod='all',rankEpoch=0,rankSession=null,rankResultEpoch=0,rankPending=null,recordRank=null,recordView=false,recordSettled=false;
- const recordKey='paper-plane-pending-name-v1',recordBanner=$('rank-record'),recordStatus=$('rank-record-status'),recordForm=$('rank-name-form'),recordInput=$('rank-name-input'),recordContinue=$('rank-continue'),rankClose=$('rank-close');
+ const dailyRankClient=fair&&typeof PaperPlaneDailyRank!=='undefined'?new PaperPlaneDailyRank():null;
+ let dailySession=null,dailyResult=null,dailyBest=fair?(PaperPlaneChallenge.read()[challenge.day]??0):0,dailyRequestEpoch=0;
+ function dailyRankMessage(message){const p=document.createElement('p');p.textContent=message;$('challenge-board-list').replaceChildren(p);}
+ function renderDailyRank(data){
+   const rows=$('challenge-board-list');rows.replaceChildren();
+   const list=Array.isArray(data?.top)?data.top:[],me=data?.me;
+   function row(item){const el=document.createElement('div');el.className='challenge-row'+(item.you?' you':'');for(const value of [String(item.rank).padStart(2,'0'),String(item.name||'Pilot')+(item.you?' · YOU':''),formatScore(item.score)]){const span=document.createElement('span');span.textContent=value;el.append(span);}rows.append(el);}
+   for(const item of list.slice(0,100))row(item);
+   if(me&&!list.some(r=>r.you))row({...me,you:true});
+   if(!rows.children.length)dailyRankMessage('No ranked flights on this course yet.');
+ }
+ async function loadDailyRank(runResult=dailyResult){
+   const epoch=++dailyRequestEpoch;dailyRankMessage('Loading daily rankings…');
+   if(!dailyRankClient){dailyRankMessage('Daily rankings unavailable on this device.');return;}
+   try{
+     if(runResult)await runResult.catch(()=>{});
+     const data=await dailyRankClient.read(challenge.day);
+     if(epoch===dailyRequestEpoch&&G.phase==='over')renderDailyRank(data);
+   }catch{if(epoch===dailyRequestEpoch&&G.phase==='over')dailyRankMessage('Daily rankings unavailable. Your personal best is saved on this device.');}
+ }
+ const recordKey='paper-plane-pending-name-v1' ,recordBanner=$('rank-record'),recordStatus=$('rank-record-status'),recordForm=$('rank-name-form'),recordInput=$('rank-name-input'),recordContinue=$('rank-continue'),rankClose=$('rank-close');
  function rememberRecord(record){try{localStorage.setItem(recordKey,JSON.stringify({score:record.score,skin:record.skin,run:record.session?.run||null}));}catch{}}
  function forgetRecord(){try{localStorage.removeItem(recordKey);}catch{}}
  function restoreRecord(){try{const p=JSON.parse(localStorage.getItem(recordKey)||'null');if(!p||!Number.isSafeInteger(p.score)||p.score<=0)return null;const run=typeof p.run==='string'&&/^[0-9a-f-]{36}$/i.test(p.run)?p.run:null;return {score:p.score,skin:Object.hasOwn(SKIN_MAP,p.skin)?p.skin:'classic',session:run?{run,started:Promise.resolve({ok:true})}:null,before:readPreviousRank(),result:null};}catch{return null;}}
@@ -825,7 +849,7 @@ function mountGame(){
  function updateRankTabs(){rankModal.querySelectorAll('[data-period]').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.period===rankPeriod));b.disabled=recordView;});}
  async function loadRanking(){const epoch=++rankEpoch,rows=$('rank-rows'),me=$('rank-me');updateRankTabs();rankMessage(rows,'Loading…');me.replaceChildren();try{if(!rankClient)throw Error();if(rankPending)await rankPending.catch(()=>{});const data=await rankClient.read(rankPeriod);if(epoch!==rankEpoch||rankModal.hidden||recordView)return;showRankRows(data);}catch{if(epoch===rankEpoch&&!rankModal.hidden&&!recordView)rankMessage(rows,'Ranking unavailable. Try again.');}}
  function updateRecordControls(){recordBanner.hidden=!recordView;recordForm.hidden=!recordView||!!pilotName;recordContinue.hidden=!recordView||!pilotName;recordContinue.disabled=!recordSettled;rankClose.hidden=recordView;updateRankTabs();fitRankRows();}
- function openRanking(record=false){const special=record===true&&!!recordRank;if(!['ready','over'].includes(G.phase)||!pilotForm.hidden||!collection.hidden||!rankModal.hidden)return;endHold();rankPeriod='all';recordView=special;recordSettled=false;rankModal.hidden=false;gameAnalytics('leaderboard_open',{phase:G.phase});updateRecordControls();enter(rankModal,0,0,170);enter(rankModal.querySelector('.rank-panel'),0,8,260);if(special){$('rank-record-score').textContent='NEW PERSONAL BEST · '+formatScore(recordRank.score);recordStatus.hidden=false;recordStatus.textContent=pilotName?'Finding your new position…':'Choose a public nickname to post your score.';recordInput.value='';recordInput.setCustomValidity('');rankMessage($('rank-rows'),pilotName?'Updating leaderboard…':'Your new score is ready!');$('rank-me').replaceChildren();if(pilotName)revealRecord();else{const epoch=++rankEpoch;recordRank.before.then(data=>{if(epoch!==rankEpoch||rankModal.hidden||!recordView||pilotName||!data)return;showRankRows(data);});}}else loadRanking();}
+ function openRanking(record=false){const special=record===true&&!!recordRank;if(fair||!['ready','over'].includes(G.phase)||!pilotForm.hidden||!collection.hidden||!rankModal.hidden)return;endHold();rankPeriod='all';recordView=special;recordSettled=false;rankModal.hidden=false;gameAnalytics('leaderboard_open',{phase:G.phase});updateRecordControls();enter(rankModal,0,0,170);enter(rankModal.querySelector('.rank-panel'),0,8,260);if(special){$('rank-record-score').textContent='NEW PERSONAL BEST · '+formatScore(recordRank.score);recordStatus.hidden=false;recordStatus.textContent=pilotName?'Finding your new position…':'Choose a public nickname to post your score.';recordInput.value='';recordInput.setCustomValidity('');rankMessage($('rank-rows'),pilotName?'Updating leaderboard…':'Your new score is ready!');$('rank-me').replaceChildren();if(pilotName)revealRecord();else{const epoch=++rankEpoch;recordRank.before.then(data=>{if(epoch!==rankEpoch||rankModal.hidden||!recordView||pilotName||!data)return;showRankRows(data);});}}else loadRanking();}
  function closeRanking(){if(recordView&&(!pilotName||!recordSettled))return;clearRankCelebration();rankEpoch++;rankModal.hidden=true;recordView=false;recordSettled=false;updateRecordControls();}
  function showRankResult(data,epoch){if(epoch!==rankResultEpoch)return;$('result-rank-text').textContent=data?.me?'GLOBAL RANK #'+data.me.rank:data?'UNRANKED':'GLOBAL RANK · UNAVAILABLE';}
  function sendRank(run,name){const epoch=++rankResultEpoch;$('result-rank-text').textContent='GLOBAL RANK · CHECKING…';const p=(rankClient&&name&&run.session?rankClient.finish(run.session,name,run.skin,run.score).then(()=>rankClient.read('all')):Promise.reject(Error('Ranking unavailable'))).then(data=>{showRankResult(data,epoch);return data;}).catch(()=>{showRankResult(null,epoch);return null;});rankPending=p;return p;}
@@ -1072,7 +1096,7 @@ function mountGame(){
  function fitResults(){if(over.hidden)return;const inner=over.querySelector('.over-inner'),style=getComputedStyle(over),available=over.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom)-6;inner.style.transform='';const natural=inner.offsetHeight,scale=fitResultsScale(natural,available);inner.style.transform=scale<1?'scale('+scale+')':'';}
  function resize(){const scale=(frame.getBoundingClientRect().width||VIEW_WIDTH)/VIEW_WIDTH,dpr=Math.min((window.devicePixelRatio||1)*scale,2);stage.style.width=VIEW_WIDTH+'px';stage.style.height=VIEW_HEIGHT+'px';stage.style.transform='scale('+scale+')';canvas.width=Math.max(1,Math.round(VIEW_WIDTH*dpr));canvas.height=Math.max(1,Math.round(VIEW_HEIGHT*dpr));G.H=VIEW_HEIGHT;G.dpr=dpr;G.anchorY=VIEW_HEIGHT*.3;G.cameraY=G.planeY-G.anchorY;drawScene(ctx,G);fitResults();fitRankRows();}
  function updateHud(){
-   scoreEl.textContent=formatScore(G.score);bestEl.textContent='BEST '+formatScore(best);
+   scoreEl.textContent=formatScore(G.score);bestEl.textContent=(fair?(challenge.target!==null?'BEAT '+formatScore(challenge.target):'DAILY BEST '+formatScore(dailyBest)):'BEST '+formatScore(best));
    if(G.score!==previousScore){if(G.score>previousScore&&G.score%10!==0)punch(scoreEl,1.075,190);previousScore=G.score;}
    if(progress.coins!==previousCoins){countTo(wallet,progress.coins,String,220);if(!rewardFx)countTo(overBalance,progress.coins,String,320);if(progress.coins>previousCoins&&G.phase!=='over')punch($('wallet'),1.12,220);previousCoins=progress.coins;}
    else {if(!counters.has(wallet))wallet.textContent=String(progress.coins);if(!rewardFx&&!counters.has(overBalance))overBalance.textContent=String(progress.coins);}
@@ -1084,9 +1108,9 @@ function mountGame(){
    updateAbilities();
  }
  function updateAbilities(){
-   const brake=progress.upgrades.brake?(G.brakeTime>0?'SLOW '+G.brakeTime.toFixed(1)+'s':G.brakeReady?'BRAKE READY':'BRAKE USED'):'';
+   const brake=!fair&&progress.upgrades.brake?(G.brakeTime>0?'SLOW '+G.brakeTime.toFixed(1)+'s':G.brakeReady?'BRAKE READY':'BRAKE USED'):'';
    if(abilities.textContent!==brake)abilities.textContent=brake;
-   const level=progress.upgrades.magnet,el=$('magnet-hud');el.hidden=!level||G.phase==='over'||G.phase==='crashed';
+   const level=fair?0:progress.upgrades.magnet,el=$('magnet-hud');el.hidden=!level||G.phase==='over'||G.phase==='crashed';
    if(!el.hidden){const m=magnetIndicator(G,level);if(previousMagnet&&(previousMagnet.cooling!==m.cooling||(!m.cooling&&previousMagnet.fill>m.fill)))punch(el,m.cooling?1.08:1.13,230);previousMagnet=m;el.classList.toggle('cooling',m.cooling);el.classList.toggle('unlimited',m.unlimited);const fills=magnetSegments(m.fill);for(let i=0;i<fills.length;i++){const pip=$('magnet-pip-'+i),width=(fills[i]*100).toFixed(1)+'%';if(pip.style.width!==width)pip.style.width=width;}if(el.getAttribute('aria-label')!==m.description)el.setAttribute('aria-label',m.description);}
  }
  function renderShop(){
@@ -1117,14 +1141,48 @@ function mountGame(){
  }
  function openCollection(){if(!['ready','over'].includes(G.phase)||!rankModal.hidden||!collection.hidden)return;endHold();collectionEpoch++;collectionClosing=false;collectionPage=Math.floor(Math.max(0,SKINS.findIndex(s=>s[0]===progress.equipped))/COLLECTION_PAGE_SIZE);renderCollection();collection.hidden=false;gameAnalytics('collection_open',{phase:G.phase});animate(collection,[{opacity:0},{opacity:1}],{duration:160});animate(collection.querySelector('.collection-panel'),[{opacity:0,transform:'translateY(12px) scale(.96)'},{opacity:1,transform:'translateY(0) scale(1)'}],{duration:310,easing:spring});collectionGrid.querySelectorAll('.collection-item').forEach((el,i)=>enter(el,35+Math.min(i,14)*13,5,220));}
  function closeCollection(immediate=false){if(collection.hidden)return;const epoch=++collectionEpoch;collectionClosing=true;const hide=()=>{if(epoch===collectionEpoch){collection.hidden=true;collectionClosing=false;cancelMotion(collection);cancelMotion(collection.querySelector('.collection-panel'));}};if(immediate===true||reduced){hide();return;}animate(collection.querySelector('.collection-panel'),[{transform:'scale(1)'},{transform:'translateY(6px) scale(.97)'}],{duration:145,fill:'forwards'});const a=animate(collection,[{opacity:1},{opacity:0}],{duration:155,fill:'forwards'});if(a)a.finished.then(hide,()=>{});else hide();}
- function setPhase(p){if(p!=='over'){finishResultReward();clearPurchaseImpacts();}G.phase=p;if(p==='ready'||p==='over'||p==='crashed'){hideCoach();}if(p==='ready'){nextBrakeHint=Infinity;}syncSteeringTutorial();if(p==='playing'&&G.brakeReady&&!brakeLearned)nextBrakeHint=performance.now()+1800;$('game-credit').hidden=p!=='ready';closePilot();pilotFooter.hidden=p!=='ready';intro.hidden=p!=='ready'&&p!=='starting';hud.hidden=p==='over';over.hidden=p!=='over';$('ready-nav').hidden=p!=='ready';if(p!=='ready'&&p!=='over')closeRanking();abilities.hidden=p==='over'||p==='ready';if(p==='over'){updateShareBonus();overScore.textContent=formatScore(G.score);overBest.textContent='BEST '+formatScore(best);newBestEl.hidden=!isNewBest;offers=makeOffers(progress);renderShop();resultsMotion();}updateHud();if(p==='ready')introMotion();}
+ function refreshChallengeUI(){
+   const ready=G.phase==='ready',ended=G.phase==='over',today=PaperPlaneChallenge.today();
+   const stats=PaperPlaneChallenge.read(),streak=PaperPlaneChallenge.streak(stats);
+   $('daily-link').href=PaperPlaneChallenge.dailyQuery(today);$('result-daily').href=PaperPlaneChallenge.dailyQuery(today);$('challenge-next-day').href=PaperPlaneChallenge.dailyQuery(today);
+   $('daily-entry').hidden=fair||!ready;$('daily-entry-detail').textContent=streak?streak+' DAY STREAK · RESET '+PaperPlaneChallenge.countdown():'Same course for everyone';
+   $('challenge-ready').hidden=!fair||!ready;$('challenge-classic').hidden=!fair||!ready;
+   $('daily-mode-tag').hidden=!fair;$('daily-mode-tag').textContent=fair?(challenge.day===today?'DAILY CHALLENGE':'PAST COURSE'):'';
+   $('challenge-heading').textContent=challenge.target!==null?'BEAT '+formatScore(challenge.target)+' POINTS':'DAILY CHALLENGE';
+   $('challenge-details').textContent=fair?(challenge.day+' · '+(challenge.day===today?'New course in '+PaperPlaneChallenge.countdown():'Archived course')+' · One life, no upgrades'):'';
+   $('result-daily').hidden=fair||!ended;
+   $('challenge-summary').hidden=!fair||!ended;$('challenge-board').hidden=!fair||!ended;$('challenge-result-nav').hidden=!fair||!ended;
+   $('challenge-next-day').hidden=challenge.day===today;
+   $('over-wallet').hidden=fair;$('wallet').hidden=fair;$('result-rank').hidden=fair;
+   $('challenge-share-label').hidden=!fair;
+   for(const el of over.querySelectorAll('.results-shop,.results-upgrades,#over-nav'))el.hidden=fair;
+   if(fair&&ended){
+     const won=challenge.target!==null&&G.score>challenge.target;
+     $('challenge-result-title').textContent=challenge.target===null?'DAILY BEST '+formatScore(dailyBest):won?'CHALLENGE BEATEN!':G.score===challenge.target?'TIED! BEAT IT NEXT FLIGHT':'BEAT '+formatScore(challenge.target);
+     $('challenge-result-detail').textContent='Your daily best '+formatScore(dailyBest)+' · '+streak+' day'+(streak===1?'':'s')+' streak';
+     $('challenge-board').querySelector('h2').textContent='COURSE LEADERBOARD · '+challenge.day;
+   }
+ }
+ function setPhase(p){if(p!=='over'){finishResultReward();clearPurchaseImpacts();}G.phase=p;if(p==='ready'||p==='over'||p==='crashed'){hideCoach();}if(p==='ready'){nextBrakeHint=Infinity;}syncSteeringTutorial();if(p==='playing'&&G.brakeReady&&!brakeLearned)nextBrakeHint=performance.now()+1800;$('game-credit').hidden=p!=='ready';closePilot();pilotFooter.hidden=p!=='ready';intro.hidden=p!=='ready'&&p!=='starting';hud.hidden=p==='over';over.hidden=p!=='over';$('ready-nav').hidden=p!=='ready'||fair;if(p!=='ready'&&p!=='over')closeRanking();abilities.hidden=p==='over'||p==='ready'||fair;
+   refreshChallengeUI();if(p==='over'){updateShareBonus();overScore.textContent=formatScore(G.score);overBest.textContent=fair?'DAILY BEST '+formatScore(dailyBest):'BEST '+formatScore(best);newBestEl.hidden=!isNewBest;
+   if(!fair){offers=makeOffers(progress);renderShop();}else{loadDailyRank();fitResults();}
+   resultsMotion();}updateHud();if(p==='ready')introMotion();}
  function endHold(){if(hold.timer!==null){clearInterval(hold.timer);hold.timer=null;}hold.pointerId=null;hold.key=null;}
- function doStep(dir){if(!rankModal.hidden||!pilotForm.hidden||!collection.hidden||G.phase==='crashed'||G.phase==='over')return;if(G.phase==='ready'){sfx.resume();G.transitionStartScale=1+0.015*(1-Math.cos(2*Math.PI*G.idleTime/2.5));G.startElapsed=0;rankSession=rankClient?.begin()||null;gameAnalytics('game_start',{skin:G.skin});replayWorld?.start(G,pilotName);setPhase('starting');}const ni=clamp(G.angleIndex+dir,0,8);if(ni!==G.angleIndex){G.angleIndex=ni;sfx.click();}}
+ function doStep(dir){if(!rankModal.hidden||!pilotForm.hidden||!collection.hidden||G.phase==='crashed'||G.phase==='over')return;if(G.phase==='ready'){sfx.resume();G.transitionStartScale=1+0.015*(1-Math.cos(2*Math.PI*G.idleTime/2.5));G.startElapsed=0;if(fair){
+     dailySession=dailyRankClient?.begin(challenge.day)||null;
+     gameAnalytics('challenge_start',{skin:G.skin});
+   }else rankSession=rankClient?.begin()||null;
+   gameAnalytics('game_start',{skin:G.skin});replayWorld?.start(G,pilotName);setPhase('starting');}const ni=clamp(G.angleIndex+dir,0,8);if(ni!==G.angleIndex){G.angleIndex=ni;sfx.click();}}
  function beginHold(dir){const pid=hold.pointerId,k=hold.key;endHold();hold.pointerId=pid;hold.key=k;hold.side=dir;doStep(dir);hold.timer=setInterval(()=>doStep(dir),REPEAT_MS);}
  function activateBrake(){if(!['starting','playing'].includes(G.phase)||!G.brakeReady)return;G.brakeReady=false;G.brakeTime=5;brakeLearned=true;tutorialWrite(brakeTutorialKey);if(coachKind==='brake')hideCoach();sfx.tone(440,.14,.07);updateHud();}
- function resetGame(){if(!rankModal.hidden)return;rankResultEpoch++;closeRanking();recordRank=null;ghostWorld?.nextRun();endHold();touches.clear();arrowKeys.clear();closeCollection(true);clearToast();lastPickupHaptic=-Infinity;counters.clear();stage.querySelectorAll('.heart-ghost').forEach(e=>e.remove());previousMagnet=null;cancelMotion(scoreEl);cancelMotion(over);scoreAnim?.cancel();ringAnim?.cancel();scoreEl.style.transform='';ring.style.transform='';ring.style.opacity='0';const old=G;G=createState(old.W,old.H,old.seed);replayWorld?.prepare();G.dpr=old.dpr;G.trailEnabled=TRAIL_ON;initRun(G,progress);isNewBest=false;intro.style.opacity='';intro.style.transform='';setPhase('ready');}
+ function resetGame(){if(!rankModal.hidden)return;rankResultEpoch++;closeRanking();recordRank=null;ghostWorld?.nextRun();endHold();touches.clear();arrowKeys.clear();closeCollection(true);clearToast();lastPickupHaptic=-Infinity;counters.clear();stage.querySelectorAll('.heart-ghost').forEach(e=>e.remove());previousMagnet=null;cancelMotion(scoreEl);cancelMotion(over);scoreAnim?.cancel();ringAnim?.cancel();scoreEl.style.transform='';ring.style.transform='';ring.style.opacity='0';const old=G;dailyRequestEpoch++;G=createState(old.W,old.H,old.seed);replayWorld?.prepare();G.dpr=old.dpr;G.trailEnabled=TRAIL_ON;initializeFlight(G);isNewBest=false;intro.style.opacity='';intro.style.transform='';setPhase('ready');}
  function milestone(){scoreAnim?.cancel();ringAnim?.cancel();if(scoreEl.animate){scoreAnim=scoreEl.animate([{transform:'scale(1)'},{transform:'scale(1.2)',offset:.25},{transform:'scale(1)'}],{duration:400,easing:'cubic-bezier(.34,1.56,.64,1)'});ringAnim=ring.animate([{transform:'scale(1)',opacity:.9},{transform:'scale(1.6)',opacity:0}],{duration:450,easing:'ease-out'});}}
- function crash(Gc){arrowKeys.clear();gameAnalytics('game_over',{skin:Gc.skin,score:Gc.score,coins:Gc.runCoins,duration_seconds:Math.round(Gc.elapsed)});setPhase('crashed');endHold();Gc.damageFx=null;Gc.fragments=makeFragments(Gc);Gc.impactFx=makeImpactFx(Gc);Gc.crashElapsed=0;Gc.overShown=false;try{navigator.vibrate?.(30);}catch{}sfx.death();if(Gc.score>best){best=Gc.score;isNewBest=true;try{window.localStorage.setItem(BEST_KEY,String(best));}catch{}updateHud();}else isNewBest=false;submitRank(Gc);}
+ function crash(Gc){arrowKeys.clear();gameAnalytics('game_over',{skin:Gc.skin,score:Gc.score,coins:Gc.runCoins,duration_seconds:Math.round(Gc.elapsed)});setPhase('crashed');endHold();Gc.damageFx=null;Gc.fragments=makeFragments(Gc);Gc.impactFx=makeImpactFx(Gc);Gc.crashElapsed=0;Gc.overShown=false;try{navigator.vibrate?.(30);}catch{}sfx.death();if(fair){
+     const saved=PaperPlaneChallenge.record(challenge.day,Gc.score);dailyBest=Math.max(dailyBest,saved.best);isNewBest=!!saved.newBest;
+     gameAnalytics('challenge_complete',{score:Gc.score,duration_seconds:Math.round(Gc.elapsed)});
+     if(challenge.target!==null&&Gc.score>challenge.target)gameAnalytics('challenge_beaten',{score:Gc.score});
+     const session=dailySession;dailySession=null;dailyResult=session&&dailyRankClient?dailyRankClient.finish(session,pilotName||'Pilot',Gc.score):null;dailyResult?.catch(()=>{});
+   }else{if(Gc.score>best){best=Gc.score;isNewBest=true;try{window.localStorage.setItem(BEST_KEY,String(best));}catch{}updateHud();}else isNewBest=false;submitRank(Gc);}}
  // Safari can throttle animation frames in Low Power Mode. Keep simulation
  // time separate from the browser's presentation rate, without catching up
  // large background/suspension gaps.
@@ -1162,15 +1220,15 @@ function mountGame(){
          if(absorbHit(Gc)){replayWorld?.capture(Gc,1,true);ghostWorld?.publish(Gc,now,'hit');sfx.damage();try{navigator.vibrate?.(20);}catch{}updateHud();break;}
          crashed=true;break;
        }
-       if(collectCoins(Gc,progress,simdt/steps)){persist();sfx.coin();if(now-lastPickupHaptic>=45){lastPickupHaptic=now;try{navigator.vibrate?.(10);}catch{}}updateHud();}
+       if(!fair&&collectCoins(Gc,progress,simdt/steps)){persist();sfx.coin();if(now-lastPickupHaptic>=45){lastPickupHaptic=now;try{navigator.vibrate?.(10);}catch{}}updateHud();}
        for(const f of Gc.floors){if(!f.passed&&Gc.planeY>f.y+f.thickness){f.passed=true;Gc.score++;syncSteeringTutorial();updateHud();if(Gc.score%10===0){sfx.milestone();milestone();}else sfx.floor();}}
      }
-     updateAbilities();Gc.cameraY=Gc.planeY-Gc.anchorY;sampleTrail(Gc);genAhead(Gc);genCoins(Gc);
+     updateAbilities();Gc.cameraY=Gc.planeY-Gc.anchorY;sampleTrail(Gc);genAhead(Gc);if(!fair)genCoins(Gc);
      for(const c of Gc.coinFx)c.t+=dt;Gc.coinFx=Gc.coinFx.filter(c=>c.t<.28);
      if(crashed){replayWorld?.finish(Gc);crash(Gc);ghostWorld?.publish(Gc,now,'death');updateHud();}else replayWorld?.capture(Gc);
    }else if(Gc.phase==='crashed'){
      if(Gc.crashElapsed<IMPACT_DURATION){Gc.crashElapsed+=dt;for(const fr of Gc.fragments){fr.x+=fr.vx*dt;fr.y+=fr.vy*dt;const drag=Math.pow(.94,dt*60);fr.vx*=drag;fr.vy*=drag;fr.rot+=fr.vr*dt;}for(const c of Gc.coinFx)c.t+=dt;Gc.coinFx=Gc.coinFx.filter(c=>c.t<.28);}
-     else if(!Gc.overShown){Gc.overShown=true;Gc.impactFx=null;setPhase('over');if(isNewBest){sfx.best();openRanking(true);}}
+     else if(!Gc.overShown){Gc.overShown=true;Gc.impactFx=null;setPhase('over');if(isNewBest){sfx.best();if(!fair)openRanking(true);}}
    }
  }
  function sideFromEvent(e){const rect=stage.getBoundingClientRect();return e.clientX-rect.left<rect.width/2?-1:1;}
@@ -1216,6 +1274,7 @@ function mountGame(){
  let sharingScore=false,shareResetTimer=null;
  function updateShareBonus(){
    clearTimeout(shareResetTimer);shareResetTimer=null;
+   if(fair){shareBadge.hidden=true;shareScoreButton.setAttribute('aria-label','Challenge a friend to beat this score');shareScoreButton.title='Challenge a friend';return;}
    const now=Date.now(),quota=loadShareQuota(now),available=!!quota&&quota.count<SHARE_LIMIT;
    const eligible=available&&G.runCoins>0&&!G.shareBonusClaimed&&progress.coins<999999999;
    // Advertise available rewards even on zero-coin runs; only a positive bonus uses a slot.
@@ -1230,7 +1289,7 @@ function mountGame(){
  window.addEventListener('storage',e=>{if((e.key===SHARE_QUOTA_KEY||e.key===null)&&G.phase==='over')updateShareBonus();});
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&G.phase==='over')updateShareBonus();});
  function awardSharedRun(run){
-   if(G!==run||G.phase!=='over')return false;
+   if(fair||G!==run||G.phase!=='over')return false;
    const quota=loadShareQuota(),bonus=claimShareBonus(run,progress,quota);
    if(!bonus){updateShareBonus();return false;}
    if(!saveShareQuota(quota)){progress.coins-=bonus;run.shareBonusClaimed=false;updateShareBonus();return false;}
@@ -1246,23 +1305,23 @@ function mountGame(){
    if(G.phase!=='over'||sharingScore)return;
    sharingScore=true;shareScoreButton.disabled=true;retry.disabled=true;
    const run=G,score=run.score,skin=run.skin;
-   const url='https://danielsantalla.com/playground/paper-plane/?utm_source=paper_plane_share';
-   const text='✈ PAPER PLANE\n\nMy score: '+formatScore(score)+'\nCan you beat me?\n\nPlay free:';
+   const url=fair?PaperPlaneChallenge.shareURL(challenge.day,score):'https://danielsantalla.com/playground/paper-plane/?utm_source=paper_plane_share';
+   const text='✈ PAPER PLANE\n\nMy score: '+formatScore(score)+'\n'+(fair?'Can you beat me on the exact same course?':'Can you beat me?')+'\n\nPlay free:';
    const message=text+'\n'+url;
-   gameAnalytics('score_share_open',{score,skin});
+   gameAnalytics('score_share_open',{score,skin});if(fair)gameAnalytics('challenge_share_open',{score});
    sfx.resume();sfx.click();
    try{
      if(typeof navigator.share==='function'){
        try{
          let file=null;
-         try{if(typeof File==='function'&&typeof navigator.canShare==='function')file=createScoreCard(run,best);}catch{}
-         if(file&&navigator.canShare({files:[file],text:message})){
+         try{if(typeof File==='function'&&typeof navigator.canShare==='function')file=createScoreCard(run,fair?dailyBest:best);}catch{}
+         if(!fair&&file&&navigator.canShare({files:[file],text:message})){
            await navigator.share({files:[file],text:message});
            gameAnalytics('score_share_card',{score,skin});
          }else{
            await navigator.share({title:'Paper Plane',text,url});
          }
-         gameAnalytics('score_share_native',{score,skin});
+         gameAnalytics('score_share_native',{score,skin});if(fair)gameAnalytics('challenge_share_native',{score});
          awardSharedRun(run);
          return;
        }catch(err){if(err?.name==='AbortError')return;}
@@ -1270,7 +1329,7 @@ function mountGame(){
      if(navigator.clipboard?.writeText){
        try{
          await navigator.clipboard.writeText(message);
-         gameAnalytics('score_share_copy',{score,skin});
+         gameAnalytics('score_share_copy',{score,skin});if(fair)gameAnalytics('challenge_share_copy',{score});
          if(!awardSharedRun(run)&&G===run&&G.phase==='over')showToast('CHALLENGE COPIED');
          return;
        }catch{}
@@ -1282,13 +1341,19 @@ function mountGame(){
  retry.addEventListener('click',()=>{gameAnalytics('play_again',{previous_score:G.score});sfx.resume();sfx.click();resetGame();});$('collection-button').addEventListener('click',openCollection);$('ready-collection').addEventListener('click',openCollection);$('close-collection').addEventListener('click',closeCollection);for(const [id,dir] of [['collection-prev',-1],['collection-next',1]])$(id).addEventListener('click',()=>{if(collectionClosing||collection.hidden)return;collectionPage+=dir;renderCollection();sfx.resume();sfx.click();});
  collection.addEventListener('click',e=>{if(e.target===collection)closeCollection();});
  collectionGrid.addEventListener('click',e=>{const id=e.target.closest('[data-equip]')?.dataset.equip;if(collectionClosing||!id||!progress.owned.includes(id)||progress.equipped===id)return;progress.equipped=id;gameAnalytics('skin_equip',{skin:id});if(G.phase==='ready')G.skin=id;persist();renderCollection();sfx.resume();sfx.tone(880,.08,.05);punch(collectionGrid.querySelector('[data-equip="'+id+'"]'),1.09,280);});
- $('shop').addEventListener('click',e=>{const id=e.target.closest('[data-buy]')?.dataset.buy;if(G.phase!=='over'||!offers.includes(id)||!buySkin(progress,id))return;finishResultReward();gameAnalytics('skin_purchase',{skin:id});persist();renderShop();purchaseFeedback($('shop').querySelector('[data-buy="'+id+'"]')?.closest('.offer'),SKIN_MAP[id][1]+' UNLOCKED');});
- $('upgrades').addEventListener('click',e=>{const id=e.target.closest('[data-upgrade]')?.dataset.upgrade;if(G.phase!=='over'||!id||!buyUpgrade(progress,id))return;finishResultReward();gameAnalytics('upgrade_purchase',{upgrade:id,level:progress.upgrades[id]});persist();renderShop();const u=UPGRADE_LIST.find(x=>x.id===id);purchaseFeedback($('upgrades').querySelector('[data-upgrade="'+id+'"]')?.closest('.upgrade'),u.name.toUpperCase()+' · '+(progress.upgrades[id]===u.prices.length?'MAX':'LV '+progress.upgrades[id]));});
+ $('shop').addEventListener('click',e=>{const id=e.target.closest('[data-buy]')?.dataset.buy;if(fair||G.phase!=='over'||!offers.includes(id)||!buySkin(progress,id))return;finishResultReward();gameAnalytics('skin_purchase',{skin:id});persist();renderShop();purchaseFeedback($('shop').querySelector('[data-buy="'+id+'"]')?.closest('.offer'),SKIN_MAP[id][1]+' UNLOCKED');});
+ $('upgrades').addEventListener('click',e=>{const id=e.target.closest('[data-upgrade]')?.dataset.upgrade;if(fair||G.phase!=='over'||!id||!buyUpgrade(progress,id))return;finishResultReward();gameAnalytics('upgrade_purchase',{upgrade:id,level:progress.upgrades[id]});persist();renderShop();const u=UPGRADE_LIST.find(x=>x.id===id);purchaseFeedback($('upgrades').querySelector('[data-upgrade="'+id+'"]')?.closest('.upgrade'),u.name.toUpperCase()+' · '+(progress.upgrades[id]===u.prices.length?'MAX':'LV '+progress.upgrades[id]));});
  // Apply fixed shadow settings to UI cards.
  const d=shadowOffset(4/6,4/7);
  stage.style.setProperty('--shadow-x',d.x+'px');stage.style.setProperty('--shadow-y',d.y+'px');stage.style.setProperty('--shadow-clip',shadowClip(d.x,d.y));
 
  resize();if(window.ResizeObserver){new ResizeObserver(resize).observe(frame);new ResizeObserver(fitResults).observe(over.querySelector('.over-inner'));}else window.addEventListener('resize',resize);
- setPhase('ready');if(!pilotName){recordRank=restoreRecord();if(recordRank)openRanking(true);}else forgetRecord();requestAnimationFrame(loop);
+ stage.classList.toggle('is-challenge',fair);
+ if(fair){$('ghost-status').hidden=true;pilotFooter.querySelector('.pilot-divider').hidden=true;pilotFooter.style.display='flex';pilotFooter.style.justifyContent='center';gameAnalytics(challenge.kind==='challenge'?'challenge_received':'daily_open');}
+ if(challenge.invalid)setTimeout(()=>showToast('INVALID CHALLENGE · CLASSIC MODE'),350);
+ setPhase('ready');if(!fair){if(!pilotName){recordRank=restoreRecord();if(recordRank)openRanking(true);}else forgetRecord();}
+ // Refresh the countdown and daily entrance at midnight without changing an ongoing course.
+ setInterval(()=>{if(G.phase==='ready'||G.phase==='over')refreshChallengeUI();},1000);
+ requestAnimationFrame(loop);
 }
 if(typeof document!=='undefined')mountGame();
