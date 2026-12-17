@@ -1167,13 +1167,18 @@ function mountGame(){
    for(const el of over.querySelectorAll('.results-shop,.results-upgrades,#over-nav'))el.hidden=fair;
    if(fair&&ended){
      const won=challenge.target!==null&&G.score>challenge.target;
-     $('challenge-result-title').textContent=challenge.target===null?streak+' DAY'+(streak===1?'':'S')+' STREAK':won?'CHALLENGE BEATEN!':G.score===challenge.target?'TIED! BEAT IT NEXT FLIGHT':'BEAT '+formatScore(challenge.target);
-     $('challenge-result-detail').textContent=challenge.target===null?'Same course for everyone':'Course best '+formatScore(dailyBest)+' · '+streak+' day'+(streak===1?'':'s')+' streak';
-     $('challenge-board').querySelector('h2').textContent='COURSE LEADERBOARD · '+challenge.day;
+     const streakLabel=streak+' DAY'+(streak===1?'':'S')+' STREAK';
+     $('challenge-summary').hidden=challenge.target===null&&!streak;
+     $('challenge-streak-icon').hidden=challenge.target!==null;
+     $('challenge-result-title').textContent=challenge.target===null?streakLabel:won?'CHALLENGE BEATEN!':G.score===challenge.target?'TIED · TRY AGAIN':'TARGET '+formatScore(challenge.target);
+     $('challenge-result-detail').hidden=challenge.target===null||!streak;
+     $('challenge-result-detail').textContent=streakLabel;
+     const dayDate=$('challenge-board-date');dayDate.dateTime=challenge.day;
+     dayDate.textContent=new Date(challenge.day+'T00:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'}).toUpperCase();
    }
  }
  function setPhase(p){if(p!=='over'){finishResultReward();clearPurchaseImpacts();}G.phase=p;if(p==='ready'||p==='over'||p==='crashed'){hideCoach();}if(p==='ready'){nextBrakeHint=Infinity;}syncSteeringTutorial();if(p==='playing'&&G.brakeReady&&!brakeLearned)nextBrakeHint=performance.now()+1800;$('game-credit').hidden=p!=='ready';closePilot();pilotFooter.hidden=p!=='ready';intro.hidden=p!=='ready'&&p!=='starting';hud.hidden=p==='over';over.hidden=p!=='over';$('ready-nav').hidden=p!=='ready'||fair;if(p!=='ready'&&p!=='over')closeRanking();abilities.hidden=p==='over'||p==='ready'||fair;
-   refreshChallengeUI();if(p==='over'){updateShareBonus();overScore.textContent=formatScore(G.score);overBest.textContent=fair?'DAILY BEST '+formatScore(dailyBest):'BEST '+formatScore(best);newBestEl.hidden=!isNewBest;
+   refreshChallengeUI();if(p==='over'){over.querySelector('.over-title').textContent=fair?'DAILY CHALLENGE':'FLIGHT ENDED';updateShareBonus();overScore.textContent=formatScore(G.score);overBest.textContent=fair?'DAILY BEST '+formatScore(dailyBest):'BEST '+formatScore(best);newBestEl.hidden=!isNewBest;
    if(!fair){offers=makeOffers(progress);renderShop();}else{loadDailyRank();fitResults();}
    resultsMotion();}updateHud();if(p==='ready')introMotion();}
  function endHold(){if(hold.timer!==null){clearInterval(hold.timer);hold.timer=null;}hold.pointerId=null;hold.key=null;}
