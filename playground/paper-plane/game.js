@@ -1155,7 +1155,8 @@ function mountGame(){
    $('mode-context').textContent=fair?(challenge.target!==null?'Beat '+formatScore(challenge.target)+' · One life, no upgrades':'Same course · One life, no upgrades'):'';
    $('mode-extra').hidden=!fair;
    $('mode-extra').textContent=fair?(challenge.day===today?'New course in '+PaperPlaneChallenge.countdown():challenge.day+' · Archived course'):'';
-   $('daily-entry-detail').textContent=streak?'Same course · '+streak+' day streak':'Same course for everyone';
+   $('daily-entry-detail').hidden=!streak;
+   $('daily-entry-detail').textContent=streak?streak+' day streak':'';
    $('daily-mode-tag').hidden=!fair||ready;$('daily-mode-tag').textContent=fair?(challenge.day===today?'DAILY CHALLENGE':'PAST COURSE'):'';
    $('result-daily').hidden=fair||!ended;
    $('challenge-summary').hidden=!fair||!ended;$('challenge-board').hidden=!fair||!ended;$('challenge-result-nav').hidden=!fair||!ended;
