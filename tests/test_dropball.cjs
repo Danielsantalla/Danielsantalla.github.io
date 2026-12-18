@@ -180,46 +180,69 @@ function device(search='',saved=[]){
  }
  assert.equal(test('prog.wallet'),15);
  assert.equal(test('loadShareQuota(Date.now()+86400001).count'),0);
- // iOS activates on touch release. First resume may reject or stay pending.
+ // Reproduce the reported silent first run: Apple-style mobile gesture rules
+ // where pointerup/touchend alone cannot unlock playback, and resume reports
+ // running before any audio rendering clock has advanced.
  const audio=device('',[['dropball_sound_v1','false']]);
- const calls=[];let permit=false,resolveResume,hold=false;
+ const calls=[];let permit=false,resolveResume,hold=false,mediaReject=false;
  const param=()=>({setValueAtTime(){},exponentialRampToValueAtTime(){}});
  audio.env.AudioContext=class{
    constructor(){this.state='suspended';this.sampleRate=8000;this.currentTime=0;this.destination={};calls.push('create')}
-   createDynamicsCompressor(){return {connect(){}}}
+   createDynamicsCompressor(){return {connect(){},disconnect(){}}}
    createGain(){return {gain:param(),connect(){},disconnect(){}}}
    createBuffer(){return {getChannelData:()=>new Float32Array(8000)}}
    createBufferSource(){return {connect(){},start(){calls.push('prime')},disconnect(){}}}
    createOscillator(){return {frequency:param(),connect(){},start(){calls.push('tone')},stop(){},disconnect(){}}}
-   resume(){calls.push('resume');if(!permit)return Promise.reject(Error('gesture required'));if(hold)return new Promise(r=>{resolveResume=()=>{this.state='running';this.onstatechange?.();r()}});this.state='running';this.onstatechange?.();return Promise.resolve()}
+   createMediaStreamDestination(){return {stream:{getTracks:()=>[]}}}
+   resume(){calls.push('resume');if(!permit)return Promise.reject(Error('gesture required'));if(hold)return new Promise(r=>{resolveResume=()=>{this.state='running';this.onstatechange?.();r()}});this.state='running';this.currentTime+=.02;this.onstatechange?.();return Promise.resolve()}
    suspend(){this.state='suspended';this.onstatechange?.();return Promise.resolve()}
+   close(){this.state='closed';return Promise.resolve()}
  };
+ audio.env.Audio=class{
+   constructor(){this.paused=true;this.currentTime=0}
+   setAttribute(){} remove(){}
+   play(){calls.push('media-play');if(!permit||mediaReject)return Promise.reject(Error('media denied'));this.paused=false;return Promise.resolve()}
+   pause(){this.paused=true}
+ };
+ audio.test('sfx.ios=true');
  audio.events.docpointerdown({isTrusted:true,pointerType:'touch'});
- assert.deepEqual(calls,[]);
- audio.events.canvaspointerdown({pointerId:8,pointerType:'touch',preventDefault(){}});
- assert.equal(audio.test('phase'),'start');
+ audio.events.canvaspointerdown({pointerId:8,pointerType:'touch',preventDefault(){throw Error('home tap should not be canceled')}});
  audio.events.docpointerup({isTrusted:true,pointerType:'touch'});
  audio.events.canvaspointerup({type:'pointerup',pointerId:8,pointerType:'touch'});
+ audio.events.doctouchend({isTrusted:true});
+ assert.deepEqual(calls,[]);
+ assert.equal(audio.test('phase'),'start');
+ // The trusted click from the very same first tap starts native playback.
+ permit=true;hold=true;
+ audio.events.docclick({isTrusted:true,target:audio.get('canvas')});
+ audio.events.canvasclick({isTrusted:true});
  assert.equal(audio.test('phase'),'playing');
+ assert(calls.includes('media-play'));
  assert.equal(calls.filter(x=>x==='tone').length,0);
  assert.equal(audio.test('sfx.pending.length'),1);
- await flush();
- // A second activation in the same tap retries the rejected first unlock.
- permit=true;hold=true;
- audio.events.doctouchend({isTrusted:true});
- assert.equal(calls.filter(x=>x==='tone').length,0);
  resolveResume();await flush();
- assert.equal(calls.filter(x=>x==='tone').length,1);
+ assert.equal(audio.test('sfx.ctx.state'),'running');
+ assert.equal(calls.filter(x=>x==='tone').length,0,'state alone cannot prove audio is rendering');
+ audio.test('sfx.ctx.currentTime=.05;sfx.media.currentTime=.05;sfx.pump()');
+ assert.equal(calls.filter(x=>x==='tone').length,1,'the first launch cue must play before death');
  assert.equal(audio.test('sfx.pending.length'),0);
- assert.equal(audio.test('sfx.ctx.state'),'running');
- // No unbounded resume calls from ordinary SFX and no stale queue on pause.
- hold=false;audio.test("sfx.ctx.state='interrupted';sfx.ctx.onstatechange();sfx.tone(200,.1,'sine',.1)");
- await flush();
- assert.equal(audio.test('sfx.ctx.state'),'running');
+ assert.equal(audio.test('sfx.output'),'media');
+ assert.equal(audio.test('sfx.directOutput'),false);
+ // A second in-run cue plays through the same route, with no second gesture.
+ audio.test("sfx.tone(180,.06,'sine',.22)");
+ assert.equal(calls.filter(x=>x==='tone').length,2);
+ // Restore an interrupted context before the first game ends.
+ hold=false;audio.test("sfx.ctx.state='interrupted';sfx.ctx.onstatechange();sfx.lastRecovery=-Infinity;sfx.pump()");
+ await flush();assert.equal(audio.test('sfx.ctx.state'),'running');
  audio.test("sfx.suspend()");
  assert.equal(audio.test('sfx.pending.length'),0);
- audio.test("sfx.ctx.state='closed';sfx.unlock()");
- await flush();assert.equal(calls.filter(x=>x==='create').length,2);
+ assert.equal(audio.test('sfx.media.paused'),true);
+ // A blocked native output falls back to the direct route, not silence.
+ mediaReject=true;audio.test("sfx.ctx.state='closed';sfx.unlock()");
+ await flush();audio.test('sfx.pump()');
+ assert.equal(calls.filter(x=>x==='create').length,2);
+ assert.equal(audio.test('sfx.output'),'direct');
+ assert.equal(audio.test('sfx.directOutput'),true);
  assert.equal(audio.test('sfx.ctx.state'),'running');
  const daily=device('?mode=challenge&day=2026-12-12&target=0&course=v1');
  const d=daily.test;

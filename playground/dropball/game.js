@@ -20,28 +20,111 @@ constructor(){
   this.ctx=null;this.master=null;this.noiseBuf=null;
   this.primed=false;this.wantAudio=false;this.resumeRequest=null;this.pending=[];this.hasRun=false;this.lastRecovery=-Infinity;
   this.lastBounce=-Infinity;this.lastTick=-Infinity;
+  this.compressor=null;this.media=null;this.streamOutput=null;this.directOutput=false;
+  this.output='direct';this.mediaAttempt=0;this.mediaDeadline=0;this.mediaFailed=false;this.mediaClock=0;this.mediaClockAt=0;this.mediaClockHealthy=false;
+  this.clock=0;this.clockAt=0;this.clockHealthy=false;
+  // iPadOS sometimes identifies itself as macOS.
+  this.ios=/iPad|iPhone|iPod/.test(navigator.userAgent||'')||
+    (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 }
 ensure(){try{
   if(this.ctx&&this.ctx.state!=='closed')return this.ctx;
+  if(this.ctx)this.disposeGraph();
   const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;
   const c=new AC(),comp=c.createDynamicsCompressor(),master=c.createGain();
   comp.connect(c.destination);master.gain.value=.28;master.connect(comp);
   const b=c.createBuffer(1,c.sampleRate,c.sampleRate),d=b.getChannelData(0);
   for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
   this.ctx=c;this.master=master;this.noiseBuf=b;this.primed=false;
+  this.compressor=comp;this.directOutput=true;this.media=null;this.streamOutput=null;
+  this.output='direct';this.mediaFailed=false;this.mediaAttempt++;
+  this.clock=c.currentTime;this.clockAt=performance.now();this.clockHealthy=false;
+  // iOS can leave a Web Audio context running but its direct output inaudible.
+  // Feed the same synthesized sounds to one native media element instead.
+  // This is an output-only local stream, never a microphone or recording.
+  if(this.ios&&typeof c.createMediaStreamDestination==='function'&&typeof window.Audio==='function'){
+    try{
+      const dest=c.createMediaStreamDestination(),media=new Audio();
+      media.playsInline=true;media.preload='auto';media.hidden=true;
+      media.setAttribute('aria-hidden','true');media.srcObject=dest.stream;
+      comp.connect(dest);document.body?.append(media);
+      this.streamOutput=dest;this.media=media;
+    }catch{}
+  }
   this.resumeRequest=null;this.pending=[];this.hasRun=false;this.lastRecovery=-Infinity;
   c.onstatechange=()=>{
     if(this.ctx!==c)return;
-    if(c.state==='running')this.drain();
-    else if(c.state==='interrupted'||c.state==='suspended')this.primed=false;
+    if(c.state==='running')this.pump();
+    else if(c.state==='interrupted'||c.state==='suspended'){
+      this.primed=false;this.clockHealthy=false;this.clockAt=performance.now();
+    }
   };
   return c;
 }catch{return null}}
+// Use exactly one output route at a time. Never keep a failed native route
+// connected to speakers; fall back to the regular Web Audio destination.
+fallbackOutput(){
+  this.mediaAttempt++;this.output='direct';this.mediaFailed=true;
+  try{if(this.media){this.media.pause();this.media.srcObject=null;this.media.remove();}}catch{}
+  try{if(this.streamOutput){this.compressor.disconnect(this.streamOutput);this.streamOutput.stream.getTracks().forEach(t=>t.stop());}}catch{}
+  this.media=null;this.streamOutput=null;
+  if(!this.directOutput&&this.ctx&&this.compressor){
+    try{this.compressor.connect(this.ctx.destination);this.directOutput=true;}catch{}
+  }
+  this.drain();
+}
+startMedia(){
+  const media=this.media,c=this.ctx;
+  if(!media||this.mediaFailed||document.hidden||!this.wantAudio)return;
+  if((this.output==='media'&&!media.paused)||this.output==='pending')return;
+  const attempt=++this.mediaAttempt;this.output='pending';
+  this.mediaDeadline=performance.now()+500;this.mediaClockHealthy=false;
+  try{
+    if(this.directOutput){this.compressor.disconnect(c.destination);this.directOutput=false;}
+    // This must be called synchronously from the native click/touchend.
+    // The element retains its permission on subsequent foreground resumes.
+    Promise.resolve(media.play()).then(()=>{
+      if(attempt!==this.mediaAttempt||this.ctx!==c)return;
+      if(!this.wantAudio||document.hidden){media.pause();this.output='media';return;}
+      this.output='media';this.mediaClock=media.currentTime;this.mediaClockAt=performance.now();this.mediaClockHealthy=false;this.pump();
+    },()=>{if(attempt===this.mediaAttempt&&this.ctx===c)this.fallbackOutput();});
+  }catch{this.fallbackOutput();}
+}
+disposeGraph(){
+  this.mediaAttempt++;
+  try{if(this.media){this.media.pause();this.media.srcObject=null;this.media.remove();}}catch{}
+  try{this.streamOutput?.stream?.getTracks().forEach(t=>t.stop());}catch{}
+  try{this.ctx?.close()?.catch(()=>{});}catch{}
+  this.ctx=null;this.master=null;this.media=null;this.streamOutput=null;
+  this.output='direct';this.pending=[];this.clockHealthy=false;
+}
+sampleClock(now=performance.now()){
+  const c=this.ctx;if(!c)return false;
+  if(c.state!=='running'){this.clockHealthy=false;return false;}
+  if(c.currentTime>this.clock+0.0001){
+    this.clock=c.currentTime;this.clockAt=now;this.clockHealthy=true;
+  }else if(now-this.clockAt>300)this.clockHealthy=false;
+  return this.clockHealthy;
+}
+pump(now=performance.now()){
+  if(!this.ctx||!this.wantAudio||document.hidden)return;
+  if(this.output==='pending'&&now>=this.mediaDeadline)this.fallbackOutput();
+  if(this.output==='media'&&this.media){
+    if(this.media.currentTime>this.mediaClock+.0001){this.mediaClock=this.media.currentTime;this.mediaClockAt=now;this.mediaClockHealthy=true;}
+    else if(now-this.mediaClockAt>650)this.fallbackOutput();
+  }
+  this.sampleClock(now);this.drain();
+  // Recover even if the first resume never finished. Do not wait until a
+  // purchase, game-over overlay or second run to make another attempt.
+  if((this.ctx.state!=='running'||!this.clockHealthy)&&now-this.lastRecovery>=900){
+    this.lastRecovery=now;this.requestResume(this.ctx);
+  }
+}
 // Only unlock() creates the audio graph, synchronously inside trusted input.
 // A suspended/interrupted context is NOT proof that its resume succeeded.
 requestResume(c,gesture=false){
   if(!c||c.state==='closed'||document.hidden||!this.wantAudio)return;
-  if(c.state==='running'){this.drain();return;}
+  if(c.state==='running'&&this.sampleClock()){this.drain();return;}
   // A previous resume may hang until a different iOS activation event.
   // Always allow another trusted gesture to retry; never spam from physics.
   if(!gesture&&this.resumeRequest&&performance.now()-this.resumeRequest.at<1000)return;
@@ -49,7 +132,7 @@ requestResume(c,gesture=false){
   try{Promise.resolve(c.resume()).then(()=>{
     if(this.ctx===c){
       if(this.resumeRequest===attempt)this.resumeRequest=null;
-      this.drain();
+      this.sampleClock();this.drain();
     }
   },()=>{if(this.resumeRequest===attempt)this.resumeRequest=null;});}
   catch{if(this.resumeRequest===attempt)this.resumeRequest=null;}
@@ -57,57 +140,69 @@ requestResume(c,gesture=false){
 resume(){
   if(document.hidden)return null;
   const c=this.ctx;if(!c||c.state==='closed')return null;
-  this.wantAudio=true;this.requestResume(c);return c;
+  this.wantAudio=true;
+  if(this.media&&this.output==='media'&&this.media.paused)this.startMedia();
+  this.requestResume(c);return c;
 }
 unlock(){
   if(document.hidden)return;
+  // Safari can keep a running context with a frozen rendering clock. A fresh
+  // real gesture is the safe time to rebuild it rather than reusing it forever.
+  if(this.wantAudio&&this.ctx&&this.ctx.state!=='closed'&&!this.sampleClock()&&performance.now()-this.clockAt>850)
+    this.disposeGraph();
   const c=this.ensure();if(!c)return;
   this.wantAudio=true;
-  // Warm up directly in the activation event (including Safari touchend).
-  // Retry the silent primer until the graph actually reports running.
-  const needsPrime=!this.primed||c.state!=='running';
-  this.requestResume(c,true);
+  this.startMedia();
+  // Prime the actual output inside the gesture, then resume it. A 100 ms
+  // buffer allows the rendering pipeline to warm up rather than a single frame.
+  const needsPrime=!this.primed||c.state!=='running'||!this.clockHealthy;
   if(needsPrime){
     try{
       const src=c.createBufferSource();
-      src.buffer=c.createBuffer(1,1,c.sampleRate);
-      src.connect(c.destination);src.onended=()=>{try{src.disconnect()}catch{}};
-      src.start();this.primed=c.state==='running';
+      src.buffer=c.createBuffer(1,Math.max(1,Math.ceil(c.sampleRate*.10)),c.sampleRate);
+      src.connect(this.master);src.onended=()=>{try{src.disconnect()}catch{}};
+      src.start(0);this.primed=true;
     }catch{}
   }
-  this.drain();
+  this.requestResume(c,true);
+  this.sampleClock();this.drain();
 }
 suspend(){
   this.wantAudio=false;this.pending=[];this.primed=false;this.resumeRequest=null;
+  this.clockHealthy=false;this.clockAt=performance.now();
+  this.mediaAttempt++;
+  if(this.output==='pending')this.output='media';
+  try{this.media?.pause();}catch{}
   const c=this.ctx;
   try{if(c&&c.state!=='closed')Promise.resolve(c.suspend()).then(()=>{
     // A quick foreground/resume can race with the earlier suspend promise.
     if(this.ctx===c&&this.wantAudio&&!document.hidden)this.requestResume(c,true);
   },()=>{});}catch{}
 }
-ready(){return this.wantAudio&&!document.hidden&&this.ctx?.state==='running'&&!!this.master}
+ready(){return this.wantAudio&&!document.hidden&&this.ctx?.state==='running'&&this.output!=='pending'&&(this.output!=='media'||this.mediaClockHealthy)&&this.clockHealthy&&!!this.master}
 drain(){
   if(!this.ready())return;
   this.primed=true;this.hasRun=true;
   const now=performance.now(),queue=this.pending;this.pending=[];
-  for(const cue of queue)if(now-cue.at<350){try{cue.play(this.ctx)}catch{}}
+  for(const cue of queue)if(now-cue.at<cue.ttl){try{cue.play(this.ctx)}catch{}}
 }
-play(cue){
+play(cue,ttl=350){
   if(!this.ctx||this.ctx.state==='closed'||!this.wantAudio||document.hidden)return;
+  this.sampleClock();
   if(this.ready()){try{cue(this.ctx)}catch{};return;}
   // A first-tap cue must not be lost while the browser is resuming audio.
   // Keep only a small, recent queue so a foreground return never dumps old SFX.
   const now=performance.now();
-  this.pending=this.pending.filter(c=>now-c.at<350).slice(-11);
-  this.pending.push({at:now,play:cue});
+  this.pending=this.pending.filter(c=>now-c.at<c.ttl).slice(-11);
+  this.pending.push({at:now,play:cue,ttl});
   // After a previously working graph is interrupted, retry at most once per
   // second during active play. Trusted gestures can always retry immediately.
   if(this.hasRun&&now-this.lastRecovery>=1000){
     this.lastRecovery=now;this.requestResume(this.ctx);
   }
 }
-tone(freq,dur,type,gain,slideTo,delay=0){
-  this.play(c=>{const t=c.currentTime+delay,o=c.createOscillator(),e=c.createGain();o.type=type;o.frequency.setValueAtTime(freq,t);if(slideTo!==undefined)o.frequency.exponentialRampToValueAtTime(Math.max(20,slideTo),t+dur);e.gain.setValueAtTime(.0001,t);e.gain.exponentialRampToValueAtTime(gain,t+.005);e.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(e);e.connect(this.master);o.onended=()=>{try{o.disconnect();e.disconnect()}catch{}};o.start(t);o.stop(t+dur+.02)});
+tone(freq,dur,type,gain,slideTo,delay=0,ttl=350){
+  this.play(c=>{const t=c.currentTime+delay,o=c.createOscillator(),e=c.createGain();o.type=type;o.frequency.setValueAtTime(freq,t);if(slideTo!==undefined)o.frequency.exponentialRampToValueAtTime(Math.max(20,slideTo),t+dur);e.gain.setValueAtTime(.0001,t);e.gain.exponentialRampToValueAtTime(gain,t+.005);e.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(e);e.connect(this.master);o.onended=()=>{try{o.disconnect();e.disconnect()}catch{}};o.start(t);o.stop(t+dur+.02)},ttl);
 }
 noiseBurst(dur,cutoff,gain){
   this.play(c=>{if(!this.noiseBuf)return;const t=c.currentTime,src=c.createBufferSource(),f=c.createBiquadFilter(),e=c.createGain();src.buffer=this.noiseBuf;src.loop=true;f.type='lowpass';f.frequency.setValueAtTime(cutoff,t);f.frequency.exponentialRampToValueAtTime(80,t+dur);e.gain.setValueAtTime(gain,t);e.gain.exponentialRampToValueAtTime(.0001,t+dur);src.connect(f);f.connect(e);e.connect(this.master);src.onended=()=>{try{src.disconnect();f.disconnect();e.disconnect()}catch{}};src.start(t);src.stop(t+dur+.02)});
@@ -132,7 +227,13 @@ const sfx=new SfxEngine();
 for(const type of ['pointerdown','pointerup','touchend','keydown','click']){
   document.addEventListener(type,e=>{
     if(e.isTrusted===false||phase==='paused'||document.hidden)return;
-    // On touch/pen, activation happens on release, not pointerdown.
+    // The initial mobile launch is a real native click, not a captured
+    // pointerup (which may precede WebKit's user activation).
+    if(phase==='start'){
+      if(type==='pointerdown'&&e.pointerType!=='mouse')return;
+      if(type==='pointerup'||type==='touchend')return;
+      if(type==='click'&&(e.target===canvas||e.target===$('start')))return;
+    }
     if(type==='pointerdown'&&e.pointerType!=='mouse')return;
     if(type==='pointerup'&&e.pointerType==='mouse')return;
     sfx.unlock();
@@ -668,6 +769,7 @@ function returnHome(){
   $('over').hidden=true;$('over').classList.remove('enter');
   $('intro').classList.remove('fading');stage.classList.remove('near-roof');
   phase='start';opening=null;hopTime=HOP_MS*.30;acc=0;lastTime=performance.now();
+  sfx.suspend();
   session=null;submitted=null;peerTracks.clear();replays?.prepare();reset();
   stage.classList.add('ready');
   for(const id of ['intro','pilot-footer','entry','ready-nav','game-credit'])$(id).hidden=false;
@@ -682,7 +784,7 @@ function start(){
   sfx.resume();reset();
   lastTime=performance.now();acc=STEP/2;
   for(const id of ['pause','pilot-footer','entry','ready-nav','game-credit','over','collection','ranking'])$(id).hidden=true;
-  sfx.tone(230,.07,'triangle',.1,360);
+  sfx.tone(230,.07,'triangle',.1,360,0,1200);
   if(reducedMotion.matches){beginRun();return}
   phase='opening';
   const from=hopTime/HOP_MS;
@@ -1382,35 +1484,32 @@ function pointX(e){return (e.clientX-canvas.getBoundingClientRect().left)/canvas
 function activateSmash(){
   if(smashEnabled()&&!G.smashLockout)G.smash=true;
 }
-let startPointer=null;
-function pressBoard(e){
-if(phase==='start'&&(e.pointerType==='touch'||e.pointerType==='pen')){
-  // Wait for the first trusted release on mobile. The game animation and its
-  // first sound now start together rather than before Safari enables audio.
-  startPointer=e.pointerId;
-  try{e.currentTarget.setPointerCapture(e.pointerId)}catch{}
-  return;
+function launchFromClick(e){
+  if(phase!=='start')return;
+  // Unlock directly in the actual native click, before hiding the button or
+  // starting the intro. This path also works with keyboard-generated clicks.
+  if(e?.isTrusted!==false)sfx.unlock();
+  start();
 }
-if(phase==='start')start();
-if(phase!=='playing'&&phase!=='opening')return;
-e.preventDefault();sfx.resume();const x=pointX(e);G.pointers.set(e.pointerId,{lastX:x});if(G.pointers.size>=2)activateSmash();if(G.steerPointer===null)G.steerPointer=e.pointerId;try{canvas.setPointerCapture(e.pointerId)}catch{}}
+function pressBoard(e){
+  // Don't capture/prevent a mobile tap in the home screen; doing so can
+  // suppress the native click that audio needs. During play steering is unchanged.
+  if(phase==='start'&&(e.pointerType==='touch'||e.pointerType==='pen'))return;
+  if(phase==='start'){if(e.isTrusted!==false)sfx.unlock();start();}
+  if(phase!=='playing'&&phase!=='opening')return;
+  e.preventDefault();sfx.resume();const x=pointX(e);G.pointers.set(e.pointerId,{lastX:x});if(G.pointers.size>=2)activateSmash();if(G.steerPointer===null)G.steerPointer=e.pointerId;try{canvas.setPointerCapture(e.pointerId)}catch{}
+}
 canvas.addEventListener('pointerdown',pressBoard);
 $('start').addEventListener('pointerdown',pressBoard);
-function startOnRelease(e){
-  if(e.pointerId!==startPointer)return;
-  startPointer=null;
-  if(e.type==='pointerup'&&phase==='start')start();
-}
-for(const type of ['pointerup','pointercancel','lostpointercapture'])$('start').addEventListener(type,startOnRelease);
-canvas.addEventListener('click',()=>{if(phase==='start')start()});
+canvas.addEventListener('click',launchFromClick);
 canvas.addEventListener('pointermove',e=>{const p=G.pointers.get(e.pointerId);if(!p||(phase!=='playing'&&phase!=='opening'))return;const x=pointX(e);if(G.steerPointer===e.pointerId)G.beltOffset+=x-p.lastX;p.lastX=x;e.preventDefault()});
-function release(e){startOnRelease(e);G.pointers.delete(e.pointerId);if(G.steerPointer===e.pointerId)G.steerPointer=G.pointers.keys().next().value??null}for(const t of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(t,release);
+function release(e){G.pointers.delete(e.pointerId);if(G.steerPointer===e.pointerId)G.steerPointer=G.pointers.keys().next().value??null}for(const t of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(t,release);
 window.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','a','d',' '].includes(e.key))return;if(!$('pilot-form').hidden||$('about-game').open)return;if(e.target instanceof HTMLButtonElement&&e.key===' '&&phase!=='playing')return;if(!$('collection').hidden||!$('ranking').hidden)return;if(phase==='start')start();if(phase==='playing'||phase==='opening'){e.preventDefault();keySet.add(e.key);if(e.key===' ')activateSmash()}});
-function clearInput(){startPointer=null;keySet.clear();G.pointers.clear();G.steerPointer=null;G.smashLockout=false}
+function clearInput(){keySet.clear();G.pointers.clear();G.steerPointer=null;G.smashLockout=false}
 function pauseGame(){clearInput();if(phase!=='playing'&&phase!=='opening')return;phase='paused';$('pause').hidden=false;sfx.suspend();acc=0}
 function resumeGame(){if(phase!=='paused'||document.hidden)return;clearInput();phase=opening?'opening':'playing';$('pause').hidden=true;lastTime=performance.now();acc=STEP/2;sfx.unlock()}
 window.addEventListener('keyup',e=>keySet.delete(e.key));window.addEventListener('blur',pauseGame);window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.repeat){if(!$('pilot-form').hidden)$('pilot-form').hidden=true;else if(!$('ranking').hidden)closeRanking();else if(!$('collection').hidden)$('collection').hidden=true;else if(phase==='playing'||phase==='opening')pauseGame();else if(phase==='paused')resumeGame()}});$('pause').onclick=resumeGame;
-$('start').onclick=start;$('retry').onclick=returnHome;$('ready-collection').onclick=openCollection;$('collection-button').onclick=openCollection;$('close-collection').onclick=()=>$('collection').hidden=true;
+$('start').onclick=launchFromClick;$('retry').onclick=returnHome;$('ready-collection').onclick=openCollection;$('collection-button').onclick=openCollection;$('close-collection').onclick=()=>$('collection').hidden=true;
 for(const id of ['ready-ranking','over-ranking','result-rank'])$(id).onclick=()=>{
   if(recordView)return;
   rankPeriod='all';$('ranking').hidden=false;analytics('leaderboard_open');renderRank();
@@ -1422,13 +1521,13 @@ document.querySelectorAll('[data-period]').forEach(b=>b.onclick=()=>{
 });
 $('share-score').onclick=share;
 $('collection').addEventListener('click',e=>{if(e.target===$('collection'))$('collection').hidden=true});$('ranking').addEventListener('click',e=>{if(e.target===$('ranking'))closeRanking()});
-window.addEventListener('pageshow',()=>{if(!document.hidden&&phase!=='paused'&&sfx.ctx)sfx.resume()});
-document.addEventListener('visibilitychange',()=>{clearInput();if(document.hidden){if(phase==='playing'||phase==='opening')pauseGame();else sfx.suspend()}else if(sfx.ctx&&phase!=='paused')sfx.resume();lastTime=performance.now();acc=0});
+window.addEventListener('pageshow',()=>{if(!document.hidden&&phase!=='paused'&&phase!=='start'&&sfx.ctx)sfx.resume()});
+document.addEventListener('visibilitychange',()=>{clearInput();if(document.hidden){if(phase==='playing'||phase==='opening')pauseGame();else sfx.suspend()}else if(sfx.ctx&&phase!=='paused'&&phase!=='start')sfx.resume();lastTime=performance.now();acc=0});
 
 // Round elapsed time to the nearest physics tick. A few microseconds of
 // display-clock jitter shouldn't alternate a skipped frame and a double step.
 let lastTime=performance.now(),acc=0;
-function loop(now){const dt=Math.max(0,Math.min(120,now-lastTime));lastTime=now;if(!document.hidden&&(phase==='playing'||phase==='dying'||phase==='opening')){acc+=dt;let n=0;while(acc>=STEP&&n++<8){update();acc-=STEP}if(acc>=STEP)acc=0}else acc=0;if(!document.hidden&&phase!=='paused'){
+function loop(now){sfx.pump(now);const dt=Math.max(0,Math.min(120,now-lastTime));lastTime=now;if(!document.hidden&&(phase==='playing'||phase==='dying'||phase==='opening')){acc+=dt;let n=0;while(acc>=STEP&&n++<8){update();acc-=STEP}if(acc>=STEP)acc=0}else acc=0;if(!document.hidden&&phase!=='paused'){
   networkFrame(now,dt);tickPurchaseImpacts(now);
   if(phase==='playing'||phase==='dying'||phase==='opening')draw();
   else if(phase==='start'&&!reducedMotion.matches){
