@@ -220,7 +220,7 @@ function device(search='',saved=[]){
    r('draw();for(let tick=0;tick<100&&fastFall();tick++)update()');
    assert(r('G.score===100&&!fastFall()&&G.ballVy<0&&!G.trail.length&&G.livesLeft===lives()'));
  }
- // Only the final projection uses the camera. Preserve each world-space rebound.
+ // Preserve the full sampled rebound and lane when the belt or player order changes.
  r('peerTracks.clear();G.cameraY=150;G.beltOffset=42');
  const firstPeers=r('peerPositions([1,2,3,4].map(id=>({peer:{id},pos:{x:0,y:190}})))');
  assert.equal(new Set(firstPeers.map(a=>a.x)).size,4);
@@ -230,7 +230,6 @@ function device(search='',saved=[]){
    const previous=firstPeers.find(a=>a.peer.id===peer.id);
    assert(x===previous.x&&x!==r('CX'));
    assert.equal(y-previous.y,peer.id===2?-30:30);
-   assert.equal(r('toScreen('+y+')')-(previous.y-150+r('CAMERA_LINE')),peer.id===2?-70:-10);
  }
  // Live packets and existing five-field replays share the same visual timeline.
  const view=device().test;
@@ -253,7 +252,7 @@ function device(search='',saved=[]){
  const fastLabel=label(),trailY=peer.trail[0].y;
  view('G.cameraY+=105');
  assert.equal(show(110).ballY,212);
- assert.equal(label(),fastLabel-105);
+ assert.equal(label(),fastLabel);
  assert.equal(peer.trail[0].y,trailY);
  assert(show(199).trail.length);
  assert.equal(show(200).squash,210);
@@ -261,7 +260,7 @@ function device(search='',saved=[]){
  const contactLabel=label();
  view('G.cameraY+=60');
  assert.equal(show(250).ballY,212.5);
- assert.equal(label(),contactLabel-60-17.5);
+ assert.equal(label(),contactLabel-17.5);
  view('G.cameraY-=165');
  assert(show(292).squash===118&&view('ballScale(peerTracks.get("remote-01:1")).y===1.29'));
  assert(!show(420).squash);
@@ -289,11 +288,37 @@ function device(search='',saved=[]){
  const replayContact=label();
  view('G.cameraY+=130');
  assert.equal(play(150).ballY,200);
- assert.equal(label(),replayContact-150);
+ assert.equal(label(),replayContact-20);
  assert(play(192).squash===118);
  view('G.cameraY-=130');
  assert(play(320).trail.length>0&&play(400).frags.length===10);
  assert(play(530).hidden&&!play(900).frags.length&&!play(960));
+ // Same-speed falls used to cancel each other out. Track the rendered
+ // label and actual ball pixels through a full pass, even past the local roof.
+ for(const live of [true,false]){
+   for(const cameraSpeed of [0,1,3]){
+     view('peers.store.peers.clear();replays.active=[];peerTracks.clear();G.cameraY=CAMERA_LINE+100;labels.length=0');
+     const ys=[200,270,340,410,480,550,620,690,760,830];
+     if(!live){
+       const frames=ys.map((y,i)=>[i*100,0,y,0,0]);frames.push([1000,0,900,0,2]);
+       view('replays.active=[{index:0,delay:0,r:{id:"recorded",pilot_id:"11111111-1111-4111-8111-111111111111",pilot_name:"Test",skin:"classic",frames:'+JSON.stringify(frames)+'}}]');
+     }
+     for(let i=0;i<ys.length;i++){
+       view('G.cameraY=CAMERA_LINE+100+'+i*70*cameraSpeed+';ctx.clearRect(0,0,canvas.width,canvas.height);labels.length=0');
+       if(live)send(1000+i*100,{y:ys[i]});
+       const ball=live?show(1000+i*100):play(i*100);
+       if(i<7){
+         assert(ball);
+         assert.equal(label(),78+i*70);
+         if(live||i>0)assert(view('ctx.getImageData(Math.round(CX-.155*W),'+(100+i*70)+',1,1).data[3]>0'));
+       }else if(i>=8)assert(!ball,'completed passes should not restart mid-fall');
+     }
+   }
+ }
+ view('peers.store.peers.clear();replays.active=[];G.cameraY=CAMERA_LINE');
+ send(3000,{y:200});send(3100,{y:240});
+ assert(show(3100));
+ assert(!show(3400),'stale positions should disappear well before the presence timeout');
  r('prog.extraLifeLevel=1;reducedMotion.matches=false');
  contact('smash',false,'G.ballY-=12;G.rows[0].spikes=[{x0:CX-10,x1:CX+10,count:2}];G.charge=4');
  assert(r('G.livesLeft===0&&!fastFall()&&!G.trail.length&&G.charge===0&&G.smashLockout'));

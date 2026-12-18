@@ -197,14 +197,16 @@ function drawPeers(now=performance.now()){
   const g=snapshot();
   const visible=combineVisiblePilots(peers.store.visible(g.cameraY,H,now,courseSeed),replays.visible(g,now));
   for(const {peer,pos,x,y,track} of peerPositions(visible)){
+    // Use the same independent projection for the name, ball and all effects.
+    const origin=pos.origin;
     const fatal=updatePeerBall(track,peer,pos,x,y,now);
     ctx.save();ctx.globalAlpha=(peer.launchAlpha??1)*.43;
     if(!fatal){
       ctx.fillStyle='#111';ctx.font='bold 10px sans-serif';ctx.textAlign='center';
-      ctx.fillText(peer.name,x,y-g.cameraY-(fastFall(track)?60:22),62);
+      ctx.fillText(peer.name,x,y-origin-(fastFall(track)?60:22),62);
     }
-    drawFragments(track,g.cameraY);
-    drawBall(track,x,g.cameraY,skinById(peer.skin).id,fatal);
+    drawFragments(track,origin);
+    drawBall(track,x,origin,skinById(peer.skin).id,fatal);
     ctx.restore();
   }
 }

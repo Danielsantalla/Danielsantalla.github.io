@@ -44,6 +44,24 @@ function ghostPacket(p){
  if(!DROPBALL_REPLAY_SEEDS.includes(p.seed))return null;
  return {v:1,seed:p.seed,id:p.id,pilot_id:validReplayPilotId(p.pilot_id)?p.pilot_id.toLowerCase():null,seq:p.seq,run:p.run,phase:p.phase,fx:p.fx,x:p.x,y:p.y,a:p.a,charge:Number.isInteger(p.charge)&&p.charge>=0&&p.charge<=5?p.charge:undefined,bounce:p.bounce===true,skin:p.skin,score:p.score,name:cleanPilotName(p.name)};
 }
+// A nearby run gets its own fixed view for one pass. Only the initial
+// encounter depends on the viewer. Following the viewer frame by frame
+// cancels the descent when both players are falling at the same speed.
+function projectPeer(run,pos,cameraY,height){
+  const relative=pos.y-cameraY;
+  const nearby=relative>=-70&&relative<=height+70;
+  if(run.origin==null){
+    if(!nearby)return false;
+    // A player caught from below should enter the frame, not spawn below it.
+    run.origin=relative>height-40?pos.y+40:cameraY;
+  }
+  pos.origin=run.origin;
+  const y=pos.y-run.origin;
+  if(y>=-70&&y<=height+70)return true;
+  // Don't restart an offscreen pass while the two runs are still together.
+  if(!nearby)run.origin=null;
+  return false;
+}
 class GhostPeers{
  constructor(id,pilotId=null){this.id=id;this.pilotId=pilotId;this.peers=new Map();}
  receive(raw,now){
@@ -65,7 +83,9 @@ class GhostPeers{
  prune(now){for(const [id,p] of this.peers)if(now-p.last>GHOST_TTL)this.peers.delete(id);}
  sample(peer,now){
   const q=peer.samples;if(!q.length)return null;
-  const t=now-GHOST_DELAY;let a=q[0],b=q[0];for(let i=1;i<q.length;i++){b=q[i];if(b.t>t)break;a=b;}
+  const t=now-GHOST_DELAY;
+  if(t<q[0].t)return null;
+  let a=q[0],b=q[0];for(let i=1;i<q.length;i++){b=q[i];if(b.t>t)break;a=b;}
   if(t>=q[q.length-1].t)a=b=q[q.length-1];
   const f=a===b?0:ghostClamp((t-a.t)/Math.max(1,b.t-a.t),0,1);
   return {x:beltMix(a.x,b.x,f),y:a.y+(b.y-a.y)*f,a:a.a,charge:a.charge,
@@ -77,10 +97,14 @@ class GhostPeers{
    if(p.phase==='idle'||(seed!==undefined&&p.seed!==seed))continue;
    const pos=this.sample(p,now);if(!pos)continue;
    if(p.phase==='dead'&&(!p.fx||now-p.fx.start>700))continue;
-   if(pos.y<cameraY-70||pos.y>cameraY+height+70)continue;
+   // Presence lasts longer than motion data. Fade a disconnected player
+   // instead of painting its last packet for the full six-second timeout.
+   const stale=now-GHOST_DELAY-p.last;
+   p.launchAlpha=p.phase==='dead'?1:ghostClamp(1-stale/240,0,1);
+   if(!p.launchAlpha||!projectPeer(p,pos,cameraY,height))continue;
    list.push({peer:p,pos});
   }
-  return uniqueVisiblePilots(list.sort((a,b)=>Math.abs(a.pos.y-cameraY-height*.3)-Math.abs(b.pos.y-cameraY-height*.3)),new Set(),GHOST_DRAW_LIMIT);
+  return uniqueVisiblePilots(list.sort((a,b)=>Math.abs(a.pos.y-a.pos.origin-height*.3)-Math.abs(b.pos.y-b.pos.origin-height*.3)),new Set(),GHOST_DRAW_LIMIT);
  }
 }
 class DropballGhostWorld{
@@ -245,7 +269,7 @@ class DropballReplayWorld{
    }
    const p=fs[a.index],q=fs[Math.min(a.index+1,fs.length-1)],k=p===q?0:ghostClamp((t-p[0])/(q[0]-p[0]),0,1);
    const pos={x:beltMix(p[1],q[1],k),y:p[2]+(q[2]-p[2])*k,a:p[3],bounceAge:a.bounceAt==null?undefined:t-a.bounceAt};
-   if(pos.y<g.cameraY-70||pos.y>g.cameraY+g.H+70)continue;
+   if(!projectPeer(a,pos,g.cameraY,g.H))continue;
    const fx=a.fx?{...a.fx,start:now-(t-a.fx.time)}:null;
    result.push({pos,peer:{id:a.r.id,pilot_id:a.r.pilot_id,phase:t>=end?'dead':'fly',skin:a.r.skin,name:a.r.pilot_name,last:now,fx,replay:true,launchAlpha:ghostClamp(t/220,0,1)}});
   }
