@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#fff">
+<title>DROPBALL — Play Free Online</title>
+<meta name="description" content="Drag the platforms, dodge spikes and fall as far as you can in DROPBALL, an endless arcade game by Daniel Santalla.">
+<meta name="robots" content="noindex,nofollow">
+<link rel="canonical" href="https://danielsantalla.com/playground/dropball/">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./style.css?v=4">
+<meta property="og:title" content="Dropball · How far can you fall?">
+<meta property="og:description" content="Slide the platforms and dodge the spikes. Play the daily challenge or chase a new best.">
+<meta property="og:image" content="https://danielsantalla.com/playground/dropball/social.png">
+<meta property="og:url" content="https://danielsantalla.com/playground/dropball/">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Dropball","gamePlatform":"Web browser","genre":"Arcade","isAccessibleForFree":true,"url":"https://danielsantalla.com/playground/dropball/","author":{"@type":"Person","name":"Daniel Santalla"}}</script>
+</head>
+<body>
+<main id="frame" aria-label="DROPBALL game">
+<div id="stage">
+<canvas id="canvas" aria-label="Drag the platforms to guide the falling ball">
+</canvas>
+<div id="hud">
+<div class="hud-row">
+<div class="hud-left">
+<div id="hearts" aria-label="Extra lives">
+</div>
+</div>
+<div class="hud-center">
+<div class="score-wrap">
+<div id="score">000</div>
+<span id="ring">
+</span>
+</div>
+<div id="best">BEST 000</div>
+<div id="charge" aria-label="Overdrive charge">
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+</div>
+</div>
+<div class="hud-right">
+<div id="wallet">
+<span id="wallet-value">0</span>
+<span class="coin-icon">
+</span>
+</div>
+<button id="sound" type="button" aria-label="Toggle sound">♪</button>
+</div>
+</div>
+</div>
+<div id="intro">
+<div id="daily-caption" hidden>
+<svg class="imp" viewBox="0 0 24 24" aria-hidden="true">
+<path fill="currentColor" d="M2 2l6 4a10 10 0 018 0l6-4-1 9a9.4 9.4 0 11-18 0z"/>
+<path d="M6 10l4 2m8-2-4 2m-6 3q4 5 8 0" fill="none" stroke="white" stroke-linecap="round" stroke-width="1.8"/>
+</svg>
+<b>DAILY CHALLENGE</b>
+<svg class="imp" viewBox="0 0 24 24" aria-hidden="true">
+<path fill="currentColor" d="M2 2l6 4a10 10 0 018 0l6-4-1 9a9.4 9.4 0 11-18 0z"/>
+<path d="M6 10l4 2m8-2-4 2m-6 3q4 5 8 0" fill="none" stroke="white" stroke-linecap="round" stroke-width="1.8"/>
+</svg>
+</div>
+<div id="home-ball">
+</div>
+<div class="title-block">
+<h1>DROPBALL</h1>
+<div class="subtitle">Keep falling.</div>
+</div>
+<div id="steer-instruction" class="instruction">Drag to shift.<span id="intro-secondary">Fall through gaps to charge.</span>
+</div>
+<div id="drag-demo" aria-hidden="true">
+<span>←</span>
+<span class="drag-finger">
+</span>
+<span>→</span>
+</div>
+<button id="start" type="button">PLAY</button>
+</div>
+<div id="pause" hidden role="dialog" aria-modal="true" aria-label="Game paused">
+<strong>PAUSED</strong>
+<button id="resume" type="button">TAP TO RESUME</button>
+</div>
+<div id="steer-coach" hidden>
+</div>
+<div id="abilities" hidden>
+</div>
+<div id="entry">
+<a id="daily" href="?mode=daily">DAILY CHALLENGE</a>
+<span id="streak" hidden>
+</span>
+<a class="classic" href="./index.html" hidden>← BACK TO CLASSIC</a>
+</div>
+<div id="pilot-footer">
+<button id="pilot-edit">
+<span id="player">
+</span>
+<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+<path d="M4 16L16 4l4 4L8 20H4zM13 7l4 4"/>
+</svg>
+</button>
+<i class="pilot-divider">
+</i>
+<span id="ghost-status">CONNECTING</span>
+</div>
+<form id="pilot-form" hidden>
+<div class="name-panel">
+<button id="pilot-cancel" type="button" aria-label="Close">×</button>
+<label for="pilot-name">PLAYER NAME</label>
+<input id="pilot-name" maxlength="16" required autocomplete="off" placeholder="Your name">
+<small>Visible on the leaderboard and alongside your ball.</small>
+<button id="pilot-done">SAVE</button>
+</div>
+</form>
+<div id="ready-nav">
+<button id="ready-collection" type="button">COLLECTION</button>
+<button id="ready-ranking" type="button">LEADERBOARD</button>
+</div>
+<div class="game-credit" id="game-credit">
+<a href="https://danielsantalla.com/playground/">A game by <strong>Daniel Santalla</strong>
+</a>
+</div>
+<div id="over" hidden>
+<div id="over-wallet">
+<span class="coin-icon">
+</span>
+<span id="over-wallet-value">0</span>
+<span id="earned" hidden>
+</span>
+</div>
+<div id="coin-doobers" aria-hidden="true">
+</div>
+<div class="over-inner">
+<div class="results">
+<div id="death-icon">
+</div>
+<div class="over-title">SPLATTED</div>
+<p id="death-explanation">
+</p>
+<div id="over-score">000</div>
+<div class="result-meta">
+<div id="over-best">BEST 000</div>
+</div>
+<div id="new-best" hidden>NEW BEST</div>
+<button id="result-rank" type="button">LEADERBOARD</button>
+</div>
+<div id="result-actions">
+<button id="retry" type="button">PLAY AGAIN</button>
+<button id="share-score" type="button" aria-label="Share score">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+<circle cx="18" cy="5" r="3"/>
+<circle cx="6" cy="12" r="3"/>
+<circle cx="18" cy="19" r="3"/>
+<path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4"/>
+</svg>
+<span id="share-bonus">2×<span class="coin-icon">
+</span>
+</span>
+</button>
+</div>
+<section id="daily-results" hidden>
+<strong id="target-result">
+</strong>
+<div id="daily-info">
+</div>
+<h2 class="section-heading">DAILY LEADERBOARD</h2>
+<div id="daily-rows">
+</div>
+<a id="today" hidden>PLAY TODAY'S COURSE →</a>
+<a class="classic" href="./index.html">← BACK TO CLASSIC</a>
+</section>
+<section class="results-shop">
+<h2 class="section-heading">DROP SHOP</h2>
+<div id="shop">
+</div>
+</section>
+<section class="results-upgrades">
+<h2 class="section-heading">PERMANENT UPGRADES</h2>
+<div id="upgrades">
+</div>
+</section>
+<div id="over-nav">
+<button id="collection-button" type="button">COLLECTION</button>
+<button id="over-ranking" type="button">LEADERBOARD</button>
+<div class="drop-footer">
+<a id="more-games" href="https://danielsantalla.com/playground/">More games by Dan S.</a>
+<button id="over-sound" type="button" aria-label="Toggle sound">SOUND ON</button>
+</div>
+</div>
+</div>
+</div>
+<div id="collection" hidden role="dialog" aria-modal="true" aria-label="Collection">
+<div class="collection-panel">
+<div class="collection-head">
+<strong>COLLECTION</strong>
+<span id="collection-count">
+</span>
+<button id="close-collection" type="button" aria-label="Close">×</button>
+</div>
+<div id="collection-grid">
+</div>
+<p class="collection-hint">Select an unlocked skin to equip it.</p>
+</div>
+</div>
+<div id="ranking" hidden role="dialog" aria-modal="true" aria-label="Leaderboard">
+<div id="rank-confetti">
+</div>
+<div class="rank-panel">
+<div class="rank-head">
+<strong id="rank-heading">LEADERBOARD</strong>
+<button id="rank-close" type="button" aria-label="Close">×</button>
+</div>
+<button id="rank-name">EDIT NAME</button>
+<div class="rank-tabs">
+<button data-period="day" type="button">TODAY</button>
+<button data-period="week" type="button">THIS WEEK</button>
+<button data-period="all" type="button">ALL TIME</button>
+</div>
+<div class="rank-labels">
+<span>RANK / PLAYER</span>
+<span>SCORE</span>
+</div>
+<div id="rank-rows">
+</div>
+<div id="rank-me" hidden>
+</div>
+</div>
+</div>
+<div id="ui-toast" hidden role="status">
+</div>
+<div id="save-warning" hidden>Progress could not be saved on this device.</div>
+</div>
+</main>
+<dialog id="about-game">
+<div class="about-head">
+<h2>How to play Dropball</h2>
+<button aria-label="Close" onclick="this.closest('dialog').close()">×</button>
+</div>
+<p>Drag left or right to slide the platforms. On desktop use the arrow keys or A and D. The ball stays in the middle. Get through the gaps before the ceiling catches up.</p>
+<p>White platforms bounce you back. Black ones and red spikes cost a life. Clear five floors without bouncing to charge Overdrive and break through the next four platforms. Watch out for spikes even during Overdrive.</p>
+<p>In Classic, spend coins on skins, a larger pickup radius, extra lives or SMASH. After unlocking SMASH, hold two fingers or Space to break white platforms. Other players and recent runs appear as faded balls and cannot hit you.</p>
+<p>Daily Challenge gives everyone the same course, one life and no upgrades. Your best score counts. A new course opens at midnight UTC.</p>
+</dialog>
+<script src="./challenge.js" defer>
+</script>
+<script src="./ranking.js" defer>
+</script>
+<script src="./ghosts.js" defer>
+</script>
+<script src="./skins.js" defer>
+</script>
+<script src="./game.js?v=4" defer>
+</script>
+</body>
+</html>

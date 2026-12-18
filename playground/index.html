@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#fdfdfc">
   <title>Playground – Free Browser Games &amp; Indie Games | Daniel Santalla</title>
-  <meta name="description" content="Play free browser games and discover independent PC and VR games by Daniel Santalla, including Paper Plane, Desktop Fishes and Art Studio VR.">
+  <meta name="description" content="Play free browser games and discover independent PC and VR games by Daniel Santalla, including Paper Plane, Dropball, Desktop Fishes and Art Studio VR.">
   <meta name="robots" content="index,follow">
   <link rel="stylesheet" href="../style.css">
   <link rel="stylesheet" href="./games.css">
@@ -32,10 +32,20 @@
         });
         document.querySelector('nav [aria-current="page"]').href = './index.html';
         document.querySelector('.game-tile[href="./paper-plane/"]').href = './paper-plane/index.html';
+        document.querySelector('.game-tile[href="./dropball/"]').href = './dropball/index.html';
+        document.getElementById('dropball-guide').href = './dropball/index.html#about-game';
         document.getElementById('paper-plane-guide').href = './paper-plane/index.html#about-game';
       });
     }
   </script>
+  <style>
+    @media(prefers-reduced-motion:no-preference){
+      .drop-orb{animation:drop-orb 3s linear infinite}
+      .drop-floor{animation:drop-floor 3s ease-in-out infinite}
+      @keyframes drop-orb{0%,40%{transform:translateY(0);animation-timing-function:ease-out}20%,60%{transform:translateY(-52px);animation-timing-function:ease-in}82%{transform:translateY(170px);opacity:1}83%,84%{transform:translateY(-75px);opacity:0}88%{opacity:1}100%{transform:translateY(0)}}
+      @keyframes drop-floor{0%,40%,100%{transform:translateX(0)}65%,80%{transform:translateX(-130px)}}
+    }
+  </style>
 </head>
 <body class="games-gallery-page">
   <a class="skip" href="#main">Skip to content</a>
@@ -91,6 +101,30 @@
           </div>
         </a>
 
+        <a class="game-tile" href="./dropball/" aria-label="Play Dropball, a free falling ball game">
+          <div class="game-art game-art--paper" aria-hidden="true">
+            <svg class="paper-scene" viewBox="0 0 600 337.5" focusable="false">
+              <defs>
+                <pattern id="ball-dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="12" cy="12" r="1.3" fill="#ddd"/></pattern>
+                <pattern id="ball-hatch" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0 8L8 0" stroke="#111" stroke-width="2"/></pattern>
+              </defs>
+              <rect width="600" height="338" fill="white"/><rect width="600" height="338" fill="url(#ball-dots)"/>
+              <text x="300" y="99" font-family="Oswald, Impact, sans-serif" font-weight="700" font-size="66" text-anchor="middle" fill="#111">Dropball</text>
+              <g fill="url(#ball-hatch)" stroke="#111" stroke-width="3">
+                <g class="drop-floor"><path d="M-160 204H370v14h-530zM490 204h280v14H490z"/>
+                <path fill="#e8212e" d="M94 204l10-19 10 19 10-19 10 19 10-19 10 19z"/></g>
+                <path d="M-10 291H214v14H-10zM340 291h280v14H340z"/>
+              </g>
+              <g fill="#ffcf27" stroke="#111" stroke-width="2"><circle cx="410" cy="270" r="8"/><circle cx="438" cy="270" r="8"/></g>
+              <g class="drop-orb"><circle cx="300" cy="188" r="16" fill="#111"/><circle cx="294" cy="182" r="4" fill="white"/></g>
+            </svg>
+          </div>
+          <div class="game-info">
+            <div class="game-text"><span class="game-platform"><svg class="platform-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M5 7.5h14M5 16.5h14"/></svg>Browser game</span><h2>Dropball</h2><p>Slide platforms to keep falling. Dodge the spikes and challenge a friend.</p></div>
+            <span class="game-cta">Play now <span aria-hidden="true">→</span></span>
+          </div>
+        </a>
+
         <a class="game-tile" href="/work/desktop-fishes/" aria-label="Explore Desktop Fishes, a cozy idle aquarium game for Windows on Steam">
           <div class="game-art game-art--fishes">
             <img src="https://cdn.impress.games/presskits/96edabc259d06b3cf0eefe1457068c67/header.png?t=1760485404&amp;w=1920" alt="" loading="eager" decoding="async" width="1232" height="706">
@@ -113,7 +147,7 @@
       </div>
     </section>
 
-    <p class="games-endnote"><a id="paper-plane-guide" href="./paper-plane/#about-game" style="text-decoration:underline;text-underline-offset:3px">Paper Plane — controls &amp; game guide</a></p>
+    <p class="games-endnote"><a id="paper-plane-guide" href="./paper-plane/#about-game" style="text-decoration:underline;text-underline-offset:3px">Paper Plane — controls &amp; game guide</a> · <a id="dropball-guide" href="./dropball/#about-game" style="text-decoration:underline;text-underline-offset:3px">Dropball — controls &amp; game guide</a></p>
     <p class="games-endnote">More games and experiments to come.</p>
     <footer>
       <span>© 2026 Daniel Santalla</span>
