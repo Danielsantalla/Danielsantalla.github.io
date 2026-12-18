@@ -155,6 +155,29 @@ function device(search='',saved=[]){
  }
  assert.equal(device('',economy.store).test('prog.extraLifeLevel'),5);
  assert.equal(device('',economy.store).test('prog.magnetLevel'),5);
+ // Magnet keeps the unupgraded pickup radius. Its five levels now total
+ // exactly the old level-one bonus, including the outer attraction range.
+ const mag=device().test;
+ for(let level=0;level<=5;level++)assert(Math.abs(mag('magnetRadius('+level+')')-30*(1+level*.04))<1e-8);
+ assert.equal(mag('magnetRadius(5)'),36);
+ assert(mag("upgrades[0].desc.includes('+4%')&&upgrades[0].desc.includes('+20%')"));
+ for(const level of [0,1,5]){
+   const pulled=mag(`(()=>{prog.magnetLevel=${level};reset();G.ballY=100;const coin={patternX:CX+70,ox:0,oy:0,yOffset:0,collected:false};
+    G.rows=[{y:100,phase:0,dir:1,drift:1,coins:[coin]}];checkCoins(100,100);return coin.ox<0})()`);
+   assert.equal(pulled,level===5);
+ }
+ // All five bursts retain their 22 particles and original physics. Motion
+ // sampled at a specific age is independent of the number of rendered frames.
+ const confettiTest=device().test;
+ assert(confettiTest(`(()=>{const b=makeRankBurst(319,567,()=>.5);
+   if(b.pieces.length!==110||b.rings.length!==5)return false;
+   const p=b.pieces[0],first=rankParticlePose(p,0),last=rankParticlePose(p,p.life);
+   if(first.x!==0||first.y!==0||first.opacity!==0||last.opacity!==0)return false;
+   const dt=.001,t=.8;let vx=p.vx,vy=p.vy,x=0,y=0;
+   for(let i=1;i<=800;i++){vx+=(Math.sin(i*dt*9+p.phase)*55-vx*1.65)*dt;vy+=(125-vy*.85)*dt;x+=vx*dt;y+=vy*dt;}
+   const q=rankParticlePose(p,t);return Math.abs(q.x-x)<.2&&Math.abs(q.y-y)<.2
+ })()`));
+
  test('prog.wallet=5000;renderShop()');const buyMagnet=get('upgrades').children[0].children.at(-1);
  get('ranking').hidden=true;
  test("reducedMotion.matches=false");
