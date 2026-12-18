@@ -358,3 +358,35 @@ button:not(:disabled):active{transform:scale(.96)}
 #stage #steer-coach{top:auto;bottom:48px;background:#fff;max-width:245px;font-size:10px;text-align:center}
 #stage #abilities{background:white;font-size:9px}
 @media(prefers-reduced-motion:reduce){#home-ball{animation:none}}
+
+/* Keep the centre lane visible at the ceiling and clear the rails. */
+#hud{left:37px;right:37px}
+#hud .hud-right{padding-top:5px}
+#hud .hud-left{padding-top:6px}
+#hud #hearts{max-width:62px}
+#hud .hud-center{transition:opacity .15s}
+#stage.near-roof .hud-center{opacity:.09}
+#stage #steer-coach{bottom:22px;font-size:9px;padding:5px 6px;max-width:248px}
+#stage #home-ball{top:212px}
+#stage #daily-caption{top:78px;font-size:10px}
+#stage.daily #over #over-nav,#stage.daily #go-home{display:none}
+#stage.daily #over{padding-top:39px}
+#stage.daily #daily-results{margin-top:7px}
+#stage.daily #daily-rows{max-height:208px}
+#go-home{position:absolute;left:14px;top:10px;color:#666;font-size:10px;letter-spacing:.06em;text-decoration:none;font-weight:700;padding:4px}
+#target-result{border:0;background:none;color:#111;cursor:pointer;font-size:10px;font-weight:750;padding:5px}
+#target-result:hover{text-decoration:underline}
+#over{padding:20px 12px 6px;scrollbar-width:none}
+#over::-webkit-scrollbar{display:none}
+#over .over-inner{gap:7px}
+#over #over-nav{gap:4px;margin-top:1px}
+#over .results-shop,#over .results-upgrades{padding-top:7px}
+#over .reward-flight{position:absolute;top:117px;left:153px}
+#over .offer strong{text-transform:capitalize}
+#over .upgrade .price{padding:0 2px}
+#stage .rank-panel{max-height:96%}
+#stage #rank-rows .rank-row,#stage #daily-rows .rank-row,#stage #rank-me .rank-row{grid-template-columns:34px 18px 1fr 44px}
+#stage #rank-name{align-self:center}
+#rank-record{background:#fff6c9;border:0}
+#rank-record-score{font-size:11px;font-weight:800;letter-spacing:.07em}
+@media(prefers-reduced-motion:reduce){#hud .hud-center{transition:none}}

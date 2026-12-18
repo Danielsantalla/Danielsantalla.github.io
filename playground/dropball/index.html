@@ -17,6 +17,7 @@
 <meta property="og:url" content="https://danielsantalla.com/playground/dropball/">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Dropball","gamePlatform":"Web browser","genre":"Arcade","isAccessibleForFree":true,"url":"https://danielsantalla.com/playground/dropball/","author":{"@type":"Person","name":"Daniel Santalla"}}</script>
+<script defer src="../../assets/site-analytics.js?v=18"></script>
 </head>
 <body>
 <main id="frame" aria-label="DROPBALL game">
@@ -131,6 +132,7 @@
 </a>
 </div>
 <div id="over" hidden>
+<a id="go-home" href="./index.html" aria-label="Return to start">← HOME</a>
 <div id="over-wallet">
 <span class="coin-icon">
 </span>
@@ -169,8 +171,7 @@
 </button>
 </div>
 <section id="daily-results" hidden>
-<strong id="target-result">
-</strong>
+<button type="button" id="target-result"></button>
 <div id="daily-info">
 </div>
 <h2 class="section-heading">DAILY LEADERBOARD</h2>
@@ -220,6 +221,7 @@
 <strong id="rank-heading">LEADERBOARD</strong>
 <button id="rank-close" type="button" aria-label="Close">×</button>
 </div>
+<div id="rank-record" hidden><div id="rank-record-score"></div></div>
 <button id="rank-name">EDIT NAME</button>
 <div class="rank-tabs">
 <button data-period="day" type="button">TODAY</button>

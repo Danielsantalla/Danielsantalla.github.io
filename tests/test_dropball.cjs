@@ -69,5 +69,27 @@ function device(search=''){
  assert.equal(d('phase'),'gameover');await d('share()');assert(daily.env.shareText.includes('mode=challenge'));
  assert.equal(daily.store.has("dropline_best"),false);assert.equal(daily.store.has("dropline_progression_v1"),false);
  assert.equal(daily.requests.at(-1).day,'2026-12-12');
- console.log('PASS');
+ // Exercise the real recorder and projection on two independent simulated devices.
+ const recording=requests.find(r=>r.action==='finish').replay;
+ assert(recording&&recording.frames.length>=2);
+ test('replays.add('+JSON.stringify([recording])+')');
+ assert.equal(test('replays.pool.length'),0);
+ const remote=device(),r=remote.test;
+ r('replays.add('+JSON.stringify([recording])+');replays.departures=[0];networkFrame(0,16);draw()');
+ assert.equal(r('replays.active.length'),1);
+ assert.equal(r('combineVisiblePilots(replays.visible(snapshot(),0),replays.visible(snapshot(),0)).length'),1);
+ assert(Math.abs(r('beltMix(307,1,.5)')-307.75)<.001);
+ r('start();prog.fastFallUnlocked=true;keySet.add(" ");update();draw()');
+ assert(r('G.smash'));r('clearInput()');
+ r('prog.extraLifeLevel=1;reset();hurt("black",G.rows[0]);draw()');assert.equal(r('G.livesLeft'),0);
+ r('boardRows($("rank-rows"),Array.from({length:110},(_,i)=>({rank:i+1,skin:"classic",name:"Player",score:1000-i})))');
+ assert.equal(remote.get('rank-rows').children.length,100);
+ assert(r('DropballChallenge.parse("?mode=challenge&course=v1&day=2026-12-12&target=-10").invalid'));
+ assert.equal(r('DropballChallenge.streak({"2026-12-11":1,"2026-12-12":0},Date.parse("2026-12-12T00:01Z"))'),2);
+ for(let i=0;i<90;i++){
+   const day=new Date(Date.UTC(2026,0,1+i)).toISOString().slice(0,10);
+   const stage=device('?mode=daily&course=v1&day='+day);
+   assert(stage.test("G.rows.every(r=>!r.coins.length&&validateRow(r,(r.index+1)%7===0))"));
+ }
+ console.log('PASS · 100 skins, controls, records, quota, ghosts, 90 daily starts');
 })().catch(e=>{console.error(e);process.exitCode=1});
