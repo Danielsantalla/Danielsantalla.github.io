@@ -170,7 +170,7 @@ function device(search=''){
    r('draw();for(let tick=0;tick<100&&fastFall();tick++)update()');
    assert(r('G.score===100&&!fastFall()&&G.ballVy<0&&!G.trail.length&&G.livesLeft===lives()'));
  }
- // Remote positions do not depend on the belt, row direction or visible order.
+ // Only the final projection uses the camera. Preserve each world-space rebound.
  r('peerTracks.clear();G.cameraY=150;G.beltOffset=42');
  const firstPeers=r('peerPositions([1,2,3,4].map(id=>({peer:{id},pos:{x:0,y:190}})))');
  assert.equal(new Set(firstPeers.map(a=>a.x)).size,4);
@@ -178,7 +178,9 @@ function device(search=''){
  const later=r('peerPositions([4,2,1,3].map(id=>({peer:{id},pos:{x:300,y:id===2?160:220}})))');
  for(const {peer,x,y} of later){
    const previous=firstPeers.find(a=>a.peer.id===peer.id);
-   assert(x===previous.x&&x!==r('CX')&&y>=previous.y);
+   assert(x===previous.x&&x!==r('CX'));
+   assert.equal(y-previous.y,peer.id===2?-30:30);
+   assert.equal(r('toScreen('+y+')')-(previous.y-150+r('CAMERA_LINE')),peer.id===2?-70:-10);
  }
  // Live packets and existing five-field replays share the same visual timeline.
  const view=device().test;
@@ -188,12 +190,29 @@ function device(search=''){
     name:'Bo',skin:'classic',score:0,...packet
  })+',seed:courseSeed},'+t+')');
  const show=t=>view('drawPeers('+t+'+GHOST_DELAY);peerTracks.get("remote-01:1")');
+ // Measure the rendered label position independently of the stored world coordinates.
+ view(`window.labels=[];const text=ctx.fillText.bind(ctx);
+   ctx.fillText=(str,x,y,...args)=>{
+     const m=ctx.getTransform();
+     labels.push([str,x,m.b*x+m.d*y+m.f]);text(str,x,y,...args);
+   }`);
+ const label=()=>view('labels.at(-1)[2]');
  send(100,{a:1,charge:5});send(200,{y:230,bounce:true,charge:0});send(300,{y:195});
  const peer=show(110);
  assert(peer.trail.length&&peer.charge===5);
+ const fastLabel=label(),trailY=peer.trail[0].y;
+ view('G.cameraY+=105');
+ assert.equal(show(110).ballY,212);
+ assert.equal(label(),fastLabel-105);
+ assert.equal(peer.trail[0].y,trailY);
  assert(show(199).trail.length);
  assert.equal(show(200).squash,210);
  assert(!peer.trail.length&&peer.impact===90);
+ const contactLabel=label();
+ view('G.cameraY+=60');
+ assert.equal(show(250).ballY,212.5);
+ assert.equal(label(),contactLabel-60-17.5);
+ view('G.cameraY-=165');
  assert(show(292).squash===118&&view('ballScale(peerTracks.get("remote-01:1")).y===1.29'));
  assert(!show(420).squash);
  send(500,{y:260,fx:'hit'});
@@ -204,15 +223,25 @@ function device(search=''){
  assert(!show(799).frags.length);
  assert(show(800).frags.length===10&&!peer.hidden&&!peer.invuln);
  const burst=peer.damageFx;
+ assert.equal(burst.y,300);
+ view('G.cameraY+=115');
+ assert.equal(show(800).damageFx.y,300);
+ view('G.cameraY-=115');
  assert(show(905).damageFx===burst&&peer.frags.length===10&&!peer.hidden&&peer.frags[0].life<400);
  assert(show(921).hidden&&peer.frags.length>0);
  assert(!show(1300).frags.length&&peer.hidden);
  assert(!show(1501));
  assert(view('!G.damageFx&&!G.frags.length&&!G.shake&&ctx.globalAlpha===1'));
  const frames=[[0,0,110,0,0],[100,0,220,0,0],[200,0,180,0,0],[300,0,210,1,0],[400,0,275,0,2]];
- view('replays.active=[{index:0,delay:0,r:{id:"recorded",pilot_id:"11111111-1111-4111-8111-111111111111",pilot_name:"Test",skin:"classic",frames:'+JSON.stringify(frames)+'}}]');
+ view('peers.store.peers.clear();replays.active=[{index:0,delay:0,r:{id:"recorded",pilot_id:"11111111-1111-4111-8111-111111111111",pilot_name:"Test",skin:"classic",frames:'+JSON.stringify(frames)+'}}]');
  const play=t=>view('replays.ambientClock='+t+';drawPeers('+t+');peerTracks.get("recorded:replay")');
- assert(play(100).squash===210&&play(192).squash===118);
+ assert(play(100).squash===210);
+ const replayContact=label();
+ view('G.cameraY+=130');
+ assert.equal(play(150).ballY,200);
+ assert.equal(label(),replayContact-150);
+ assert(play(192).squash===118);
+ view('G.cameraY-=130');
  assert(play(320).trail.length>0&&play(400).frags.length===10);
  assert(play(530).hidden&&!play(900).frags.length&&!play(960));
  r('prog.extraLifeLevel=1;reducedMotion.matches=false');

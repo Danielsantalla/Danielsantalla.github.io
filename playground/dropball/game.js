@@ -122,17 +122,14 @@ function peerPositions(visible){
     if(!track){
       const lane=lanes.find(offset=>!taken.has(offset));
       taken.add(lane);
-      track={lane,depth:pos.y,y:toScreen(pos.y),trail:[],frags:[],lastFloor:0};
+      track={lane,trail:[],frags:[],lastFloor:0};
       peerTracks.set(id,track);
     }
-    // Retain downward progress when the local camera overtakes the remote run.
-    const advance=Math.max(0,pos.y-track.depth);
-    track.depth+=advance;
-    track.y=Math.max(track.y+advance*.25,toScreen(pos.y));
-    return {peer,pos,x:CX+W*track.lane,y:track.y,track};
+    // Keep the sampled world height, including upward travel during a bounce.
+    return {peer,pos,x:CX+W*track.lane,y:pos.y,track};
   });
 }
-// Each remote run owns its own particles and timers in projected screen space.
+// The ball, trail and impact particles all live in the same space as the floors.
 function updatePeerBall(b,peer,pos,x,y,now){
   const fx=peer.fx,age=fx?now-fx.start:Infinity;
   const fatal=fx?.type==='death'&&age>=0;
@@ -175,15 +172,14 @@ function drawPeers(now=performance.now()){
   const g=snapshot();
   const visible=combineVisiblePilots(peers.store.visible(g.cameraY,H,now,courseSeed),replays.visible(g,now));
   for(const {peer,pos,x,y,track} of peerPositions(visible)){
-    if(y>H+70)continue;
     const fatal=updatePeerBall(track,peer,pos,x,y,now);
     ctx.save();ctx.globalAlpha=(peer.launchAlpha??1)*.43;
     if(!fatal){
       ctx.fillStyle='#111';ctx.font='bold 10px sans-serif';ctx.textAlign='center';
-      ctx.fillText(peer.name,x,y-(fastFall(track)?60:22),62);
+      ctx.fillText(peer.name,x,y-g.cameraY-(fastFall(track)?60:22),62);
     }
-    drawFragments(track,0);
-    drawBall(track,x,0,skinById(peer.skin).id,fatal);
+    drawFragments(track,g.cameraY);
+    drawBall(track,x,g.cameraY,skinById(peer.skin).id,fatal);
     ctx.restore();
   }
 }
