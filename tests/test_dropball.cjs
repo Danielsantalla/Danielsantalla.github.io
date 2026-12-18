@@ -342,9 +342,9 @@ function device(search='',saved=[]){
    Object.assign(row,{dir:1,phase:0,drift:1,coins:[],spikes:[],segments:[
      {x0:10,x1:100,dangerous:false},{x0:210,x1:300,dangerous:true}]});
    const measure=()=>{const c=floorTexture(row),x=c.getContext('2d'),
-     sx=canvas.width/W,sy=canvas.height/H,y=Math.round((FLOOR_PAD+rowH/2)*sy);
+     sx=canvas.width/W,sy=canvas.height/H,y=Math.round((FLOOR_PAD+2)*sy),height=Math.max(1,Math.floor((rowH-4)*sy));
      return [30,230].map(left=>{
-       const data=x.getImageData(Math.round(left*sx),y,Math.round(50*sx),1).data;
+       const data=x.getImageData(Math.round(left*sx),y,Math.round(50*sx),height).data;
        let dark=0,light=0,clear=0;for(let i=0;i<data.length;i+=4){
          if(data[i+3]<128)clear++;else if(data[i]<100)dark++;else if(data[i]>200)light++;
        }return {dark,light,clear};
@@ -359,8 +359,8 @@ function device(search='',saved=[]){
  })()`));
  assert(tiles.normal[0].dark===0&&tiles.normal[0].light>40);
  assert(tiles.normal[1].light===0&&tiles.normal[1].dark>40);
- assert(tiles.inverted[0].dark>5&&tiles.inverted[0].light>15);
- assert(tiles.inverted[1].light>5&&tiles.inverted[1].dark>15);
+ assert(tiles.inverted[0].dark>0&&tiles.inverted[0].light>40);
+ assert(tiles.inverted[1].light>0&&tiles.inverted[1].dark>40);
  assert(tiles.after[0].clear>40);
  assert.deepEqual(tiles.after[1],tiles.inverted[1]);
  assert(tiles.removed&&tiles.scored&&tiles.score===1&&tiles.allWhite&&tiles.fragments>=6);

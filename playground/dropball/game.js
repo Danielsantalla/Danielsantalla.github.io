@@ -1401,13 +1401,16 @@ function floorTexture(row){
   for(const seg of row.segments){
     const start=seg.x0,span=seg.x1-start;if(span<=0||(row.removed&&!seg.dangerous))continue;
     x.fillStyle=seg.dangerous?'#000':'#fff';x.fillRect(start,0,span,rowH);
-    // Direction is encoded independently of material: solid for normal,
-    // contrasting diagonal stripes for inverted (on both white and black).
+    // Reserve the original floor artwork for inverted steering; normal
+    // floors use the same shapes and fills with no hatching.
     if(row.dir===-1){
       x.save();x.beginPath();x.rect(start+1,1,Math.max(0,span-2),rowH-2);x.clip();
-      x.strokeStyle=seg.dangerous?'#fff':'#000';x.lineWidth=(seg.dangerous?1.8:2.1)*U;x.beginPath();
-      const pitch=9*U;
-      for(let a=start-rowH;a<start+span;a+=pitch){x.moveTo(a,rowH);x.lineTo(a+rowH,0);}
+      x.strokeStyle=seg.dangerous?'#fff':'#000';x.lineWidth=1.5*U;x.beginPath();
+      const pitch=(seg.dangerous?17:6)*U;
+      for(let a=start-6;a<start+span+6;a+=pitch){
+        if(seg.dangerous){x.moveTo(a,rowH*.64);x.lineTo(a+6*U,rowH*.38);}
+        else{x.moveTo(a,rowH-U);x.lineTo(a+4*U,rowH-5*U);}
+      }
       x.stroke();x.restore();
     }
     x.strokeStyle='#000';x.lineWidth=2*U;x.strokeRect(start,0,span,rowH);
