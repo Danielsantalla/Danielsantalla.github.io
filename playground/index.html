@@ -38,14 +38,7 @@
       });
     }
   </script>
-  <style>
-    @media(prefers-reduced-motion:no-preference){
-      .drop-orb{animation:drop-orb 3s linear infinite}
-      .drop-floor{animation:drop-floor 3s ease-in-out infinite}
-      @keyframes drop-orb{0%,40%{transform:translateY(0);animation-timing-function:ease-out}20%,60%{transform:translateY(-52px);animation-timing-function:ease-in}82%{transform:translateY(170px);opacity:1}83%,84%{transform:translateY(-75px);opacity:0}88%{opacity:1}100%{transform:translateY(0)}}
-      @keyframes drop-floor{0%,40%,100%{transform:translateX(0)}65%,80%{transform:translateX(-130px)}}
-    }
-  </style>
+  <script defer src="./dropball/cover.js"></script>
 </head>
 <body class="games-gallery-page">
   <a class="skip" href="#main">Skip to content</a>
@@ -103,20 +96,32 @@
 
         <a class="game-tile" href="./dropball/" aria-label="Play Dropball, a free falling ball game">
           <div class="game-art game-art--paper" aria-hidden="true">
-            <svg class="paper-scene" viewBox="0 0 600 337.5" focusable="false">
+            <svg class="paper-scene" id="drop-cover" viewBox="0 0 600 337.5" focusable="false">
               <defs>
                 <pattern id="ball-dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="12" cy="12" r="1.3" fill="#ddd"/></pattern>
-                <pattern id="ball-hatch" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0 8L8 0" stroke="#111" stroke-width="2"/></pattern>
+                <pattern id="ball-hatch" width="9" height="9" patternUnits="userSpaceOnUse"><path d="M0 9L9 0" stroke="#111" stroke-width="2"/></pattern>
+                <pattern id="ball-solid" width="23" height="14" patternUnits="userSpaceOnUse">
+                  <rect width="23" height="14" fill="#111"/><path d="M7 9L16 5" stroke="white" stroke-width="2"/>
+                </pattern>
+                <g id="ball-floor" stroke="#111" stroke-width="3" fill="url(#ball-hatch)">
+                  <path d="M-165 0H111V14H-165Z M229 0H630V14H229Z"/>
+                  <path d="M388 0H514V14H388Z" fill="url(#ball-solid)"/>
+                  <path fill="#e8212e" d="M36 0l11-21 11 21 11-21 11 21 11-21 11 21z"/>
+                  <g fill="#ffcf27" stroke-width="2"><circle cx="415" cy="-27" r="9"/><circle cx="446" cy="-27" r="9"/></g>
+                </g>
               </defs>
               <rect width="600" height="338" fill="white"/><rect width="600" height="338" fill="url(#ball-dots)"/>
-              <text x="300" y="99" font-family="Oswald, Impact, sans-serif" font-weight="700" font-size="66" text-anchor="middle" fill="#111">Dropball</text>
-              <g fill="url(#ball-hatch)" stroke="#111" stroke-width="3">
-                <g class="drop-floor"><path d="M-160 204H370v14h-530zM490 204h280v14H490z"/>
-                <path fill="#e8212e" d="M94 204l10-19 10 19 10-19 10 19 10-19 10 19z"/></g>
-                <path d="M-10 291H214v14H-10zM340 291h280v14H340z"/>
+              <g class="drop-floors">
+                <use href="#ball-floor" transform="translate(600 110) scale(-1 1)" opacity="0"/>
+                <use href="#ball-floor" transform="translate(0 204)"/>
+                <use href="#ball-floor" transform="translate(600 298) scale(-1 1)"/>
+                <use href="#ball-floor" transform="translate(0 392)"/>
               </g>
-              <g fill="#ffcf27" stroke="#111" stroke-width="2"><circle cx="410" cy="270" r="8"/><circle cx="438" cy="270" r="8"/></g>
-              <g class="drop-orb"><circle cx="300" cy="188" r="16" fill="#111"/><circle cx="294" cy="182" r="4" fill="white"/></g>
+              <g class="drop-impact" opacity="0" stroke="#111" stroke-width="3" stroke-linecap="round">
+                <path d="M-24-6l-10-6M-17-15l-4-10M24-6l10-6M17-15l4-10"/>
+              </g>
+              <g class="drop-orb" transform="translate(300 178)"><circle r="16" fill="#111"/><circle cx="-6" cy="-6" r="4" fill="white"/></g>
+              <text x="300" y="99" font-family="Oswald, Impact, sans-serif" font-weight="700" font-size="66" text-anchor="middle" fill="#111">Dropball</text>
             </svg>
           </div>
           <div class="game-info">

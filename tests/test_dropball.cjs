@@ -81,7 +81,49 @@ function device(search=''){
  assert(Math.abs(r('beltMix(307,1,.5)')-307.75)<.001);
  r('start();prog.fastFallUnlocked=true;keySet.add(" ");update();draw()');
  assert(r('G.smash'));r('clearInput()');
- r('prog.extraLifeLevel=1;reset();hurt("black",G.rows[0]);draw()');assert.equal(r('G.livesLeft'),0);
+ // Force a collision in one physics step without mocking collision handling.
+ const contact=(mode,black,setup='')=>{
+   r(`keySet.clear();reset();G.ballY=240-R-2;G.ballVy=6;
+      Object.assign(G.rows[0],{phase:0,spikes:[],coins:[],segments:[{x0:0,x1:shaftW,dangerous:${black}}]});
+      G.charge=3;G.consecutive=3;
+      if('${mode}'==='charged'){G.powered=1500;G.poweredFalls=1;G.charge=5;}
+      if('${mode}'==='smash')keySet.add(' ');
+      ${setup}
+      update();draw()`);
+ };
+ for(const mode of ['normal','smash','charged']){
+   for(const lives of [0,2]){
+     r('prog.extraLifeLevel='+lives);contact(mode,true);
+     assert(r("phase==='playing'&&!G.rows[0].removed&&G.score===0&&G.ballVy<0"));
+     assert.equal(r('G.livesLeft'),lives);
+     assert(r('!G.smash&&!G.powered&&!G.charge&&!G.poweredFalls&&!G.consecutive&&!G.damage&&!G.trail.length'));
+     assert(r('ballScale().x===1.22&&ballScale().y===.78&&G.impact===90'));
+     if(mode==='smash'){
+       r('update()');assert(r('G.ballVy<0&&!G.smash'));
+       r('keySet.clear();update();keySet.add(" ");update()');assert(r('G.smash'));
+     }
+   }
+ }
+ contact('charged',true,'G.invuln=500;');
+ assert(r('G.ballVy<0&&!G.powered&&!G.rows[0].removed'));
+ contact('charged',false,'G.rows[0].segments=[{x0:0,x1:CX+2,dangerous:false},{x0:CX+2,x1:shaftW,dangerous:true}];');
+ assert(r('G.ballVy<0&&!G.powered&&!G.rows[0].removed'));
+ contact('normal',false);assert(r('G.ballVy<0&&!G.charge&&!G.shake&&G.squash===90'));
+ r('for(let i=0;i<6;i++)update()');assert(r('!G.impact&&!G.squash&&ballScale().x===1&&ballScale().y===1'));
+ for(const mode of ['smash','charged']){
+   contact(mode,false);
+   assert(r('G.rows[0].removed&&G.score===1&&G.frags.length>=6&&G.frags.length<=10'));
+   assert(r('G.shake===2&&G.impact===90&&ballScale().x===1.22&&G.trail.length>0'));
+   r('G.rows.forEach(row=>{row.segments=[];row.spikes=[]});for(let i=0;i<6;i++)update();draw()');
+   assert(r('G.trail.length<=14&&G.trail.length>0&&ballScale().x===.9&&ballScale().y===1.2'));
+ }
+ r('prog.extraLifeLevel=1');
+ contact('charged',true,'G.ballY-=12;G.rows[0].spikes=[{x0:CX-10,x1:CX+10,count:2}];');
+ assert(r("G.livesLeft===0&&G.shield===300&&G.damage===350&&phase==='playing'"));
+ r('prog.extraLifeLevel=0;reset();hurt("ceiling",null);draw()');
+ assert(r("phase==='dying'&&!G.hidden&&G.frags.length===10"));
+ r('for(let i=0;i<8;i++)update();draw()');assert(r('G.hidden'));
+ r('for(let i=0;i<20;i++)update()');assert.equal(r('phase'),'gameover');
  r('boardRows($("rank-rows"),Array.from({length:110},(_,i)=>({rank:i+1,skin:"classic",name:"Player",score:1000-i})))');
  assert.equal(remote.get('rank-rows').children.length,100);
  assert(r('DropballChallenge.parse("?mode=challenge&course=v1&day=2026-12-12&target=-10").invalid'));
@@ -91,5 +133,24 @@ function device(search=''){
    const stage=device('?mode=daily&course=v1&day='+day);
    assert(stage.test("G.rows.every(r=>!r.coins.length&&validateRow(r,(r.index+1)%7===0))"));
  }
- console.log('PASS · 100 skins, controls, records, quota, ghosts, 90 daily starts');
+ // Check both directions of the animated cover, including the loop boundary.
+ const attr=()=>({setAttribute(k,v){this[k]=String(v)}});
+ const floors=Array.from({length:4},attr),orb=attr(),fx=attr();
+ const cover={querySelectorAll:()=>floors,querySelector:k=>k==='.drop-orb'?orb:fx};
+ const context={window:{},document:{getElementById:()=>cover,addEventListener(){}},matchMedia:()=>({matches:false}),
+    requestAnimationFrame(){},cancelAnimationFrame(){}};
+ vm.runInNewContext(src('cover.js').replace('  sync();\n})();','  globalThis.paint=render;\n})();'),context);
+ const pos=el=>el.transform.match(/-?[0-9.]+(?:e-?\d+)?/g).map(Number);
+ let prevY=0;
+ for(let i=0;i<=1600;i+=4){
+   context.paint(i);
+   const [x,y,sx,sy]=pos(orb);
+   assert(x===300&&y>120&&y<245);
+   if(i)assert(Math.abs(prevY-y)<5);
+   prevY=y;
+   const [tx,ty,sign]=pos(floors[1]);
+   if(i%800===0)assert(Math.abs(y+16*sy-ty)<.001);
+   if(y+16*sy>=ty&&i%800>100&&y-16*sy<=ty+14)assert(Math.abs(tx+sign*170-x)+16*sx<59);
+ }
+ console.log('PASS · collision modes, effects, gallery loop, skins, controls, records, quota, ghosts, 90 daily starts');
 })().catch(e=>{console.error(e);process.exitCode=1});
