@@ -30,7 +30,8 @@ revoke all on public.dropball_session_v1,public.dropball_score_v1,public.dropbal
 grant select,insert,update on public.dropball_session_v1,public.dropball_score_v1 to service_role;
 grant select,insert,delete on public.dropball_replay_v1 to service_role;
 
-create function public.dropball_v1(s text, p text, b jsonb)
+-- Existing installations only need the function and permissions below.
+create or replace function public.dropball_v1(s text, p text, b jsonb)
 returns jsonb language plpgsql security invoker set search_path='' as $$
 declare
  c text:=coalesce(b->>'day','classic');
@@ -53,8 +54,9 @@ begin
     where scope=s and player=p and course=c and run=(b->>'run')::uuid and not finished for update;
    elapsed:=extract(epoch from clock_timestamp()-t);
    pts:=(b->>'score')::int;
-   -- At 60 ticks/s and 21 units/tick SMASH crosses at most 26 floors/s.
-   if t is null or elapsed<0.25 or elapsed>7200 or pts>ceil(elapsed*(case when c='classic' then 26 else 14 end))+4 then return '{"ok":false}'; end if;
+   -- Overdrive is available on both courses. At 60 Hz the speed limit is
+   -- 60 * 28 * (W / 360.8) / (0.16 * W) = 29.102 floors/second.
+   if t is null or elapsed<0.25 or elapsed>7200 or pts<0 or pts>ceil(elapsed*30)+4 then return '{"ok":false}'; end if;
    update public.dropball_session_v1 set finished=true where scope=s and player=p and course=c;
    insert into public.dropball_score_v1(scope,player,course,played,name,skin,score)
     values(s,p,c,d,b->>'name',b->>'skin',pts)

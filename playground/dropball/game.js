@@ -16,12 +16,32 @@ const haptic=style=>{try{navigator.vibrate?.(style==='medium'?25:10)}catch{}};
 const physics=Object.freeze({gravity:.38*U,smashGravity:1.35*U,
   bounceVel:-5.2*U,airBrakeClamp:11*U,overdriveClamp:28*U,smashClamp:21*U,slowFactor:1});
 class SfxEngine{
-constructor(){this.ctx=null;this.master=null;this.noiseBuf=null;this.enabled=read('dropball_sound_v1',true)!==false;this.lastBounce=0;this.lastTick=0}
-ensure(){if(!this.enabled)return null;try{if(this.ctx)return this.ctx;const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;const c=new AC(),comp=c.createDynamicsCompressor(),master=c.createGain();comp.connect(c.destination);master.gain.value=.28;master.connect(comp);const b=c.createBuffer(1,c.sampleRate,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;this.ctx=c;this.master=master;this.noiseBuf=b;return c}catch{return null}}
-resume(){try{const c=this.ensure();if(c?.state==='suspended')void c.resume()}catch{}}
-suspend(){try{if(this.ctx?.state==='running')void this.ctx.suspend()}catch{}}
-tone(freq,dur,type,gain,slideTo,delay=0){const c=this.ensure();if(!c||!this.master)return;try{if(c.state==='suspended')void c.resume();const t=c.currentTime+delay,o=c.createOscillator(),e=c.createGain();o.type=type;o.frequency.setValueAtTime(freq,t);if(slideTo!==undefined)o.frequency.exponentialRampToValueAtTime(Math.max(20,slideTo),t+dur);e.gain.setValueAtTime(.0001,t);e.gain.exponentialRampToValueAtTime(gain,t+.005);e.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(e);e.connect(this.master);o.start(t);o.stop(t+dur+.02)}catch{}}
-noiseBurst(dur,cutoff,gain){const c=this.ensure();if(!c||!this.master||!this.noiseBuf)return;try{if(c.state==='suspended')void c.resume();const t=c.currentTime,src=c.createBufferSource(),f=c.createBiquadFilter(),e=c.createGain();src.buffer=this.noiseBuf;src.loop=true;f.type='lowpass';f.frequency.setValueAtTime(cutoff,t);f.frequency.exponentialRampToValueAtTime(80,t+dur);e.gain.setValueAtTime(gain,t);e.gain.exponentialRampToValueAtTime(.0001,t+dur);src.connect(f);f.connect(e);e.connect(this.master);src.start(t);src.stop(t+dur+.02)}catch{}}
+constructor(){this.ctx=null;this.master=null;this.noiseBuf=null;this.unlocked=false;this.lastBounce=0;this.lastTick=0}
+ensure(){try{
+  if(this.ctx&&this.ctx.state!=='closed')return this.ctx;
+  this.unlocked=false;
+  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;const c=new AC(),comp=c.createDynamicsCompressor(),master=c.createGain();comp.connect(c.destination);master.gain.value=.28;master.connect(comp);const b=c.createBuffer(1,c.sampleRate,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;this.ctx=c;this.master=master;this.noiseBuf=b;return c}catch{return null}}
+resume(){
+  if(document.hidden)return null;
+  const c=this.ensure();
+  if(c&&(c.state==='suspended'||c.state==='interrupted')){
+    try{c.resume().catch(()=>{});}catch{}
+  }
+  return c;
+}
+unlock(){
+  const c=this.resume();
+  if(!c||(this.unlocked&&c.state==='running'))return;
+  // Start a silent frame inside the trusted gesture, including iOS touchend.
+  try{
+    const src=c.createBufferSource();
+    src.buffer=c.createBuffer(1,1,c.sampleRate);src.connect(this.master);src.start();
+    this.unlocked=true;
+  }catch{}
+}
+suspend(){try{if(this.ctx?.state==='running')this.ctx.suspend().catch(()=>{});}catch{}}
+tone(freq,dur,type,gain,slideTo,delay=0){const c=this.resume();if(!c||!this.master)return;try{const t=c.currentTime+delay,o=c.createOscillator(),e=c.createGain();o.type=type;o.frequency.setValueAtTime(freq,t);if(slideTo!==undefined)o.frequency.exponentialRampToValueAtTime(Math.max(20,slideTo),t+dur);e.gain.setValueAtTime(.0001,t);e.gain.exponentialRampToValueAtTime(gain,t+.005);e.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(e);e.connect(this.master);o.start(t);o.stop(t+dur+.02)}catch{}}
+noiseBurst(dur,cutoff,gain){const c=this.resume();if(!c||!this.master||!this.noiseBuf)return;try{const t=c.currentTime,src=c.createBufferSource(),f=c.createBiquadFilter(),e=c.createGain();src.buffer=this.noiseBuf;src.loop=true;f.type='lowpass';f.frequency.setValueAtTime(cutoff,t);f.frequency.exponentialRampToValueAtTime(80,t+dur);e.gain.setValueAtTime(gain,t);e.gain.exponentialRampToValueAtTime(.0001,t+dur);src.connect(f);f.connect(e);e.connect(this.master);src.start(t);src.stop(t+dur+.02)}catch{}}
 bounce(){const t=performance.now();if(t-this.lastBounce<50)return;this.lastBounce=t;this.tone(180,.06,'sine',.22)}
 tick(){const t=performance.now();if(t-this.lastTick<40)return;this.lastTick=t;this.tone(880,.03,'sine',.12)}
 charge(n){this.tone([440,494,587,659,784][clamp(Math.floor(n),0,4)],.09,'triangle',.18)}
@@ -30,6 +50,8 @@ overdrive(){this.tone(440,.1,'triangle',.18);this.tone(660,.1,'triangle',.18,und
 thud(){this.tone(90,.25,'sine',.5,38)}
 chirp(){this.tone(520,.08,'triangle',.16);this.tone(780,.11,'triangle',.16,undefined,.08)}
 milestone(){this.tone(660,.09,'triangle',.18);this.tone(880,.14,'triangle',.18,undefined,.09)}
+rankStep(fraction){const notes=[523,659,784,880,1047,1319];this.tone(notes[clamp(Math.floor(fraction*6),0,5)],.055,'triangle',.15)}
+rankLand(){this.tone(784,.10,'triangle',.18);this.tone(1047,.13,'triangle',.16,undefined,.065);this.tone(1319,.19,'sine',.15,undefined,.135);this.tone(1568,.23,'sine',.08,undefined,.19)}
 warnPulse(){this.tone(980,.05,'triangle',.10)}
 coin(){this.tone(1320,.07,'triangle',.20);this.tone(1760,.09,'triangle',.20,undefined,.06)}
 purchase(){this.tone(660,.08,'triangle',.18);this.tone(880,.08,'triangle',.18,undefined,.07);this.tone(1320,.12,'triangle',.18,undefined,.14)}
@@ -37,6 +59,9 @@ shield(){this.tone(523,.09,'triangle',.20);this.tone(659,.09,'triangle',.20,unde
 damage(){this.tone(220,.18,'sine',.5,55);this.noiseBurst(.08,900,.35)}
 }
 const sfx=new SfxEngine();
+for(const type of ['pointerdown','pointerup','touchend','keydown','click']){
+  document.addEventListener(type,()=>{if(phase!=='paused')sfx.unlock();},{capture:true,passive:true});
+}
 const SKINS=[['classic','Classic',0],['outline','Outline',40],['eight','Eight Ball',40],['target','Target',40],['moon','Moon',40],['yinyang','Yin Yang',60],['spiral','Spiral',40],['dice','Dice',40],['eye','Eye',60],['skull','Skull',60],['planet','Planet',60],['earth','Earth',60],['sun','Sun',40],['flower','Flower',40],['cookie','Cookie',40],['orange','Orange',40],['basketball','Basketball',60],['tennis','Tennis',40],['football','Football',40],['vinyl','Vinyl',60],['smiley','Smiley',40],['ghost','Ghost',40],['bomb','Bomb',60],['diamond','Diamond',120],['disco','Disco',120],['watermelon','Watermelon',60],['gold','Gold',120],['glitch','Glitch',120],['polka','Polka Dot',40],['crown','Crown',120],...EXTRA_SKINS].map(([id,name,price])=>({id,name,price}));
 const MAGNET_PRICES=[25,50,125,250,1000],EXTRA_LIFE_PRICES=[50,100,200,350,1000],FAST_FALL_PRICE=500;
 const skinById=id=>SKINS.find(s=>s.id===id)||SKINS[0];
@@ -88,9 +113,9 @@ function courseRoll(){
 const courseRand=(lo,hi)=>lo+(hi-lo)*courseRoll();
 const peers=fair?null:new DropballGhostWorld();
 const replays=fair?null:new DropballReplayWorld(courseSeed);
-const publicId=getReplayPilotId();
-let rankData=null;
-let playerName=loadPilotName()||('Player '+(publicId?parseInt(publicId.slice(-6),16)%9000+1000:Math.floor(1000+Math.random()*9000))),session,submitted,rankEpoch=0,priorRank=null;
+let playerName=loadPilotName(),session,submitted,rankEpoch=0;
+const pendingNameKey='dropball-pending-name-v1';
+let recordView=null;
 let dailyBest=fair?(DropballChallenge.read()[challenge.day]??0):0;
 const lives=()=>fair?0:prog.extraLifeLevel, smashEnabled=()=>!fair&&prog.fastFallUnlocked;
 const target=challenge.target;
@@ -205,7 +230,7 @@ function setName(value){
   playerName=cleanPilotName(value,'Player');
   if(peers)peers.setName(playerName);
   else writeName(playerName);
-  $('player').textContent=playerName;
+  $('player').textContent=playerName||'Set player name';
 }
 function writeName(name){try{localStorage.setItem(PILOT_NAME_KEY,name)}catch{}}
 function home(){
@@ -216,9 +241,10 @@ function home(){
   document.querySelector('.subtitle').hidden=!fair;
   const keyboard=matchMedia('(hover:hover) and (pointer:fine)').matches;
   $('steer-instruction').textContent=keyboard?'Drag or use arrow keys':'Drag to shift';
-  $('player').textContent=playerName;
+  $('player').textContent=playerName||'Set player name';
   $('pilot-edit').onclick=$('rank-name').onclick=()=>{
-    $('pilot-form').hidden=false;$('pilot-name').value=loadPilotName();$('pilot-name').focus();
+    if(recordView)return;
+    $('pilot-form').hidden=false;$('pilot-name').value=playerName;$('pilot-name').focus();
   };
   $('pilot-form').onsubmit=e=>{
     e.preventDefault();const value=cleanPilotName($('pilot-name').value,'');
@@ -239,11 +265,13 @@ function home(){
 }
 function boardRows(root,rows,me){
   root.replaceChildren();
+  let own=null;
   const data=rows.slice(0,100);
   if(root===$('daily-rows')&&me&&!data.some(r=>r.you))data.unshift(me);
   if(!data.length){boardMessage(root,'No scores yet. Set the first one!');return;}
   for(const r of data){
     const el=document.createElement('div');
+    if(r.you)own=el;
     el.className='rank-row'+(r.you?' is-you':'');
     const rank=document.createElement('span'),name=document.createElement('span'),score=document.createElement('span');
     rank.className='rank-pos';rank.textContent=String(r.rank).padStart(2,'0');
@@ -251,10 +279,23 @@ function boardRows(root,rows,me){
     score.className='rank-score';score.textContent=fmt(r.score);
     el.append(rank,preview(skinById(r.skin).id,18),name,score);root.append(el);
   }
-  root.scrollTop=0;
+  root.scrollTop=0;return own;
 }
 function boardMessage(root,msg){
   const el=document.createElement('div');el.className='local-empty';el.textContent=msg;root.replaceChildren(el);
+}
+function fitRankRows(){
+  const rows=$('rank-rows');
+  rows.style.maxHeight='';
+  const height=rows.querySelector('.rank-row')?.offsetHeight;
+  if(height&&rows.clientHeight>=height)rows.style.maxHeight=Math.floor(rows.clientHeight/height)*height+'px';
+}
+function showScores({top,me}){
+  const row=boardRows($('rank-rows'),top);
+  $('rank-me').hidden=!!row||!me;
+  const own=row||(me&&boardRows($('rank-me'),[{...me,you:true}]));
+  fitRankRows();
+  return own;
 }
 async function renderRank(){
   const epoch=++rankEpoch,root=$('rank-rows');
@@ -265,10 +306,9 @@ async function renderRank(){
   boardMessage(root,'Loading scores…');
   try{
     await submitted?.catch(()=>{});
-    const {top,me}=await (rankPeriod==='all'&&rankData?rankData:dropballRank.read(rankPeriod,challenge.day));
+    const data=await dropballRank.read(rankPeriod,challenge.day);
     if(epoch!==rankEpoch)return;
-    boardRows(root,top);
-    if(me&&!top.some(r=>r.you)){$('rank-me').hidden=false;boardRows($('rank-me'),[me]);}
+    showScores(data);
   }catch{
     if(epoch!==rankEpoch)return;
     $('rank-heading').classList.add('long-title');
@@ -277,29 +317,139 @@ async function renderRank(){
     const min=rankPeriod==='day'?day:rankPeriod==='week'?day-(now.getUTCDay()+6)%7*86400000:0;
     const rows=fair?(Object.hasOwn(DropballChallenge.read(),challenge.day)?[{score:dailyBest}]:[]):records().filter(x=>x.at>=min).sort((a,b)=>b.score-a.score);
     if(!rows.length)boardMessage(root,'No scores saved on this device.');
-    else boardRows(root,rows.map((r,i)=>({...r,rank:i+1,name:playerName})));
+    else{boardRows(root,rows.map((r,i)=>({...r,rank:i+1,name:playerName})));fitRankRows();}
   }
 }
-async function submitScore(result){
-  const replay=replays?.finish(snapshot());
+async function submitScore({result,session,replay}){
   const board=$('daily-rows');
   $('result-rank').textContent='LOADING RANK…';
   if(fair)boardMessage(board,'Loading scores…');
   let accepted=false;
   try{
-    submitted=dropballRank.finish(session,playerName,result.skin,result.score,replay);
-    rankData=submitted.then(()=>{accepted=true;return dropballRank.read('all',challenge.day);});
-    const {top,me}=await rankData;
-    if(lastResult!==result)return;
-    if(fair)boardRows(board,top,me);
-    $('result-rank').textContent=me?(fair?'DAILY':'GLOBAL')+' RANK #'+me.rank:'LEADERBOARD';
-    if(me&&priorRank&&me.rank<priorRank&&$('rank-record').hidden){sfx.milestone();confetti();}
-    if(me)priorRank=me.rank;
+    if(replay)replay.pilot_name=playerName;
+    await dropballRank.finish(session,playerName||'Player',result.skin,result.score,replay);
+    accepted=true;
+    const data=await dropballRank.read('all',challenge.day);
+    if(lastResult===result){
+      if(fair)boardRows(board,data.top,data.me);
+      $('result-rank').textContent=data.me?(fair?'DAILY':'GLOBAL')+' RANK #'+data.me.rank:'LEADERBOARD';
+    }
+    return data;
   }catch{
-    if(lastResult!==result)return;
-    $('result-rank').textContent=accepted?'RANK UNAVAILABLE':'SAVED LOCALLY';
-    if(fair)boardMessage(board,'Daily rankings unavailable.');
-  }finally{if(lastResult===result)rankData=null;}
+    if(lastResult===result){
+      $('result-rank').textContent=accepted?'RANK UNAVAILABLE':'SAVED LOCALLY';
+      if(fair)boardMessage(board,'Daily rankings unavailable.');
+    }
+    return null;
+  }
+}
+function recordControls(){
+  const active=!!recordView;
+  $('rank-record').hidden=!active;
+  $('rank-name-form').hidden=!active||!!playerName;
+  $('rank-continue').hidden=!active||!playerName;
+  $('rank-continue').disabled=!recordView?.settled;
+  $('rank-close').hidden=$('rank-name').hidden=active;
+  document.querySelectorAll('[data-period]').forEach(b=>{
+    b.disabled=active;b.setAttribute('aria-pressed',String(b.dataset.period===rankPeriod));
+  });
+}
+function closeRanking(){
+  if(recordView&&!recordView.settled)return;
+  rankEpoch++;recordView=null;
+  $('ranking').hidden=true;stage.querySelector('#rank-celebration')?.remove();
+  for(const child of stage.children)child.inert=false;
+  recordControls();
+}
+function forgetPendingName(){try{localStorage.removeItem(pendingNameKey);}catch{}}
+function restoreRecord(){
+  if(fair)return;
+  if(playerName){forgetPendingName();return;}
+  const saved=read(pendingNameKey,null);
+  if(!saved||!Number.isSafeInteger(saved.score)||saved.score<0||saved.score>99999)return;
+  const {score,run,record}=saved;
+  const restored=typeof run==='string'&&/^[a-f0-9-]{36}$/i.test(run)?
+    {run,day:null,started:Promise.resolve({ok:true})}:null;
+  openRecord({result:{score,skin:skinById(saved.skin).id},session:restored,record});
+}
+function openRecord(run){
+  const epoch=++rankEpoch;
+  rankPeriod='all';recordView=run;run.settled=false;
+  $('ranking').hidden=false;
+  for(const child of stage.children)if(child!==$('ranking'))child.inert=true;
+  $('rank-title').textContent='LEADERBOARD';$('rank-heading').classList.remove('long-title');
+  $('rank-record-score').textContent=(run.record?'NEW PERSONAL BEST':'YOUR SCORE')+' · '+fmt(run.result.score);
+  $('rank-record-status').hidden=false;$('rank-me').hidden=true;
+  $('rank-name-input').value='';$('rank-name-input').setCustomValidity('');
+  recordControls();analytics('leaderboard_open',{phase:'over'});
+  // Read the old position before posting the run, even when the name is already saved.
+  run.before=dropballRank.read('all',null).catch(()=>null);
+  if(playerName){revealRecord(run);return;}
+  write(pendingNameKey,{score:run.result.score,skin:run.result.skin,run:run.session?.run||null,record:run.record});
+  $('result-rank').textContent='GLOBAL RANK · ADD YOUR NAME';
+  $('rank-record-status').textContent='Choose a public nickname to post your score.';
+  boardMessage($('rank-rows'),'Your new score is ready!');
+  run.before.then(data=>{if(data&&epoch===rankEpoch&&!playerName)showScores(data);});
+}
+$('rank-name-input').oninput=e=>e.target.setCustomValidity('');
+$('rank-name-form').onsubmit=e=>{
+  e.preventDefault();
+  if(!recordView||playerName)return;
+  const input=$('rank-name-input'),name=cleanPilotName(input.value,'');
+  if(!name){input.setCustomValidity('Choose a name first.');input.reportValidity();return;}
+  setName(name);input.blur();sfx.resume();forgetPendingName();
+  revealRecord(recordView);
+};
+async function revealRecord(run){
+  const epoch=++rankEpoch,status=$('rank-record-status');
+  recordControls();status.textContent='Finding your new position…';
+  $('rank-me').hidden=true;boardMessage($('rank-rows'),'Updating leaderboard…');
+  const before=await run.before;
+  if(epoch!==rankEpoch)return;
+  submitted=submitScore(run);
+  const data=await submitted;
+  if(epoch!==rankEpoch)return;
+  const row=data&&showScores(data);
+  const unlock=()=>{if(epoch===rankEpoch){run.settled=true;recordControls();}};
+  if(!row||!data.me){
+    if(!data)boardMessage($('rank-rows'),'Ranking unavailable. Your score is saved on this device.');
+    status.textContent=run.record?'PERSONAL BEST SAVED':'SCORE SAVED';
+    unlock();return;
+  }
+  status.hidden=true;fitRankRows();
+  if(reducedMotion.matches){row.scrollIntoView?.({block:'nearest'});sfx.rankLand();unlock();return;}
+  setTimeout(unlock,900);
+  animateRecordRow(row,before?.me,data.me,epoch);
+}
+function animateRecordRow(row,old,me,epoch){
+  const rows=$('rank-rows'),delta=old?clamp(old.rank-me.rank,0,9):3;
+  let shift=Math.max(12,delta*30);
+  if(row.parentElement===rows){
+    rows.scrollTop=Math.max(0,row.offsetTop-rows.offsetTop-row.offsetHeight*2);
+    const scale=stage.getBoundingClientRect().width/stage.clientWidth||1;
+    shift=clamp((rows.getBoundingClientRect().bottom-row.getBoundingClientRect().bottom)/scale,0,shift);
+  }
+  row.animate?.([{opacity:.15,transform:'translateY('+shift+'px)',backgroundColor:'#fff'},
+    {opacity:1,transform:'translateY(0)',backgroundColor:'#f2c548',offset:.72},
+    {opacity:1,transform:'translateY(0)',backgroundColor:'#efefef'}],{duration:850,easing:'cubic-bezier(.2,.75,.25,1)'});
+  const start=performance.now(),pos=row.querySelector('.rank-pos'),score=row.querySelector('.rank-score');
+  let lastRank=old?.rank,lastTick=-Infinity,ticks=0;
+  function tick(now){
+    if(epoch!==rankEpoch||!row.isConnected)return;
+    const elapsed=now-start,p=easeOutCubic(clamp(elapsed/720,0,1));
+    if(Number.isFinite(old?.rank)&&Number.isFinite(old.score)){
+      const rank=Math.round(old.rank+(me.rank-old.rank)*p);
+      pos.textContent=String(rank).padStart(2,'0');
+      score.textContent=fmt(Math.round(old.score+(me.score-old.score)*p));
+      if(rank<lastRank&&now-lastTick>=75&&ticks<6){
+        lastRank=rank;lastTick=now;ticks++;sfx.rankStep(p);
+      }
+    }
+    if(elapsed<850){requestAnimationFrame(tick);return;}
+    sfx.rankLand();haptic('light');celebrateRank();
+    score.animate?.([{transform:'scale(1)'},{transform:'scale(1.12)',offset:.3},{transform:'scale(1)'}],{duration:280});
+  }
+  requestAnimationFrame(tick);
 }
 function completeRun(){
   if(!fair){
@@ -425,12 +575,12 @@ function returnHome(){
   clearTimeout(finish.earnedTimer);clearTimeout(showToast.timer);
   clearPurchaseImpacts();clearInput();rankEpoch++;
   $('coin-doobers').replaceChildren();$('ui-toast').hidden=true;
-  $('rank-record').hidden=true;$('rank-confetti').replaceChildren();
+  $('rank-record').hidden=true;
   $('score').classList.remove('pulse');$('wallet').classList.remove('coin-pulse');
   $('over').hidden=true;$('over').classList.remove('enter');
   $('intro').classList.remove('fading');stage.classList.remove('near-roof');
   phase='start';opening=null;hopTime=HOP_MS*.30;acc=0;lastTime=performance.now();
-  session=null;rankData=null;peerTracks.clear();replays?.prepare();reset();
+  session=null;submitted=null;peerTracks.clear();replays?.prepare();reset();
   stage.classList.add('ready');
   for(const id of ['intro','pilot-footer','entry','ready-nav','game-credit'])$(id).hidden=false;
   refreshHome();draw();
@@ -456,7 +606,7 @@ function beginRun(){
   stage.classList.remove('ready');
   $('intro').hidden=true;
   $('intro').classList.remove('fading');
-  session=dropballRank.begin(challenge.day);submitted=null;rankData=null;
+  session=dropballRank.begin(challenge.day);submitted=null;
   peers?.nextRun();replays?.start(snapshot(),playerName);
   if(fair)analytics('challenge_start',{skin:prog.equippedSkin});
   $('abilities').hidden=!smashEnabled();
@@ -1001,19 +1151,58 @@ function renderCollection(){const grid=$('collection-grid');grid.replaceChildren
 function openCollection(){analytics('collection_open');sfx.resume();$('collection').hidden=false;renderCollection()}
 function records(){const a=read('dropball_local_records_v1',[]);return Array.isArray(a)?a.filter(x=>Number.isFinite(x.score)&&Number.isFinite(x.at)):[]}
 function addRecord(score){write('dropball_local_records_v1',[{score,at:Date.now()},...records()].slice(0,500))}
-function confetti(){const layer=$($('ranking').hidden?'coin-doobers':'rank-confetti');for(let i=0;i<76;i++){const e=document.createElement('i');e.className='rank-confetti-piece';e.style.left=rand(3,97)+'%';e.style.top=rand(15,145)+'px';e.style.background=['#111','#FFCF27','#E8212E','#53B5F9'][i%4];e.style.setProperty('--dx',rand(-58,58)+'px');e.style.setProperty('--dy',rand(-85,-15)+'px');e.style.setProperty('--fall',rand(350,555)+'px');e.style.setProperty('--spin',rand(-450,450)+'deg');layer.append(e);setTimeout(()=>e.remove(),1100)}}
+// Paper Plane's five full-screen bursts, with identical timing and particle physics.
+ function celebrateRank(){
+   if(reducedMotion.matches)return;
+   stage.querySelector('#rank-celebration')?.remove();
+   const layer=document.createElement('canvas');
+   layer.id='rank-celebration';layer.setAttribute('aria-hidden','true');
+   Object.assign(layer.style,{position:'absolute',inset:'0',width:'100%',height:'100%',zIndex:'999',pointerEvents:'none'});
+   stage.append(layer);
+   const c=layer.getContext('2d');if(!c){layer.remove();return;}
+   const w=stage.clientWidth,h=stage.clientHeight,dpr=Math.min(2,window.devicePixelRatio||1);
+   layer.width=Math.round(w*dpr);layer.height=Math.round(h*dpr);c.scale(dpr,dpr);
+   const rand=(a,b)=>a+Math.random()*(b-a),pieces=[],rings=[];
+   const palette=['#FF496C','#FFB52E','#F9D84A','#38C98A','#35A7FF','#7965F2','#F36FC5'];
+   const sources=[[.08,.24],[.92,.35],[.12,.76],[.88,.83],[.5,.48]];
+   sources.forEach(([x,y],j)=>{
+     const delay=j*.13;
+     rings.push({x:x*w,y:y*h,delay});
+     for(let i=0;i<22;i++){
+       const angle=rand(0,Math.PI*2),speed=rand(55,205);
+       pieces.push({x:x*w,y:y*h,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed-65,delay:delay+rand(0,.09),life:rand(1.05,1.85),size:rand(2,5.4),angle:rand(0,Math.PI*2),spin:rand(-7,7),phase:rand(0,6.28),kind:i%3,color:palette[Math.floor(rand(0,palette.length))]});
+     }
+   });
+   let start=null,last=null;
+   function tick(now){
+     if(!layer.isConnected||$('ranking').hidden){layer.remove();return;}
+     if(start===null){start=last=now;}
+     const t=(now-start)/1000,dt=Math.min(.035,(now-last)/1000);last=now;
+     c.clearRect(0,0,w,h);
+     for(const r of rings){const p=(t-r.delay)/.55;if(p<0||p>=1)continue;c.save();c.globalAlpha=.42*Math.pow(1-p,1.4);c.strokeStyle='#111';c.lineWidth=1.3*(1-p*.45);c.beginPath();c.arc(r.x,r.y,8+easeOutCubic(p)*49,0,Math.PI*2);c.stroke();c.restore();}
+     for(const p of pieces){
+       const age=t-p.delay;if(age<0||age>=p.life)continue;
+       p.vx+=(Math.sin(age*9+p.phase)*55-p.vx*1.65)*dt;
+       p.vy+=(125-p.vy*.85)*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.angle+=p.spin*dt;
+       const fade=Math.min(1,age/.045,(p.life-age)/.42),s=p.size*(1-.23*age/p.life);
+       c.save();c.translate(p.x,p.y);c.rotate(p.angle);c.scale(.28+.72*Math.abs(Math.cos(age*6+p.phase)),1);c.globalAlpha=.85*fade;c.fillStyle=p.color;c.strokeStyle=p.color;c.lineWidth=1.15;c.lineCap='round';c.beginPath();
+       if(p.kind===0){c.moveTo(0,-s);c.lineTo(s*.85,s*.65);c.lineTo(-s*.85,s*.65);c.closePath();c.fill();}
+       else if(p.kind===1){c.moveTo(0,-s);c.lineTo(s*.72,0);c.lineTo(0,s);c.lineTo(-s*.72,0);c.closePath();c.stroke();}
+       else{c.moveTo(-s,0);c.lineTo(s,0);c.stroke();}
+       c.restore();
+     }
+     if(t<2.6)requestAnimationFrame(tick);else layer.remove();
+   }
+   requestAnimationFrame(tick);
+ }
 const deathIcons={spikes:'<svg viewBox="0 0 40 24"><path d="M2 20L8 4L14 20ZM14 20L20 4L26 20ZM26 20L32 4L38 20Z" fill="#E8212E" stroke="#111"/></svg>',ceiling:'<svg viewBox="0 0 40 24"><rect x="2" y="2" width="36" height="6" fill="#111"/><path d="M12 12L20 20L28 12" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round"/></svg>'};
 function finish(){if(phase!=='dying')return;phase='gameover';lastResult={score:G.score,coins:runCoins,runCoins,phase:'over',skin:prog.equippedSkin,reason:G.deathReason};const record=completeRun();if(record)sfx.milestone();$('over-score').textContent=fmt(G.score);$('over-best').textContent=fair?'DAILY BEST '+fmt(dailyBest):'BEST '+fmt(best);$('new-best').hidden=!record;$('death-icon').innerHTML=deathIcons[G.deathReason];document.querySelector('.over-title').textContent=({spikes:'SPIKED',ceiling:'ROOFED'})[G.deathReason];$('death-explanation').textContent=({spikes:'Avoid the red spikes.',ceiling:'Keep falling to outrun the ceiling.'})[G.deathReason]||'';if(fair)document.querySelector('.over-title').textContent='DAILY CHALLENGE';
 $('earned').textContent='+'+runCoins;$('earned').hidden=!runCoins;$('share-bonus').hidden=!runCoins;$('share-score').disabled=false;$('over').hidden=false;$('over').classList.remove('enter');void $('over').offsetWidth;[...document.querySelector('.over-inner').children].forEach((e,i)=>e.style.setProperty('--n',i));$('over').classList.add('enter');$('abilities').hidden=true;$('steer-coach').hidden=true;if(!fair)renderShop();
-$('over').scrollTop=0;updateReward();submitScore(lastResult);scoreCard(lastResult);
-if(record){
-  if(!fair){
-    $('rank-record-score').textContent='NEW BEST · '+fmt(G.score);
-    $('rank-record').hidden=false;rankPeriod='all';$('ranking').hidden=false;
-    analytics('leaderboard_open',{phase:'over'});renderRank();
-  }
-  confetti();
-}
+$('over').scrollTop=0;updateReward();scoreCard(lastResult);
+const run={result:lastResult,session,replay:replays?.finish(snapshot()),record};
+session=null;
+if(!fair&&(!playerName||record))openRecord(run);
+else submitted=submitScore(run);
 clearTimeout(finish.earnedTimer);
 if(runCoins){animateEarnings(lastResult);finish.earnedTimer=setTimeout(()=>$('earned').hidden=true,2300);}
 analytics('game_over',{score:G.score,skin:prog.equippedSkin,coins:runCoins,duration_seconds:Math.round(G.runTime/1000),reason:G.deathReason})}
@@ -1117,10 +1306,20 @@ window.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','a','d',' ']
 function clearInput(){keySet.clear();G.pointers.clear();G.steerPointer=null;G.smashLockout=false}
 function pauseGame(){clearInput();if(phase!=='playing'&&phase!=='opening')return;phase='paused';$('pause').hidden=false;sfx.suspend();acc=0}
 function resumeGame(){if(phase!=='paused'||document.hidden)return;clearInput();phase=opening?'opening':'playing';$('pause').hidden=true;lastTime=performance.now();acc=STEP/2;sfx.resume()}
-window.addEventListener('keyup',e=>keySet.delete(e.key));window.addEventListener('blur',pauseGame);window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.repeat){if(!$('pilot-form').hidden)$('pilot-form').hidden=true;else if(!$('ranking').hidden)$('ranking').hidden=true;else if(!$('collection').hidden)$('collection').hidden=true;else if(phase==='playing'||phase==='opening')pauseGame();else if(phase==='paused')resumeGame()}});$('pause').onclick=resumeGame;
-$('start').onclick=start;$('retry').onclick=returnHome;$('ready-collection').onclick=openCollection;$('collection-button').onclick=openCollection;$('close-collection').onclick=()=>$('collection').hidden=true;for(const id of ['ready-ranking','over-ranking','result-rank'])$(id).onclick=()=>{analytics('leaderboard_open');renderRank();$('ranking').hidden=false};$('rank-close').onclick=()=>$('ranking').hidden=true;document.querySelectorAll('[data-period]').forEach(b=>b.onclick=()=>{rankPeriod=b.dataset.period;renderRank()});$('share-score').onclick=share;
-$('collection').addEventListener('click',e=>{if(e.target===$('collection'))$('collection').hidden=true});$('ranking').addEventListener('click',e=>{if(e.target===$('ranking'))$('ranking').hidden=true});
-document.addEventListener('visibilitychange',()=>{clearInput();if(document.hidden){pauseGame();sfx.suspend()}lastTime=performance.now();acc=0});
+window.addEventListener('keyup',e=>keySet.delete(e.key));window.addEventListener('blur',pauseGame);window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.repeat){if(!$('pilot-form').hidden)$('pilot-form').hidden=true;else if(!$('ranking').hidden)closeRanking();else if(!$('collection').hidden)$('collection').hidden=true;else if(phase==='playing'||phase==='opening')pauseGame();else if(phase==='paused')resumeGame()}});$('pause').onclick=resumeGame;
+$('start').onclick=start;$('retry').onclick=returnHome;$('ready-collection').onclick=openCollection;$('collection-button').onclick=openCollection;$('close-collection').onclick=()=>$('collection').hidden=true;
+for(const id of ['ready-ranking','over-ranking','result-rank'])$(id).onclick=()=>{
+  if(recordView)return;
+  rankPeriod='all';$('ranking').hidden=false;analytics('leaderboard_open');renderRank();
+};
+$('rank-close').onclick=closeRanking;
+$('rank-continue').onclick=closeRanking;
+document.querySelectorAll('[data-period]').forEach(b=>b.onclick=()=>{
+  if(!recordView){rankPeriod=b.dataset.period;renderRank();}
+});
+$('share-score').onclick=share;
+$('collection').addEventListener('click',e=>{if(e.target===$('collection'))$('collection').hidden=true});$('ranking').addEventListener('click',e=>{if(e.target===$('ranking'))closeRanking()});
+document.addEventListener('visibilitychange',()=>{clearInput();if(document.hidden){if(phase==='playing'||phase==='opening')pauseGame();else sfx.suspend()}else if(sfx.ctx&&phase!=='paused')sfx.resume();lastTime=performance.now();acc=0});
 
 // Round elapsed time to the nearest physics tick. A few microseconds of
 // display-clock jitter shouldn't alternate a skipped frame and a double step.
@@ -1135,5 +1334,5 @@ function loop(now){const dt=Math.max(0,Math.min(120,now-lastTime));lastTime=now;
     loop.lastHome=now;draw();
   }
 }requestAnimationFrame(loop)}
-reset();resize();home();window.addEventListener('resize',resize);if(window.ResizeObserver)new ResizeObserver(resize).observe(frame);requestAnimationFrame(loop);
+reset();resize();home();restoreRecord();window.addEventListener('resize',resize);if(window.ResizeObserver)new ResizeObserver(resize).observe(frame);requestAnimationFrame(loop);
 })();

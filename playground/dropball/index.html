@@ -10,7 +10,7 @@
 <link rel="canonical" href="https://danielsantalla.com/playground/dropball/">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./style.css?v=8">
+<link rel="stylesheet" href="./style.css?v=9">
 <meta property="og:title" content="Dropball · How far can you fall?">
 <meta property="og:description" content="Slide the platforms and dodge the spikes. Play the daily challenge or chase a new best.">
 <meta property="og:image" content="https://danielsantalla.com/playground/dropball/social.png">
@@ -204,12 +204,10 @@
 </div>
 </div>
 <div id="ranking" hidden role="dialog" aria-modal="true" aria-labelledby="rank-heading">
-<div id="rank-confetti">
-</div>
 <div class="rank-panel">
 <div class="rank-head"><strong id="rank-heading"><svg class="rank-trophy" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M6 3h12v2h4v3a5 5 0 0 1-5.2 5A6 6 0 0 1 13.5 15.8V19H17v3H7v-3h3.5v-3.2A6 6 0 0 1 7.2 13 5 5 0 0 1 2 8V5h4V3ZM4.5 7.5V8a2.5 2.5 0 0 0 2 2.45A8 8 0 0 1 6 7.5H4.5Zm15 0H18a8 8 0 0 1-.5 2.95 2.5 2.5 0 0 0 2-2.45v-.5Z"/></svg><span id="rank-title">LEADERBOARD</span><svg class="rank-trophy" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M6 3h12v2h4v3a5 5 0 0 1-5.2 5A6 6 0 0 1 13.5 15.8V19H17v3H7v-3h3.5v-3.2A6 6 0 0 1 7.2 13 5 5 0 0 1 2 8V5h4V3ZM4.5 7.5V8a2.5 2.5 0 0 0 2 2.45A8 8 0 0 1 6 7.5H4.5Zm15 0H18a8 8 0 0 1-.5 2.95 2.5 2.5 0 0 0 2-2.45v-.5Z"/></svg></strong><button id="rank-close" type="button" aria-label="Close">×</button>
 </div>
-<div id="rank-record" hidden><div id="rank-record-score"></div></div>
+<div id="rank-record" hidden aria-live="polite"><div id="rank-record-score">NEW PERSONAL BEST</div><div id="rank-record-status" hidden></div></div>
 <button id="rank-name" type="button">EDIT NAME</button>
 <div class="rank-tabs" role="group" aria-label="Ranking period">
 <button data-period="day" type="button">TODAY</button>
@@ -224,6 +222,7 @@
 </div>
 <div id="rank-me" hidden>
 </div>
+<form id="rank-name-form" hidden autocomplete="off"><input id="rank-name-input" aria-label="Your public player nickname" type="text" required maxlength="16" placeholder="Your nickname" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"><button id="rank-name-save" type="submit">SAVE NAME</button></form><button id="rank-continue" type="button" hidden>CONTINUE</button>
 </div>
 </div>
 <div id="ui-toast" hidden role="status">
@@ -249,7 +248,7 @@
 </script>
 <script src="./skins.js" defer>
 </script>
-<script src="./game.js?v=12" defer>
+<script src="./game.js?v=13" defer>
 </script>
 </body>
 </html>

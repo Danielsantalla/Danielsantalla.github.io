@@ -214,11 +214,6 @@ button:not(:disabled):active{transform:scale(.96)}
 #purchase-impact{position:absolute;inset:0;width:100%;height:100%;z-index:37;pointer-events:none}
 .coin-doober{position:absolute;left:0;top:0;width:11px;height:11px;border-radius:50%;background:#F2C548;will-change:transform;pointer-events:none}
 .coin-arrival-burst{position:absolute;width:0;height:0;pointer-events:none}
-#rank-confetti{position:absolute;inset:0;z-index:5;overflow:hidden;pointer-events:none}
-.rank-confetti-piece{position:absolute;width:3px;height:6px;opacity:0;pointer-events:none;animation:rank-confetti-flight 1s cubic-bezier(.15,.65,.35,1) both}
-.rank-confetti-piece.is-dot{height:3px;border-radius:50%}
-@keyframes rank-confetti-flight{0%{transform:translate(0,0) rotate(0deg) scale(.5);opacity:0}12%{opacity:1}45%{transform:translate(var(--dx),var(--dy)) rotate(calc(var(--spin) * .45));opacity:1}75%{opacity:1}100%{transform:translate(var(--dx),var(--fall)) rotate(var(--spin));opacity:0}}
-@media(prefers-reduced-motion:reduce){#rank-confetti{display:none}}
 .coin-arrival-burst i{position:absolute;display:block;pointer-events:none}
 .coin-impact-ring{left:-6px;top:-6px;width:12px;height:12px;border:1.5px solid #F2C548;border-radius:50%;animation:coin-impact-ring .32s ease-out both}
 .coin-impact-flash{left:-5px;top:-5px;width:10px;height:10px;background:#F2C548;border-radius:50%;animation:coin-impact-flash .22s ease-out both}

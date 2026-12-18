@@ -1,7 +1,7 @@
 const vm=require("node:vm"),fs=require("node:fs"),assert=require("node:assert/strict"),{createCanvas,Path2D}=require('@napi-rs/canvas');
 const src=f=>fs.readFileSync('playground/dropball/'+f,'utf8');
-function device(search=''){
- const nodes={},requests=[],events={},store=new Map();
+function device(search='',saved=[]){
+ const nodes={},requests=[],events={},store=new Map(saved);
  class Node{
    constructor(id){
     this.id=id;this.dataset={};this.style={setProperty(){}};this.classList={add(){},toggle(){},remove(){}};this.children=[];this.clientWidth=319;this.clientHeight=567;
@@ -16,6 +16,9 @@ function device(search=''){
    querySelectorAll(){return []}
    getBoundingClientRect(){return {width:319,left:0,top:0,height:567,right:319}}
    replaceChildren(...items){this.children=items}
+   blur(){}
+   setCustomValidity(value){this.error=value}
+   reportValidity(){}
    remove(){}
  }
  const get=id=>nodes[id]??=new Node(id);
@@ -25,7 +28,7 @@ function device(search=''){
  getElementById:get,querySelector:get,querySelectorAll:()=>[],createElement:tag=>tag==='canvas'?canvas():new Node(),addEventListener(){}},
  requestAnimationFrame(){},setTimeout(){},clearTimeout(){},setInterval(){},navigator:{clipboard:{writeText:async s=>{env.shareText=s}}},
  location:{hostname:'raw.githack.com',href:'https://raw.githack.com/test/index.html'+search,search},
- localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},fetch:async(url,opt)=>{assert(url.endsWith('/dropball-v1'));const body=JSON.parse(opt.body);requests.push(body);return {ok:true,json:async()=>body.action==='replays'?[]:body.action==='rank'?{top:[{name:'Test',score:10,rank:1,you:true}],me:{rank:1,you:true}}:{ok:true}}},addEventListener(){},HTMLButtonElement:Node};
+ localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},fetch:async(url,opt)=>{assert(url.endsWith('/dropball-v1'));const body=JSON.parse(opt.body);requests.push(body);return {ok:true,json:async()=>body.action==='replays'?[]:body.action==='rank'?{top:[{name:'Test',score:10,rank:1,you:true}],me:{rank:1,you:true}}:{ok:true}}},addEventListener(){},HTMLButtonElement:Node};
  env.window=env;vm.createContext(env);
  const run=code=>vm.runInContext(code,env);
  for(const f of ['ranking','challenge','ghosts','skins','game']){
@@ -54,7 +57,14 @@ function device(search=''){
    assert.equal(ui.get('rank-title').textContent,'OFFLINE · MY SCORES');
    assert.equal(ui.get('rank-heading').textContent,undefined);
  }
- const {test,get,events,store,requests}=device();
+ // Never post under an automatic nickname. A pending result survives refresh.
+ const flush=()=>new Promise(resolve=>setImmediate(resolve));
+ const submitName=(ui,name)=>{
+   const field=ui.get('rank-name-input');
+   field.value=name;field.oninput({target:field});
+   ui.get('rank-name-form').onsubmit({preventDefault(){}});
+ };
+ const fresh=device(),{test,get,events,store,requests}=fresh;
  test('draw()');test('openCollection()');assert.equal(get('collection-grid').children.length,100);
  assert.equal(test('new Set(SKINS.map(s=>s.id)).size'),100);
  test('SKINS.forEach(s=>preview(s.id))');
@@ -65,7 +75,33 @@ function device(search=''){
  test('pauseGame();resumeGame()');
  test("for(let i=0;i<5000&&phase!=='gameover';i++){update();if(i%6===0){networkFrame(i*16,96);draw()}}");
  assert.equal(test('phase'),'gameover');
- await new Promise(r=>setImmediate(r));console.log(requests.map(r=>[r.action,r.score,r.replay?.frames.length]));
+ await flush();
+ assert(!get('ranking').hidden&&!get('rank-name-form').hidden&&get('rank-close').hidden);
+ assert(!requests.some(a=>a.action==='finish'));
+ test('closeRanking();returnHome()');
+ assert(!get('ranking').hidden&&test("phase==='gameover'"));
+ submitName(fresh,'    !!!');
+ assert(get('rank-name-input').error&&!get('rank-name-form').hidden);
+ const restored=device('',store);
+ assert(!restored.get('rank-name-form').hidden&&!restored.get('ranking').hidden);
+ restored.test('dropballRank.finish=()=>Promise.reject(Error("offline"))');
+ submitName(restored,'Test');await flush();
+ assert(!restored.get('rank-continue').disabled);
+ restored.get('rank-continue').onclick();
+ assert(restored.get('ranking').hidden&&restored.test("phase==='start'"));
+ submitName(fresh,'  Dani  ');submitName(fresh,'Other');await flush();
+ assert.equal(requests.filter(r=>r.action==='finish').length,1);
+ assert.equal(requests.find(r=>r.action==='finish').name,'Dani');
+ assert.equal(store.get('dropball-pilot-name-v1'),'Dani');
+ assert(!store.has('dropball-pending-name-v1'));
+ assert(!get('rank-continue').disabled&&get('rank-name-form').hidden);
+ get('rank-continue').onclick();
+ assert(get('ranking').hidden);
+ const again=device('',store);
+ assert(again.get('ranking').hidden&&again.test("playerName==='Dani'"));
+ again.test("start();G.score=best+1;hurt('ceiling');finish()");await flush();
+ assert(!again.get('ranking').hidden&&again.get('rank-name-form').hidden);
+ assert.equal(again.requests.filter(r=>r.action==='finish').length,1);
  assert.equal(get("result-rank").textContent,'GLOBAL RANK #1');
  test('prog.wallet=5000;renderShop()');const buyMagnet=get('upgrades').children[0].children.at(-1);
  get('ranking').hidden=true;
@@ -92,6 +128,20 @@ function device(search=''){
  }
  assert.equal(test('prog.wallet'),15);
  assert.equal(test('loadShareQuota(Date.now()+86400001).count'),0);
+ // Restore interrupted audio, tolerate denied resumes, and rebuild a closed graph.
+ const audio=device('',[['dropball_sound_v1','false']]);
+ const calls=[];
+ audio.env.AudioContext=class{
+   constructor(){this.state='interrupted';this.sampleRate=8000;calls.push('create')}
+   createDynamicsCompressor(){return {connect(){}}}
+   createGain(){return {gain:{},connect(){}}}
+   createBuffer(){return {getChannelData:()=>new Float32Array(8000)}}
+   createBufferSource(){return {connect(){},start(){calls.push('prime')}}}
+   resume(){calls.push('resume');return Promise.reject(Error('gesture required'))}
+ };
+ audio.test("sfx.unlock();sfx.ctx.state='closed';sfx.unlock()");
+ await flush();
+ assert.deepEqual(calls,['create','resume','prime','create','resume','prime']);
  const daily=device('?mode=challenge&day=2026-12-12&target=0&course=v1');
  const d=daily.test;
  d("prog.extraLifeLevel=5;prog.fastFallUnlocked=true;start();draw()");
@@ -263,6 +313,10 @@ function device(search=''){
    const stage=device('?mode=daily&course=v1&day='+day);
    assert(stage.test("G.rows.every(r=>!r.coins.length&&validateRow(r,(r.index+1)%7===0))"));
  }
+ // The backend limit must cover a continuous Overdrive in either mode.
+ const schema=fs.readFileSync('supabase/dropball/schema.sql','utf8');
+ const rate=Number(schema.match(/pts>ceil\(elapsed\*(\d+)\)/)?.[1]);
+ assert(rate===Math.ceil(d('60*physics.overdriveClamp/spacing')));
  // Drive real input, including the finger staying down through the release.
  for(const query of ['', '?mode=daily&course=v1&day=2026-12-12']){
    const {test:x,events,get,requests}=device(query);
@@ -302,6 +356,12 @@ function device(search=''){
    events.canvaspointerup(point(100));
    x('hurt("ceiling",null);for(let i=0;i<32;i++)update()');
    assert.equal(x('phase'),'gameover');
+   if(!query){
+     assert(!get('rank-name-form').hidden&&x('G.score===0'));
+     x('reducedMotion.matches=true');
+     submitName({get},'Zero');await flush();get('rank-continue').onclick();
+     x('reducedMotion.matches=false');
+   }
    get('retry').onclick();
    assert(x('phase==="start"&&!opening&&!G.gateExit&&!G.score&&!G.runTime&&!fastFall()'));
    for(const id of ['intro','pilot-footer','entry','ready-nav','game-credit'])assert.equal(get(id).hidden,false);
