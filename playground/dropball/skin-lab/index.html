@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#fffdf8">
+<title>Dropball | Selector de skins</title>
+<style>
+:root{--ink:#151515;--muted:#73716d;--line:#dad8d3;--paper:#fffdfa;--green:#24744b;--red:#c3343f;--yellow:#f5c647;--pale:#f2f0ea}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper);font:14px/1.45 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:40px;background:white;border:1px solid var(--line);border-radius:8px;font-weight:700}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #3275d1;outline-offset:2px}
+button:active:not(:disabled){transform:translateY(1px)}
+.wrap{width:min(1120px,100%);margin:auto;padding:24px clamp(14px,4vw,44px)}
+header{background:radial-gradient(circle,#dedbd1 1.1px,transparent 1.3px) 0 0/24px 24px;border-bottom:1px solid var(--line)}
+.hero{display:flex;align-items:center;justify-content:space-between;gap:24px;padding-top:12px;padding-bottom:16px}
+.brand{font-size:12px;letter-spacing:.16em;text-transform:uppercase;font-weight:900}
+h1{font-size:clamp(34px,6.2vw,66px);font-weight:950;letter-spacing:-.065em;line-height:.95;margin:8px 0 12px}
+.subtitle{margin:0;max-width:580px;color:#514e48;font-size:14px}
+.hero-skins{display:flex;gap:7px;flex-shrink:0}
+.hero-skins canvas{width:70px;height:70px}
+.hero-skins canvas:nth-child(2){transform:translateY(-14px)}
+.controls{position:sticky;top:0;z-index:9;background:rgba(255,253,250,.98);border-bottom:1px solid var(--line)}
+.controls .wrap{padding-top:12px;padding-bottom:10px}
+.topline{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.progress{flex:1;max-width:460px}
+.progress-line{display:flex;align-items:center;justify-content:space-between;font-weight:800;gap:12px;font-variant-numeric:tabular-nums}
+.progress-line small{font-size:12px;color:var(--muted);font-weight:600;white-space:nowrap}
+.meter{height:6px;border-radius:10px;background:#e6e2d8;display:flex;overflow:hidden;margin-top:6px}
+#yes-bar{background:#23794d}#no-bar{background:#b83f43}
+.primary{background:var(--ink);color:white;border:1px solid var(--ink);padding:0 17px}
+.secondary{padding:0 12px}
+.filter-row{display:flex;flex-wrap:wrap;align-items:center;gap:9px}
+.segmented{display:flex;gap:3px;border:1px solid var(--line);padding:3px;border-radius:9px;background:var(--pale)}
+.segmented button{border:0;min-height:33px;border-radius:6px;background:transparent;padding:0 10px;color:#67645e;white-space:nowrap;font-size:12px}
+.segmented button[aria-pressed=true]{background:var(--ink);color:white}
+.search{position:relative;flex:1;min-width:140px}
+.search input{width:100%;padding:9px 10px 9px 32px;border:1px solid var(--line);border-radius:8px;background:#fff;height:41px}
+.search::before{content:'⌕';position:absolute;font-size:24px;left:10px;top:3px;color:var(--muted)}
+select{max-width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 24px 9px 10px;background:#fff;height:41px;font-weight:650}
+#storage-message{color:var(--red);font-size:12px;margin:3px 0 0}
+main.wrap{padding-top:18px}
+.section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 11px}
+.section-head h2{font-size:20px;letter-spacing:-.04em;margin:0;font-weight:850}
+.section-head small{color:var(--muted);font-size:12px}
+.section:not(:first-child){margin-top:33px}
+.skins{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:11px}
+.skin{min-width:0;border:1px solid var(--line);background:#fff;border-radius:10px;overflow:hidden;position:relative;transition:border-color .16s,background .16s}
+.skin[data-choice=yes]{border-color:#6d9d7c;background:#f5fbf6}
+.skin[data-choice=no]{border-color:#d8b1b1;background:#fdf7f6}
+.skin-top{padding:9px 10px 0;display:flex;justify-content:space-between;align-items:center;font-size:11px;height:27px}
+.skin-top span:first-child{font-weight:650;color:#85827c;font-variant-numeric:tabular-nums}
+.state{font-weight:750;text-align:right;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.025em}
+.skin[data-choice=yes] .state{color:var(--green)}
+.skin[data-choice=no] .state{color:var(--red)}
+.art{display:grid;place-items:center;height:106px;position:relative;background:radial-gradient(circle,#efede6 1px,transparent 1.2px) center/18px 18px;margin:2px 10px 0;border-radius:6px}
+.art .large{width:94px;height:94px}
+.art .mini{position:absolute;right:5px;bottom:4px;width:19px;height:19px}
+.skin-name{font-size:13px;font-weight:800;margin:7px 10px 8px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;letter-spacing:-.02em}
+.actions{display:flex;gap:5px;padding:0 8px 8px}
+.actions button{min-width:0;flex:1;font-size:12px;min-height:38px;color:#57534e;border:1px solid #dedad3}
+.actions button[data-v=yes][aria-pressed=true]{background:#24744b;color:white;border-color:#24744b}
+.actions button[data-v=no][aria-pressed=true]{background:#b43c41;color:white;border-color:#b43c41}
+.actions button:hover{border-color:#777}
+.empty{text-align:center;color:var(--muted);padding:48px 10px}
+footer{border-top:1px solid var(--line);padding:14px 0;color:var(--muted);font-size:12px}
+dialog{padding:0;border:1px solid var(--ink);border-radius:14px;width:min(470px,calc(100% - 24px));max-height:88dvh;color:var(--ink);box-shadow:0 14px 56px #0003}
+dialog::backdrop{background:#17171785}
+.dialog-body{padding:21px}
+.dialog-heading{display:flex;align-items:center;justify-content:space-between;gap:20px}
+.dialog-heading h2{font-size:23px;letter-spacing:-.04em;margin:0}.dialog-heading button{border:0;font-size:24px;width:36px;min-width:36px}
+.dialog-body p{margin:12px 0;color:#64615b}
+textarea{width:100%;height:128px;resize:vertical;border:1px solid var(--line);border-radius:8px;background:#f7f6f2;padding:10px;font:12px/1.5 ui-monospace,monospace;user-select:text}
+.dialog-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.dialog-actions button:first-child{grid-column:1/-1}
+.toast{min-height:20px;color:var(--green);font-size:12px;margin-top:8px}
+@media(max-width:900px){.skins{grid-template-columns:repeat(4,minmax(0,1fr))}.hero-skins canvas{width:56px;height:56px}}
+@media(max-width:620px){.wrap{padding-left:14px;padding-right:14px}.hero{gap:12px;padding-top:2px;padding-bottom:8px}.hero-skins canvas{width:46px;height:46px}.hero-skins canvas:nth-child(1){display:none}.hero-skins{gap:3px}.subtitle{font-size:12px}.brand{font-size:10px}.topline{gap:9px}.topline .primary{font-size:12px;padding:0 10px;min-height:39px}.filter-row{gap:6px}.segmented{width:100%;justify-content:space-between}.segmented button{flex:1;padding:0 5px;font-size:12px}.search{min-width:95px}.filter-row select{max-width:49%;font-size:12px}.skins{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.section-head h2{font-size:19px}.art{height:98px}.art .large{width:86px;height:86px}.skin-name{font-size:13px}.actions button{min-height:41px}.progress-line small{font-size:11px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap hero"><div><div class="brand">Dropball / Skin lab</div><h1>Elige las skins.</h1><p class="subtitle">200 propuestas dibujadas para el juego. Marca Sí o No en cada una. El círculo pequeño muestra cómo se lee durante la partida.</p></div><div class="hero-skins" aria-hidden="true"></div></div></header>
+<section class="controls" aria-label="Selección y filtros"><div class="wrap">
+<div class="topline"><div class="progress"><div class="progress-line"><span id="count">0 de 200</span><small id="summary" aria-live="polite">0 sí · 0 no</small></div><div class="meter" role="progressbar" aria-label="Skins revisadas" aria-valuemin="0" aria-valuemax="200" aria-valuenow="0"><div id="yes-bar"></div><div id="no-bar"></div></div></div><button class="primary" id="export">Compartir selección</button></div>
+<div class="filter-row"><div class="segmented" role="group" aria-label="Filtrar por decisión"><button data-filter="all" aria-pressed="true">Todas</button><button data-filter="pending" aria-pressed="false">Pendientes</button><button data-filter="yes" aria-pressed="false">Sí</button><button data-filter="no" aria-pressed="false">No</button></div>
+<label class="search"><input type="search" id="query" placeholder="Buscar skin o número" aria-label="Buscar skin o número"></label>
+<select id="category" aria-label="Filtrar por categoría"><option value="">Todas las categorías</option></select></div>
+<p id="storage-message" hidden>El navegador no permite guardar. Comparte tu selección antes de cerrar.</p>
+</div></section>
+<main class="wrap" id="gallery"></main>
+<footer><div class="wrap">Tu selección se guarda en este navegador. Puedes cambiar de opinión en cualquier momento tocando de nuevo Sí o No.</div></footer>
+<dialog id="share"><div class="dialog-body"><div class="dialog-heading"><h2>Tu selección</h2><button type="button" id="close-share" aria-label="Cerrar">×</button></div><p id="share-summary"></p><p>Copia el enlace y pégalo en nuestro chat. Incluye las aprobadas y descartadas para que pueda incorporar únicamente las que elegiste.</p><textarea id="share-url" readonly aria-label="Enlace con tu selección"></textarea><div class="dialog-actions"><button class="primary" id="copy">Copiar enlace</button><button class="secondary" id="copy-list">Copiar lista</button><button class="secondary" id="download">Guardar JSON</button></div><div class="toast" id="feedback" role="status"></div></div></dialog>
+<script src="./art.js?v=1"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),storageKey='dropball-skin-lab-v1';
+let decisions={},filter='all';
+const IDs=new Set(CANDIDATES.map(x=>x.id));
+function valid(data){return Object.fromEntries(Object.entries(data||{}).filter(([k,v])=>IDs.has(k)&&['yes','no'].includes(v)))}
+function readHash(){const match=location.hash.match(/^#selection=([yn-]{200})$/);if(!match)return null;return Object.fromEntries(CANDIDATES.flatMap((s,i)=>match[1][i]==='-'?[]:[[s.id,match[1][i]==='y'?'yes':'no']]))}
+try{decisions=valid(JSON.parse(localStorage.getItem(storageKey)||'{}'))}catch{$('storage-message').hidden=false}
+const imported=readHash();if(imported){decisions=imported;persist();history.replaceState(null,'',location.pathname+location.search)}
+function persist(){try{localStorage.setItem(storageKey,JSON.stringify(decisions))}catch{$('storage-message').hidden=false}}
+const categories=[...new Set(CANDIDATES.map(s=>s.category))];
+for(const name of categories){let opt=document.createElement('option');opt.value=opt.textContent=name;$('category').append(opt)}
+const cvs=(size,r,skin,cls)=>{let canvas=document.createElement('canvas'),d=Math.min(window.devicePixelRatio||1,2);canvas.width=canvas.height=Math.round(size*d);canvas.className=cls||'';const ctx=canvas.getContext('2d');ctx.scale(d,d);drawCandidate(ctx,skin,size/2,size/2,r);return canvas};
+for(const i of [18,38,148])document.querySelector('.hero-skins').append(cvs(70,32,CANDIDATES[i]));
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const cards=new Map(),sections=new Map();
+for(const category of categories){
+ const section=document.createElement('section');section.className='section';
+ const head=document.createElement('div');head.className='section-head';
+ const h=document.createElement('h2'),qty=document.createElement('small');h.textContent=category;head.append(h,qty);
+ const grid=document.createElement('div');grid.className='skins';section.append(head,grid);$('gallery').append(section);sections.set(category,{section,qty,grid});
+ for(const s of CANDIDATES.filter(s=>s.category===category)){
+  const el=document.createElement('article');el.className='skin';el.dataset.id=s.id;
+  const top=document.createElement('div');top.className='skin-top';const num=document.createElement('span'),state=document.createElement('span');num.textContent='#'+String(s.number).padStart(3,'0');state.className='state';top.append(num,state);
+  const art=document.createElement('div');art.className='art';art.append(cvs(94,43,s,'large'),cvs(19,8.5,s,'mini'));
+  const title=document.createElement('h3');title.className='skin-name';title.textContent=s.name;title.title=s.name;
+  const actions=document.createElement('div');actions.className='actions';
+  const buttons={};
+  for(const [v,label] of [['yes','✓ Sí'],['no','× No']]){
+   const b=document.createElement('button');b.type='button';b.dataset.v=v;b.textContent=label;b.setAttribute('aria-label',(v==='yes'?'Aprobar ':'Descartar ')+s.name);b.addEventListener('click',()=>choose(s,v));actions.append(b);buttons[v]=b;
+  }
+  el.append(top,art,title,actions);grid.append(el);cards.set(s.id,{el,state,buttons});
+ }
+}
+const empty=document.createElement('p');empty.className='empty';empty.textContent='No hay skins con este filtro.';$('gallery').append(empty);
+function renderCard(s){
+ const {el,state,buttons}=cards.get(s.id);const choice=decisions[s.id]||'pending';
+ el.dataset.choice=choice;state.textContent={yes:'Aprobada',no:'Descartada',pending:'Pendiente'}[choice];
+ for(const v of ['yes','no'])buttons[v].setAttribute('aria-pressed',String(choice===v));
+}
+function stats(){
+ const yes=Object.values(decisions).filter(v=>v==='yes').length,no=Object.values(decisions).filter(v=>v==='no').length;
+ return {yes,no,pending:CANDIDATES.length-yes-no}
+}
+function counts(){const {yes,no}=stats();$('count').textContent=(yes+no)+' de 200';$('summary').textContent=yes+' sí · '+no+' no';$('yes-bar').style.width=yes/2+'%';$('no-bar').style.width=no/2+'%';document.querySelector('.meter').setAttribute('aria-valuenow',yes+no)}
+function matches(s){const q=norm($('query').value.trim());const key=norm(s.name+' '+s.category+' '+s.id+' '+s.number);return (!$('category').value||s.category===$('category').value)&&(!q||key.includes(q))&&(filter==='all'||(decisions[s.id]||'pending')===filter)}
+function applyFilters(){let total=0;for(const [name,{section,qty}] of sections){let n=0;for(const s of CANDIDATES.filter(s=>s.category===name)){const show=matches(s);cards.get(s.id).el.hidden=!show;if(show)n++}section.hidden=!n;qty.textContent=n+' de 20';total+=n}empty.hidden=!!total}
+function choose(s,v){if(decisions[s.id]===v)delete decisions[s.id];else decisions[s.id]=v;persist();renderCard(s);counts();applyFilters()}
+for(const b of document.querySelectorAll('[data-filter]'))b.onclick=()=>{filter=b.dataset.filter;for(const el of document.querySelectorAll('[data-filter]'))el.setAttribute('aria-pressed',String(el===b));applyFilters()}
+$('query').oninput=applyFilters;$('category').onchange=applyFilters;
+function payload(){return {version:1,catalog:'dropball-200-v1',approved:CANDIDATES.filter(s=>decisions[s.id]==='yes').map(({id,name})=>({id,name})),rejected:CANDIDATES.filter(s=>decisions[s.id]==='no').map(({id,name})=>({id,name})),pending:stats().pending}}
+function shareUrl(){return location.origin+location.pathname+'#selection='+CANDIDATES.map(s=>({yes:'y',no:'n'}[decisions[s.id]]||'-')).join('')}
+async function copy(value){try{await navigator.clipboard.writeText(value);$('feedback').textContent='Copiado. Ya puedes pegarlo en el chat.'}catch{$('share-url').value=value;$('share-url').focus();$('share-url').select();$('feedback').textContent='Selecciona y copia el texto.'}}
+$('export').onclick=()=>{const s=stats();$('share-summary').textContent=s.yes+' aprobadas · '+s.no+' descartadas · '+s.pending+' pendientes';$('share-url').value=shareUrl();$('feedback').textContent='';$('share').showModal()};
+$('close-share').onclick=()=>$('share').close();
+$('copy').onclick=()=>copy(shareUrl());
+$('copy-list').onclick=()=>{const p=payload();copy('Dropball · Selección v1\nSí ('+p.approved.length+'): '+p.approved.map(s=>s.id+' '+s.name).join(', ')+'\nNo ('+p.rejected.length+'): '+p.rejected.map(s=>s.id+' '+s.name).join(', ')+'\nPendientes: '+p.pending)};
+$('download').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(payload(),null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='dropball-seleccion.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+CANDIDATES.forEach(renderCard);counts();applyFilters();
+</script>
+</body>
+</html>
