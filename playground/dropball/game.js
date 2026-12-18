@@ -726,7 +726,9 @@ function gateGap(ms){
 function paintGateHalf(c){
   c.fillStyle='#111';c.fillRect(0,0,49,7);
   c.fillStyle='#fff';c.fillRect(0,1.6,47.4,3.8);
-  // The starter platform uses the same plain white material as normal rows.
+  c.strokeStyle='#111';c.lineWidth=1.2;c.beginPath();
+  for(let x=2;x<46;x+=5){c.moveTo(x,5.5);c.lineTo(x+3,2.5)}
+  c.stroke();
 }
 function drawGate(y,ms){
   const gap=gateGap(ms);
@@ -1338,7 +1340,7 @@ function drawBall(b=G,x=CX,cameraY=ceilingY(),skin=prog.equippedSkin,fatal=phase
 const floorTextureCache=new WeakMap();
 function releaseFloorTexture(row){floorTextureCache.get(row)?.canvas.close?.();floorTextureCache.delete(row);}
 function validFloorTexture(row,cached=floorTextureCache.get(row)){
-  return cached&&cached.w===canvas.width&&cached.h===canvas.height&&cached.segments===row.segments&&cached.spikes===row.spikes&&cached.removed===!!row.removed&&cached.dir===row.dir;
+  return cached&&cached.w===canvas.width&&cached.h===canvas.height&&cached.segments===row.segments&&cached.spikes===row.spikes&&cached.removed===!!row.removed;
 }
 function warmLaunchTextures(){
   // At most one small strip per menu frame, not a series of canvas uploads
@@ -1356,7 +1358,7 @@ function reuseLaunchTextures(previous){
   const fresh=new Map(G.rows.map(row=>[row.index,row]));
   for(const row of previous){
     const cached=floorTextureCache.get(row),next=fresh.get(row.index);
-    if(next&&validFloorTexture(row,cached)&&cached.removed===!!next.removed&&cached.dir===next.dir&&
+    if(next&&validFloorTexture(row,cached)&&cached.removed===!!next.removed&&
       JSON.stringify(next.segments)===JSON.stringify(row.segments)&&
       JSON.stringify(next.spikes)===JSON.stringify(row.spikes)){
       floorTextureCache.delete(row);
@@ -1401,19 +1403,14 @@ function floorTexture(row){
   for(const seg of row.segments){
     const start=seg.x0,span=seg.x1-start;if(span<=0||(row.removed&&!seg.dangerous))continue;
     x.fillStyle=seg.dangerous?'#000':'#fff';x.fillRect(start,0,span,rowH);
-    // Reserve the original floor artwork for inverted steering; normal
-    // floors use the same shapes and fills with no hatching.
-    if(row.dir===-1){
-      x.save();x.beginPath();x.rect(start+1,1,Math.max(0,span-2),rowH-2);x.clip();
-      x.strokeStyle=seg.dangerous?'#fff':'#000';x.lineWidth=1.5*U;x.beginPath();
-      const pitch=(seg.dangerous?17:6)*U;
-      for(let a=start-6;a<start+span+6;a+=pitch){
-        if(seg.dangerous){x.moveTo(a,rowH*.64);x.lineTo(a+6*U,rowH*.38);}
-        else{x.moveTo(a,rowH-U);x.lineTo(a+4*U,rowH-5*U);}
-      }
-      x.stroke();x.restore();
+    x.save();x.beginPath();x.rect(start+1,1,Math.max(0,span-2),rowH-2);x.clip();
+    x.strokeStyle=seg.dangerous?'#fff':'#000';x.lineWidth=1.5*U;x.beginPath();
+    const pitch=(seg.dangerous?17:6)*U;
+    for(let a=start-6;a<start+span+6;a+=pitch){
+      if(seg.dangerous){x.moveTo(a,rowH*.64);x.lineTo(a+6*U,rowH*.38);}
+      else{x.moveTo(a,rowH-U);x.lineTo(a+4*U,rowH-5*U);}
     }
-    x.strokeStyle='#000';x.lineWidth=2*U;x.strokeRect(start,0,span,rowH);
+    x.stroke();x.restore();x.strokeStyle='#000';x.lineWidth=2*U;x.strokeRect(start,0,span,rowH);
   }
   x.fillStyle='#E8212E';x.strokeStyle='#111';x.lineWidth=1;
   x.beginPath();
@@ -1422,7 +1419,7 @@ function floorTexture(row){
   }
   x.fill();x.stroke();
   const bitmap=freezeTexture(c);
-  floorTextureCache.set(row,{w,h,canvas:bitmap,segments:row.segments,spikes:row.spikes,removed:!!row.removed,dir:row.dir});
+  floorTextureCache.set(row,{w,h,canvas:bitmap,segments:row.segments,spikes:row.spikes,removed:!!row.removed});
   return bitmap;
 }
 function drawFloor(row,off,sy,shakeX,shakeY,shift=0){

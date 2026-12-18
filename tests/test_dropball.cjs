@@ -335,7 +335,7 @@ function device(search='',saved=[]){
    r('G.rows.forEach(row=>{row.segments=[];row.spikes=[]});for(let i=0;i<6;i++)update();draw()');
    assert(r('G.trail.length<=14&&G.trail.length>0&&ballScale().x===.9&&ballScale().y===1.2'));
  }
- // Independently encode inverted drag and breakable/metal material.
+ // Preserve original floor art in both directions; only white material breaks.
  // Inspect actual cached canvas pixels instead of just the row flags.
  const materials=device().test;
  const tiles=JSON.parse(materials(`(()=>{start();const row=G.rows[0];
@@ -350,17 +350,16 @@ function device(search='',saved=[]){
        }return {dark,light,clear};
      });
    };
-   const normal=measure();row.dir=-1;const inverted=measure();
+   const normal=measure();row.dir=-1;releaseFloorTexture(row);const inverted=measure();
    G.frags=[];G.ballY=row.y+rowH+R-1;G.ballVy=5;G.beltOffset=0;
    update();const after=measure();draw();
    return JSON.stringify({normal,inverted,after,score:G.score,removed:row.removed,
      fragments:G.frags.length,allWhite:G.frags.every(f=>!f.dangerous),
      scored:row.scored,drift:rowOffset(row,32),expected:shaftW-32});
  })()`));
- assert(tiles.normal[0].dark===0&&tiles.normal[0].light>40);
- assert(tiles.normal[1].light===0&&tiles.normal[1].dark>40);
- assert(tiles.inverted[0].dark>0&&tiles.inverted[0].light>40);
- assert(tiles.inverted[1].light>0&&tiles.inverted[1].dark>40);
+ assert(tiles.normal[0].dark>0&&tiles.normal[0].light>40);
+ assert(tiles.normal[1].light>0&&tiles.normal[1].dark>40);
+ assert.deepEqual(tiles.inverted,tiles.normal);
  assert(tiles.after[0].clear>40);
  assert.deepEqual(tiles.after[1],tiles.inverted[1]);
  assert(tiles.removed&&tiles.scored&&tiles.score===1&&tiles.allWhite&&tiles.fragments>=6);
