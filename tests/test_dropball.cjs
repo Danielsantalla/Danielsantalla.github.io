@@ -68,6 +68,22 @@ function device(search='',saved=[]){
  test('draw()');test('openCollection()');assert.equal(get('collection-grid').children.length,101);
  assert.equal(test('new Set(SKINS.map(s=>s.id)).size'),101);
  test('SKINS.forEach(s=>preview(s.id))');
+ // Reverse controls may start after 40 cleared rows only. Keep existing
+ // seeded archetypes, collision shapes and rest floors independent of this gate.
+ for(const [query,seeds] of [
+   ['', [17391,48127,92653]],
+   ['?mode=daily&course=v1&day=2026-12-12',[20701,45813,98129,124920]]
+ ]){
+   const {test:gen}=device(query);
+   for(const initial of seeds){
+     const dirs=JSON.parse(gen(`(()=>{seed=${initial};nextCoinId=1;let rows=[];
+       while(rows.length<150)rows.push(...generateGroup(FIRST_ROW+rows.length*spacing,rows.length));
+       return JSON.stringify(rows.map(r=>r.dir));})()`));
+     assert(dirs.slice(0,40).every(dir=>dir===1));
+     assert(dirs.slice(40).includes(-1));
+     assert(dirs.slice(40).includes(1));
+   }
+ }
  // Exactly the 100 approved designs, plus Classic, with stable IDs.
  const votes='yyyyyyy--yy-yyyy---yy-y-y-yyyyyyy-y---yyyyyyy-yyyyyyy--y-y-yyyy-yy----y--y---yy-yy---------yy-y-----yyyyy-yyy-y---------------yy---yyyyyy-yyyy-y-yy-yy---yyy----y-y-y---------yy-yyyyy-yy------y----y--y';
  const chosen=Array.from(votes,(v,i)=>v==='y'?'dbp-'+String(i+1).padStart(3,'0'):null).filter(Boolean);

@@ -559,6 +559,9 @@ function worldPieces(seg,offset=0){const start=wrap(seg.x0+offset,shaftW),len=se
 const intervals=arr=>arr.flatMap(s=>worldPieces(s,0));
 const inInts=(x,arr)=>arr.some(s=>x>=s.x0&&x<s.x1);
 const bandOf=f=>f<9?0:f<22?1:f<45?2:3;
+// First 40 cleared floors steer normally. Choose the usual randomized group
+// direction afterward, without changing the seeded generation or flipping a row in play.
+const REVERSE_FROM_SCORE=40;
 const gapWidthForBand=b=>[112,92,78,68][b];
 const blackProbForBand=b=>[.05,.18,.30,.40][b];
 let nextCoinId=1;
@@ -570,7 +573,7 @@ let dangerW=segments.filter(s=>s.dangerous).reduce((s,g)=>s+g.x1-g.x0,0),guard=0
 while(dangerW>.45*totalSolid&&guard++<20){const candidates=segments.filter(s=>s.dangerous&&!inInts((s.x0+s.x1)/2,forceBlack));if(!candidates.length)break;const pick=candidates.reduce((a,b)=>b.x1-b.x0>a.x1-a.x0?b:a);pick.dangerous=false;dangerW-=pick.x1-pick.x0}
 const spikes=[],depth=index+1,rest=depth%7===0;
 if(!rest&&depth>=9&&courseRoll()<Math.min(.55,.12+depth*.009)){const cand=segments.filter(s=>s.x1-s.x0>=28&&!inInts((s.x0+s.x1)/2,forceWhite));if(cand.length){const s=cand[Math.floor(courseRoll()*cand.length)],n=depth>=35&&s.x1-s.x0>=44&&courseRoll()<.4?3:2,width=n*10,x0=courseRand(s.x0+2,Math.max(s.x0+2,s.x1-width-2));spikes.push({x0,x1:x0+width,count:n})}}
-const row={id:0,y,segments,spikes,phase:spec.phase,dir:spec.dir,drift:1,scored:false,removed:false,index,coins:[]};if(!validateRow(row,rest))row.spikes=[];return row
+const row={id:0,y,segments,spikes,phase:spec.phase,dir:index<REVERSE_FROM_SCORE?1:spec.dir,drift:1,scored:false,removed:false,index,coins:[]};if(!validateRow(row,rest))row.spikes=[];return row
 }
 function validateRow(row,rest=false){const segs=[...row.segments].sort((a,b)=>a.x0-b.x0);if(!segs.length)return true;for(let i=0;i<segs.length;i++){const n=segs[(i+1)%segs.length];if(n.x0+(i===segs.length-1?shaftW:0)-segs[i].x1>=(rest?100:55))return true}for(const s of segs){if(s.dangerous)continue;let cursor=s.x0;for(const sp of [...row.spikes].sort((a,b)=>a.x0-b.x0)){if(sp.x1<=cursor||sp.x0>=s.x1)continue;if(sp.x0-cursor>=50)return true;cursor=Math.max(cursor,sp.x1)}if(s.x1-cursor>=50)return true}return false}
 function generateCoinsForRow(row){const roll=courseRoll();let count=roll<.10?2+Math.floor(courseRoll()*2):roll<.40?1:0;if(!count)return[];const segs=[...row.segments].sort((a,b)=>a.x0-b.x0);if(!segs.length)return[];const candidates=[];for(let i=0;i<segs.length;i++){const cur=segs[i],nxt=segs[(i+1)%segs.length],gx0=cur.x1,gx1=nxt.x0+(i===segs.length-1?shaftW:0),gw=gx1-gx0;if(gw>=55)candidates.push({center:wrap((gx0+gx1)/2,shaftW),halfWidth:gw/2})}
