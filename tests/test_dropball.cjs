@@ -137,6 +137,47 @@ function device(search='',saved=[]){
  assert(!again.get('ranking').hidden&&again.get('rank-name-form').hidden);
  assert.equal(again.requests.filter(r=>r.action==='finish').length,1);
  assert.equal(get("result-rank").textContent,'GLOBAL RANK #1');
+ // Price progression: keep the entry tier affordable and verify every
+ // purchase charges the new amount without changing existing upgrade levels.
+ const economy=device('',[['dropline_progression_v1',JSON.stringify({wallet:10000,magnetLevel:0,extraLifeLevel:0})]]);
+ economy.test('renderShop()');
+ for(const [index,key,prices] of [[0,'magnetLevel',[25,300,600,1000,1500]],[1,'extraLifeLevel',[50,300,600,1000,1500]]]){
+   const button=economy.get('upgrades').children[index].children.at(-1);
+   for(const [level,price] of prices.entries()){
+     assert.equal(Number(button.dataset.cost),price);
+     const before=economy.test('prog.wallet');
+     button.onclick();
+     assert.equal(economy.test('prog.'+key),level+1);
+     assert.equal(economy.test('prog.wallet'),before-price);
+   }
+   assert.equal(button.dataset.cost,'');
+   assert(button.disabled);
+ }
+ assert.equal(device('',economy.store).test('prog.extraLifeLevel'),5);
+ assert.equal(device('',economy.store).test('prog.magnetLevel'),5);
+ // Magnet keeps the unupgraded pickup radius. Its five levels now total
+ // exactly the old level-one bonus, including the outer attraction range.
+ const mag=device().test;
+ for(let level=0;level<=5;level++)assert(Math.abs(mag('magnetRadius('+level+')')-30*(1+level*.04))<1e-8);
+ assert.equal(mag('magnetRadius(5)'),36);
+ assert(mag("upgrades[0].desc.includes('+4%')&&upgrades[0].desc.includes('+20%')"));
+ for(const level of [0,1,5]){
+   const pulled=mag(`(()=>{prog.magnetLevel=${level};reset();G.ballY=100;const coin={patternX:CX+70,ox:0,oy:0,yOffset:0,collected:false};
+    G.rows=[{y:100,phase:0,dir:1,drift:1,coins:[coin]}];checkCoins(100,100);return coin.ox<0})()`);
+   assert.equal(pulled,level===5);
+ }
+ // All five bursts retain their 22 particles and original physics. Motion
+ // sampled at a specific age is independent of the number of rendered frames.
+ const confettiTest=device().test;
+ assert(confettiTest(`(()=>{const b=makeRankBurst(319,567,()=>.5);
+   if(b.pieces.length!==110||b.rings.length!==5)return false;
+   const p=b.pieces[0],first=rankParticlePose(p,0),last=rankParticlePose(p,p.life);
+   if(first.x!==0||first.y!==0||first.opacity!==0||last.opacity!==0)return false;
+   const dt=.001,t=.8;let vx=p.vx,vy=p.vy,x=0,y=0;
+   for(let i=1;i<=800;i++){vx+=(Math.sin(i*dt*9+p.phase)*55-vx*1.65)*dt;vy+=(125-vy*.85)*dt;x+=vx*dt;y+=vy*dt;}
+   const q=rankParticlePose(p,t);return Math.abs(q.x-x)<.2&&Math.abs(q.y-y)<.2
+ })()`));
+
  test('prog.wallet=5000;renderShop()');const buyMagnet=get('upgrades').children[0].children.at(-1);
  get('ranking').hidden=true;
  test("reducedMotion.matches=false");
@@ -162,46 +203,69 @@ function device(search='',saved=[]){
  }
  assert.equal(test('prog.wallet'),15);
  assert.equal(test('loadShareQuota(Date.now()+86400001).count'),0);
- // iOS activates on touch release. First resume may reject or stay pending.
+ // Reproduce the reported silent first run: Apple-style mobile gesture rules
+ // where pointerup/touchend alone cannot unlock playback, and resume reports
+ // running before any audio rendering clock has advanced.
  const audio=device('',[['dropball_sound_v1','false']]);
- const calls=[];let permit=false,resolveResume,hold=false;
+ const calls=[];let permit=false,resolveResume,hold=false,mediaReject=false;
  const param=()=>({setValueAtTime(){},exponentialRampToValueAtTime(){}});
  audio.env.AudioContext=class{
    constructor(){this.state='suspended';this.sampleRate=8000;this.currentTime=0;this.destination={};calls.push('create')}
-   createDynamicsCompressor(){return {connect(){}}}
+   createDynamicsCompressor(){return {connect(){},disconnect(){}}}
    createGain(){return {gain:param(),connect(){},disconnect(){}}}
    createBuffer(){return {getChannelData:()=>new Float32Array(8000)}}
    createBufferSource(){return {connect(){},start(){calls.push('prime')},disconnect(){}}}
    createOscillator(){return {frequency:param(),connect(){},start(){calls.push('tone')},stop(){},disconnect(){}}}
-   resume(){calls.push('resume');if(!permit)return Promise.reject(Error('gesture required'));if(hold)return new Promise(r=>{resolveResume=()=>{this.state='running';this.onstatechange?.();r()}});this.state='running';this.onstatechange?.();return Promise.resolve()}
+   createMediaStreamDestination(){return {stream:{getTracks:()=>[]}}}
+   resume(){calls.push('resume');if(!permit)return Promise.reject(Error('gesture required'));if(hold)return new Promise(r=>{resolveResume=()=>{this.state='running';this.onstatechange?.();r()}});this.state='running';this.currentTime+=.02;this.onstatechange?.();return Promise.resolve()}
    suspend(){this.state='suspended';this.onstatechange?.();return Promise.resolve()}
+   close(){this.state='closed';return Promise.resolve()}
  };
+ audio.env.Audio=class{
+   constructor(){this.paused=true;this.currentTime=0}
+   setAttribute(){} remove(){}
+   play(){calls.push('media-play');if(!permit||mediaReject)return Promise.reject(Error('media denied'));this.paused=false;return Promise.resolve()}
+   pause(){this.paused=true}
+ };
+ audio.test('sfx.ios=true');
  audio.events.docpointerdown({isTrusted:true,pointerType:'touch'});
- assert.deepEqual(calls,[]);
- audio.events.canvaspointerdown({pointerId:8,pointerType:'touch',preventDefault(){}});
- assert.equal(audio.test('phase'),'start');
+ audio.events.canvaspointerdown({pointerId:8,pointerType:'touch',preventDefault(){throw Error('home tap should not be canceled')}});
  audio.events.docpointerup({isTrusted:true,pointerType:'touch'});
  audio.events.canvaspointerup({type:'pointerup',pointerId:8,pointerType:'touch'});
+ audio.events.doctouchend({isTrusted:true});
+ assert.deepEqual(calls,[]);
+ assert.equal(audio.test('phase'),'start');
+ // The trusted click from the very same first tap starts native playback.
+ permit=true;hold=true;
+ audio.events.docclick({isTrusted:true,target:audio.get('canvas')});
+ audio.events.canvasclick({isTrusted:true});
  assert.equal(audio.test('phase'),'playing');
+ assert(calls.includes('media-play'));
  assert.equal(calls.filter(x=>x==='tone').length,0);
  assert.equal(audio.test('sfx.pending.length'),1);
- await flush();
- // A second activation in the same tap retries the rejected first unlock.
- permit=true;hold=true;
- audio.events.doctouchend({isTrusted:true});
- assert.equal(calls.filter(x=>x==='tone').length,0);
  resolveResume();await flush();
- assert.equal(calls.filter(x=>x==='tone').length,1);
+ assert.equal(audio.test('sfx.ctx.state'),'running');
+ assert.equal(calls.filter(x=>x==='tone').length,0,'state alone cannot prove audio is rendering');
+ audio.test('sfx.ctx.currentTime=.05;sfx.media.currentTime=.05;sfx.pump()');
+ assert.equal(calls.filter(x=>x==='tone').length,1,'the first launch cue must play before death');
  assert.equal(audio.test('sfx.pending.length'),0);
- assert.equal(audio.test('sfx.ctx.state'),'running');
- // No unbounded resume calls from ordinary SFX and no stale queue on pause.
- hold=false;audio.test("sfx.ctx.state='interrupted';sfx.ctx.onstatechange();sfx.tone(200,.1,'sine',.1)");
- await flush();
- assert.equal(audio.test('sfx.ctx.state'),'running');
+ assert.equal(audio.test('sfx.output'),'media');
+ assert.equal(audio.test('sfx.directOutput'),false);
+ // A second in-run cue plays through the same route, with no second gesture.
+ audio.test("sfx.tone(180,.06,'sine',.22)");
+ assert.equal(calls.filter(x=>x==='tone').length,2);
+ // Restore an interrupted context before the first game ends.
+ hold=false;audio.test("sfx.ctx.state='interrupted';sfx.ctx.onstatechange();sfx.lastRecovery=-Infinity;sfx.pump()");
+ await flush();assert.equal(audio.test('sfx.ctx.state'),'running');
  audio.test("sfx.suspend()");
  assert.equal(audio.test('sfx.pending.length'),0);
- audio.test("sfx.ctx.state='closed';sfx.unlock()");
- await flush();assert.equal(calls.filter(x=>x==='create').length,2);
+ assert.equal(audio.test('sfx.media.paused'),true);
+ // A blocked native output falls back to the direct route, not silence.
+ mediaReject=true;audio.test("sfx.ctx.state='closed';sfx.unlock()");
+ await flush();audio.test('sfx.pump()');
+ assert.equal(calls.filter(x=>x==='create').length,2);
+ assert.equal(audio.test('sfx.output'),'direct');
+ assert.equal(audio.test('sfx.directOutput'),true);
  assert.equal(audio.test('sfx.ctx.state'),'running');
  const daily=device('?mode=challenge&day=2026-12-12&target=0&course=v1');
  const d=daily.test;
@@ -277,10 +341,77 @@ function device(search='',saved=[]){
    if(mode==='smash')r('keySet.add(" ");update();keySet.clear();update();pauseGame();resumeGame()');
    else r('for(let i=0;i<90&&!isOverdrive();i++)update()');
    assert(r('fastFall()'));
-   assert(r('(()=>{for(let tick=0;tick<175;tick++){let last=G.ballVy;update();if(!fastFall()||G.ballVy<last||!G.trail.length||G.impact||ballScale().y!==1.2)return false}return G.score>75&&isOverdrive()&&G.charge===5})()'));
+   assert(r('(()=>{for(let tick=0;tick<210;tick++){let last=G.ballVy;update();if(!fastFall()||G.ballVy<last||!G.trail.length||G.impact||ballScale().y!==1.2)return false}return G.score>75&&isOverdrive()&&G.charge===5&&G.ballVy===physics.fastFallClamp})()'));
    r('draw();for(let tick=0;tick<100&&fastFall();tick++)update()');
    assert(r('G.score===100&&!fastFall()&&G.ballVy<0&&!G.trail.length&&G.livesLeft===lives()'));
  }
+ // The speed reaches a finite plateau, stays there on gaps / white
+ // floors, and doesn't jump again when manual SMASH charges Overdrive.
+ const terminal=device().test;
+ terminal("prog.fastFallUnlocked=true;start();G.rows=Array.from({length:140},(_,i)=>({index:i,y:FIRST_ROW+i*spacing,phase:0,dir:1,drift:1,spikes:[],coins:[],segments:i%2?[{x0:0,x1:shaftW,dangerous:false}]:[]}));G.smash=true;G.ballVy=0");
+ const speeds=JSON.parse(terminal('JSON.stringify(Array.from({length:90},()=>{update();return G.ballVy}))'));
+ const cap=terminal('physics.fastFallClamp'),accel=terminal('physics.smashGravity');
+ assert(speeds.every((v,i)=>v<=cap&&(!i||v-speeds[i-1]<=accel+1e-8)));
+ assert(speeds.slice(-50).every(v=>v===cap));
+ assert(terminal('G.smash&&isOverdrive()&&G.trail.length>0'));
+ // Cached tiles are reused, remain independent of horizontal offset, and
+ // render interpolation is presentation-only (no change to the physics state).
+ terminal('draw();renderPrevious=captureRenderPose();G.ballY+=10;G.cameraY+=6');
+ assert(terminal('Math.abs(interpolatedPose(.5).ballY-(G.ballY-5))<.001'));
+ assert(terminal('floorTexture(G.rows[0])===floorTexture(G.rows[0])'));
+ terminal('draw(interpolatedPose(.5))');
+  // Normal and peer balls must use exactly one charge indicator. The solid
+ // Overdrive ring replaces all five segments until the charge is lost.
+ const meter=device().test;
+ assert.deepEqual(Array.from(meter(`(()=>{start();let meters=[];const old=drawCharge;
+  drawCharge=n=>meters.push(n);G.charge=4;drawBall();
+  G.charge=5;drawBall();drawBall({...G},CX+25,ceilingY(),'classic',false);
+  G.charge=0;drawBall();drawBall({...G,charge:3},CX+25,ceilingY(),'classic',false);
+  drawCharge=old;return meters})()`)),[4,0,3]);
+ // A damaged floor may award its point but not a positive tick, fanfare
+ // or shield chord. The impact tones both slide downward.
+ const hitSound=device().test;
+ const cues=JSON.parse(hitSound(`(()=>{prog.extraLifeLevel=1;start();G.score=9;const cues=[];
+  sfx.tone=(...a)=>cues.push(['tone',...a]);sfx.noiseBurst=(...a)=>cues.push(['noise',...a]);
+  sfx.tick=()=>cues.push(['tick']);sfx.milestone=()=>cues.push(['milestone']);
+  sfx.charge=()=>cues.push(['charge']);sfx.overdrive=()=>cues.push(['overdrive']);
+  hurt('spikes',G.rows[0]);return JSON.stringify(cues)})()`));
+ assert.equal(hitSound('G.score'),10);assert.equal(hitSound('G.livesLeft'),0);
+ assert.deepEqual(cues.map(c=>c[0]),['tone','tone','noise']);
+ assert(cues.slice(0,2).every(c=>c[5]<c[1]));
+ // Home pose is continuous at the contact loop, and the canvas entrance
+ // starts from the exact same position, height and squash as the idle ball.
+ const hopper=device().test;
+ hopper('reducedMotion.matches=false');
+ assert(hopper(`(()=>{const a=menuHopPose(HOP_MS-.001),b=menuHopPose(0);
+  return a.height===b.height&&Math.abs(a.scale.x-b.scale.x)<1e-5&&Math.abs(a.scale.y-b.scale.y)<1e-5})()`));
+ for(const ms of [0,16,70,132,280,410,539,559]){
+   assert(hopper(`(()=>{phase='start';opening=null;hopTime=${ms};const idle=launchPose(0);
+    start();const entry=launchPose(0);return JSON.stringify(idle)===JSON.stringify(entry)})()`));
+ }
+ // The compositor and canvas sample exactly the same lift/split curve.
+ // Jumping across animation times (e.g. a throttled frame) must still land,
+ // play each cue only once and start the run at the same physical contact.
+ const launchClock=device().test;
+ launchClock("reducedMotion.matches=false;start();window.launchCues=[];sfx.tone=(...a)=>launchCues.push(a);sfx.bounce=()=>launchCues.push(['bounce'])");
+ assert(launchClock('launchTransforms(0).gateY===0&&launchTransforms(90).gateY===0'));
+ assert(launchClock('launchTransforms(300).gateY<0&&launchTransforms(550).gateY<launchTransforms(300).gateY'));
+ assert(launchClock('launchTransforms(SPLIT_MS).gateX===0&&launchTransforms(RELEASE_MS).gateX>0'));
+ launchClock('advanceOpeningTo(340);advanceOpeningTo(550);advanceOpeningTo(550)');
+ assert(launchClock("phase==='opening'&&G.runTime===0&&launchCues.filter(a=>a[0]==='bounce').length===1"));
+ launchClock('advanceOpeningTo(650)');
+ assert(launchClock("phase==='playing'&&G.runTime===0&&G.gateExit&&Math.abs(toScreen(G.ballY)+R-RELEASE_Y)<.001&&launchCues.filter(a=>a[0]===480).length===1"));
+ // Prewarm exactly once per strip during home, preserve each bitmap across
+ // reset and sample the launch independently of the 60Hz physics updates.
+ const introCache=device().test;
+ assert(introCache(`(()=>{reducedMotion.matches=false;
+  const visible=G.rows.filter(r=>r.y-ceilingY()<=H+35);
+  for(let i=0;i<visible.length;i++)warmLaunchTextures();
+  const art=visible.map(r=>floorTextureCache.get(r)?.canvas);
+  if(art.some(x=>!x))return false;
+  start();return art.every((x,i)=>floorTextureCache.get(G.rows[i])?.canvas===x)})()`));
+ introCache('update();draw(interpolatedPose(.5))');
+ assert(introCache('interpolatedPose(.5).openingMs===opening.ms+STEP/2&&interpolatedPose(.9).openingMs>interpolatedPose(.1).openingMs&&G.runTime===0'));
  // Preserve the full sampled rebound and lane when the belt or player order changes.
  r('peerTracks.clear();G.cameraY=150;G.beltOffset=42');
  const firstPeers=r('peerPositions([1,2,3,4].map(id=>({peer:{id},pos:{x:0,y:190}})))');
@@ -402,7 +533,7 @@ function device(search='',saved=[]){
  // The backend limit must cover a continuous Overdrive in either mode.
  const schema=fs.readFileSync('supabase/dropball/schema.sql','utf8');
  const rate=Number(schema.match(/pts>ceil\(elapsed\*(\d+)\)/)?.[1]);
- assert(rate===Math.ceil(d('60*physics.overdriveClamp/spacing')));
+ assert(rate>=Math.ceil(d('60*physics.fastFallClamp/spacing')));
  // Drive real input, including the finger staying down through the release.
  for(const query of ['', '?mode=daily&course=v1&day=2026-12-12']){
    const {test:x,events,get,requests}=device(query);
@@ -460,14 +591,15 @@ function device(search='',saved=[]){
  }
  // Check the original 30 Hz Pocket trace until its four-floor cutoff.
  // Black stops replace expired charge in the rest of the course. With no
- // mid-air braking, the first and second long drops land 1 and 4 frames earlier.
+ // mid-air braking, the normal-fall reference remains intact. Frame 109
+ // onward follows the eased, capped fast-fall trajectory.
  const motion=device().test;
  motion('start();reducedMotion.matches=false');
  const landings=[4,6,7,16,16,17,20,21,22,33,33,33];
  const hits=[],breaks=[];
  const keyframes=new Map([[20,303.5],[26,346.5],[33,384],[40,390],[43,385.5],
-   [44,362],[50,324],[64,374.5],[82,365.5],[90,315],[109,389.5],[110,386],
-   [112,389],[115,413.5]]);
+   [44,362],[50,324],[64,374.5],[82,365.5],[90,315],[109,389.5],[110,390.5],
+   [112,397.9],[115,413.1]]);
  for(let tick=1;tick<=512;tick++){
    const frame=(tick+37)/2;
    motion(`for(const row of G.rows){
@@ -486,12 +618,13 @@ function device(search='',saved=[]){
      assert(Math.abs(y-keyframes.get(frame))<2,'reference frame '+frame+' at '+y);
    }
    if(frame===109)assert(motion('!G.trail.length&&ballScale().y===1'));
-   if(frame===114)assert(motion('G.ballVy>2*physics.airBrakeClamp&&G.trail.length===14&&ballScale().y===1.2'));
-   if(frame===116)assert(motion('!G.trail.length&&!fastFall()&&ballScale().y===.65'));
+   if(frame===114)assert(motion('G.ballVy>physics.airBrakeClamp&&G.ballVy<physics.fastFallClamp&&G.trail.length===14&&ballScale().y===1.2'));
+   if(frame===116)assert(motion('G.ballVy===physics.fastFallClamp&&fastFall()&&G.trail.length===14'));
+   if(frame===116.5)assert(motion('!G.trail.length&&!fastFall()&&ballScale().y===.65'));
    if(frame===125)assert(motion('!G.trail.length'));
  }
- assert.deepEqual(hits,[43,64,82,116,129.5,147.5,171,189,207,243,256.5,270]);
- assert.deepEqual(breaks,[115,235.5]);
+ assert.deepEqual(hits,[43,64,82,116.5,130,148,171.5,189.5,207.5,244,257.5,271]);
+ assert.deepEqual(breaks,[115,236]);
  assert.equal(motion('G.score'),33);
  // Check both directions of the animated cover, including the loop boundary.
  const attr=()=>({setAttribute(k,v){this[k]=String(v)}});

@@ -392,3 +392,9 @@ button:not(:disabled):active{transform:scale(.96)}
 #over .upgrade-icon{display:block}
 #over .upgrade .price{padding:0 2px}
 @media(prefers-reduced-motion:reduce){#hud .hud-center{transition:none}}
+
+/* Menu ball uses a tiny compositor layer, never a full-screen canvas repaint. */
+#home-orb{position:absolute;inset:auto;display:block;pointer-events:none;transform-origin:50% 50%;will-change:transform;z-index:1}
+
+/* The mirrored launch gate moves independently of the main game canvas. */
+#launch-gate-left,#launch-gate-right{position:absolute;inset:auto;display:block;pointer-events:none;transform-origin:50% 50%;will-change:transform;z-index:1}

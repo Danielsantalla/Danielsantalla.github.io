@@ -2,7 +2,7 @@
 /* DROPBALL development port. Original supplied constants, sound, economy and skin art.
    Motion calibrated against the 30 fps Pocket capture, simulated at 60 Hz. */
 (()=>{
-const $=id=>document.getElementById(id),canvas=$('canvas'),ctx=canvas.getContext('2d'),stage=$('stage'),frame=$('frame');
+const $=id=>document.getElementById(id),canvas=$('canvas'),ctx=canvas.getContext('2d',{alpha:false}),stage=$('stage'),frame=$('frame');
 // Fill the stage with the existing course width so saved ghost coordinates still wrap.
 const TAU=Math.PI*2,W=307.5,H=W*16/9,STEP=1000/60,shaftW=W,CX=W/2;
 const R=.025*W,rowH=.03*W,spacing=.16*W,IMPACT_MS=90,REBOUND_MS=210;
@@ -14,34 +14,117 @@ const rand=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch{$('save-warning').hidden=false;return false}};
 const haptic=style=>{try{navigator.vibrate?.(style==='medium'?25:10)}catch{}};
 const physics=Object.freeze({gravity:.38*U,smashGravity:1.35*U,
-  bounceVel:-5.2*U,airBrakeClamp:11*U,overdriveClamp:28*U,smashClamp:21*U,slowFactor:1});
+  bounceVel:-5.2*U,airBrakeClamp:11*U,fastFallClamp:24*U,slowFactor:1});
 class SfxEngine{
 constructor(){
   this.ctx=null;this.master=null;this.noiseBuf=null;
   this.primed=false;this.wantAudio=false;this.resumeRequest=null;this.pending=[];this.hasRun=false;this.lastRecovery=-Infinity;
   this.lastBounce=-Infinity;this.lastTick=-Infinity;
+  this.compressor=null;this.media=null;this.streamOutput=null;this.directOutput=false;
+  this.output='direct';this.mediaAttempt=0;this.mediaDeadline=0;this.mediaFailed=false;this.mediaClock=0;this.mediaClockAt=0;this.mediaClockHealthy=false;
+  this.clock=0;this.clockAt=0;this.clockHealthy=false;
+  // iPadOS sometimes identifies itself as macOS.
+  this.ios=/iPad|iPhone|iPod/.test(navigator.userAgent||'')||
+    (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 }
 ensure(){try{
   if(this.ctx&&this.ctx.state!=='closed')return this.ctx;
+  if(this.ctx)this.disposeGraph();
   const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;
   const c=new AC(),comp=c.createDynamicsCompressor(),master=c.createGain();
   comp.connect(c.destination);master.gain.value=.28;master.connect(comp);
   const b=c.createBuffer(1,c.sampleRate,c.sampleRate),d=b.getChannelData(0);
   for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
   this.ctx=c;this.master=master;this.noiseBuf=b;this.primed=false;
+  this.compressor=comp;this.directOutput=true;this.media=null;this.streamOutput=null;
+  this.output='direct';this.mediaFailed=false;this.mediaAttempt++;
+  this.clock=c.currentTime;this.clockAt=performance.now();this.clockHealthy=false;
+  // iOS can leave a Web Audio context running but its direct output inaudible.
+  // Feed the same synthesized sounds to one native media element instead.
+  // This is an output-only local stream, never a microphone or recording.
+  if(this.ios&&typeof c.createMediaStreamDestination==='function'&&typeof window.Audio==='function'){
+    try{
+      const dest=c.createMediaStreamDestination(),media=new Audio();
+      media.playsInline=true;media.preload='auto';media.hidden=true;
+      media.setAttribute('aria-hidden','true');media.srcObject=dest.stream;
+      comp.connect(dest);document.body?.append(media);
+      this.streamOutput=dest;this.media=media;
+    }catch{}
+  }
   this.resumeRequest=null;this.pending=[];this.hasRun=false;this.lastRecovery=-Infinity;
   c.onstatechange=()=>{
     if(this.ctx!==c)return;
-    if(c.state==='running')this.drain();
-    else if(c.state==='interrupted'||c.state==='suspended')this.primed=false;
+    if(c.state==='running')this.pump();
+    else if(c.state==='interrupted'||c.state==='suspended'){
+      this.primed=false;this.clockHealthy=false;this.clockAt=performance.now();
+    }
   };
   return c;
 }catch{return null}}
+// Use exactly one output route at a time. Never keep a failed native route
+// connected to speakers; fall back to the regular Web Audio destination.
+fallbackOutput(){
+  this.mediaAttempt++;this.output='direct';this.mediaFailed=true;
+  try{if(this.media){this.media.pause();this.media.srcObject=null;this.media.remove();}}catch{}
+  try{if(this.streamOutput){this.compressor.disconnect(this.streamOutput);this.streamOutput.stream.getTracks().forEach(t=>t.stop());}}catch{}
+  this.media=null;this.streamOutput=null;
+  if(!this.directOutput&&this.ctx&&this.compressor){
+    try{this.compressor.connect(this.ctx.destination);this.directOutput=true;}catch{}
+  }
+  this.drain();
+}
+startMedia(){
+  const media=this.media,c=this.ctx;
+  if(!media||this.mediaFailed||document.hidden||!this.wantAudio)return;
+  if((this.output==='media'&&!media.paused)||this.output==='pending')return;
+  const attempt=++this.mediaAttempt;this.output='pending';
+  this.mediaDeadline=performance.now()+500;this.mediaClockHealthy=false;
+  try{
+    if(this.directOutput){this.compressor.disconnect(c.destination);this.directOutput=false;}
+    // This must be called synchronously from the native click/touchend.
+    // The element retains its permission on subsequent foreground resumes.
+    Promise.resolve(media.play()).then(()=>{
+      if(attempt!==this.mediaAttempt||this.ctx!==c)return;
+      if(!this.wantAudio||document.hidden){media.pause();this.output='media';return;}
+      this.output='media';this.mediaClock=media.currentTime;this.mediaClockAt=performance.now();this.mediaClockHealthy=false;this.pump();
+    },()=>{if(attempt===this.mediaAttempt&&this.ctx===c)this.fallbackOutput();});
+  }catch{this.fallbackOutput();}
+}
+disposeGraph(){
+  this.mediaAttempt++;
+  try{if(this.media){this.media.pause();this.media.srcObject=null;this.media.remove();}}catch{}
+  try{this.streamOutput?.stream?.getTracks().forEach(t=>t.stop());}catch{}
+  try{this.ctx?.close()?.catch(()=>{});}catch{}
+  this.ctx=null;this.master=null;this.media=null;this.streamOutput=null;
+  this.output='direct';this.pending=[];this.clockHealthy=false;
+}
+sampleClock(now=performance.now()){
+  const c=this.ctx;if(!c)return false;
+  if(c.state!=='running'){this.clockHealthy=false;return false;}
+  if(c.currentTime>this.clock+0.0001){
+    this.clock=c.currentTime;this.clockAt=now;this.clockHealthy=true;
+  }else if(now-this.clockAt>300)this.clockHealthy=false;
+  return this.clockHealthy;
+}
+pump(now=performance.now()){
+  if(!this.ctx||!this.wantAudio||document.hidden)return;
+  if(this.output==='pending'&&now>=this.mediaDeadline)this.fallbackOutput();
+  if(this.output==='media'&&this.media){
+    if(this.media.currentTime>this.mediaClock+.0001){this.mediaClock=this.media.currentTime;this.mediaClockAt=now;this.mediaClockHealthy=true;}
+    else if(now-this.mediaClockAt>650)this.fallbackOutput();
+  }
+  this.sampleClock(now);this.drain();
+  // Recover even if the first resume never finished. Do not wait until a
+  // purchase, game-over overlay or second run to make another attempt.
+  if((this.ctx.state!=='running'||!this.clockHealthy)&&now-this.lastRecovery>=900){
+    this.lastRecovery=now;this.requestResume(this.ctx);
+  }
+}
 // Only unlock() creates the audio graph, synchronously inside trusted input.
 // A suspended/interrupted context is NOT proof that its resume succeeded.
 requestResume(c,gesture=false){
   if(!c||c.state==='closed'||document.hidden||!this.wantAudio)return;
-  if(c.state==='running'){this.drain();return;}
+  if(c.state==='running'&&this.sampleClock()){this.drain();return;}
   // A previous resume may hang until a different iOS activation event.
   // Always allow another trusted gesture to retry; never spam from physics.
   if(!gesture&&this.resumeRequest&&performance.now()-this.resumeRequest.at<1000)return;
@@ -49,7 +132,7 @@ requestResume(c,gesture=false){
   try{Promise.resolve(c.resume()).then(()=>{
     if(this.ctx===c){
       if(this.resumeRequest===attempt)this.resumeRequest=null;
-      this.drain();
+      this.sampleClock();this.drain();
     }
   },()=>{if(this.resumeRequest===attempt)this.resumeRequest=null;});}
   catch{if(this.resumeRequest===attempt)this.resumeRequest=null;}
@@ -57,57 +140,69 @@ requestResume(c,gesture=false){
 resume(){
   if(document.hidden)return null;
   const c=this.ctx;if(!c||c.state==='closed')return null;
-  this.wantAudio=true;this.requestResume(c);return c;
+  this.wantAudio=true;
+  if(this.media&&this.output==='media'&&this.media.paused)this.startMedia();
+  this.requestResume(c);return c;
 }
 unlock(){
   if(document.hidden)return;
+  // Safari can keep a running context with a frozen rendering clock. A fresh
+  // real gesture is the safe time to rebuild it rather than reusing it forever.
+  if(this.wantAudio&&this.ctx&&this.ctx.state!=='closed'&&!this.sampleClock()&&performance.now()-this.clockAt>850)
+    this.disposeGraph();
   const c=this.ensure();if(!c)return;
   this.wantAudio=true;
-  // Warm up directly in the activation event (including Safari touchend).
-  // Retry the silent primer until the graph actually reports running.
-  const needsPrime=!this.primed||c.state!=='running';
-  this.requestResume(c,true);
+  this.startMedia();
+  // Prime the actual output inside the gesture, then resume it. A 100 ms
+  // buffer allows the rendering pipeline to warm up rather than a single frame.
+  const needsPrime=!this.primed||c.state!=='running'||!this.clockHealthy;
   if(needsPrime){
     try{
       const src=c.createBufferSource();
-      src.buffer=c.createBuffer(1,1,c.sampleRate);
-      src.connect(c.destination);src.onended=()=>{try{src.disconnect()}catch{}};
-      src.start();this.primed=c.state==='running';
+      src.buffer=c.createBuffer(1,Math.max(1,Math.ceil(c.sampleRate*.10)),c.sampleRate);
+      src.connect(this.master);src.onended=()=>{try{src.disconnect()}catch{}};
+      src.start(0);this.primed=true;
     }catch{}
   }
-  this.drain();
+  this.requestResume(c,true);
+  this.sampleClock();this.drain();
 }
 suspend(){
   this.wantAudio=false;this.pending=[];this.primed=false;this.resumeRequest=null;
+  this.clockHealthy=false;this.clockAt=performance.now();
+  this.mediaAttempt++;
+  if(this.output==='pending')this.output='media';
+  try{this.media?.pause();}catch{}
   const c=this.ctx;
   try{if(c&&c.state!=='closed')Promise.resolve(c.suspend()).then(()=>{
     // A quick foreground/resume can race with the earlier suspend promise.
     if(this.ctx===c&&this.wantAudio&&!document.hidden)this.requestResume(c,true);
   },()=>{});}catch{}
 }
-ready(){return this.wantAudio&&!document.hidden&&this.ctx?.state==='running'&&!!this.master}
+ready(){return this.wantAudio&&!document.hidden&&this.ctx?.state==='running'&&this.output!=='pending'&&(this.output!=='media'||this.mediaClockHealthy)&&this.clockHealthy&&!!this.master}
 drain(){
   if(!this.ready())return;
   this.primed=true;this.hasRun=true;
   const now=performance.now(),queue=this.pending;this.pending=[];
-  for(const cue of queue)if(now-cue.at<350){try{cue.play(this.ctx)}catch{}}
+  for(const cue of queue)if(now-cue.at<cue.ttl){try{cue.play(this.ctx)}catch{}}
 }
-play(cue){
+play(cue,ttl=350){
   if(!this.ctx||this.ctx.state==='closed'||!this.wantAudio||document.hidden)return;
+  this.sampleClock();
   if(this.ready()){try{cue(this.ctx)}catch{};return;}
   // A first-tap cue must not be lost while the browser is resuming audio.
   // Keep only a small, recent queue so a foreground return never dumps old SFX.
   const now=performance.now();
-  this.pending=this.pending.filter(c=>now-c.at<350).slice(-11);
-  this.pending.push({at:now,play:cue});
+  this.pending=this.pending.filter(c=>now-c.at<c.ttl).slice(-11);
+  this.pending.push({at:now,play:cue,ttl});
   // After a previously working graph is interrupted, retry at most once per
   // second during active play. Trusted gestures can always retry immediately.
   if(this.hasRun&&now-this.lastRecovery>=1000){
     this.lastRecovery=now;this.requestResume(this.ctx);
   }
 }
-tone(freq,dur,type,gain,slideTo,delay=0){
-  this.play(c=>{const t=c.currentTime+delay,o=c.createOscillator(),e=c.createGain();o.type=type;o.frequency.setValueAtTime(freq,t);if(slideTo!==undefined)o.frequency.exponentialRampToValueAtTime(Math.max(20,slideTo),t+dur);e.gain.setValueAtTime(.0001,t);e.gain.exponentialRampToValueAtTime(gain,t+.005);e.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(e);e.connect(this.master);o.onended=()=>{try{o.disconnect();e.disconnect()}catch{}};o.start(t);o.stop(t+dur+.02)});
+tone(freq,dur,type,gain,slideTo,delay=0,ttl=350){
+  this.play(c=>{const t=c.currentTime+delay,o=c.createOscillator(),e=c.createGain();o.type=type;o.frequency.setValueAtTime(freq,t);if(slideTo!==undefined)o.frequency.exponentialRampToValueAtTime(Math.max(20,slideTo),t+dur);e.gain.setValueAtTime(.0001,t);e.gain.exponentialRampToValueAtTime(gain,t+.005);e.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(e);e.connect(this.master);o.onended=()=>{try{o.disconnect();e.disconnect()}catch{}};o.start(t);o.stop(t+dur+.02)},ttl);
 }
 noiseBurst(dur,cutoff,gain){
   this.play(c=>{if(!this.noiseBuf)return;const t=c.currentTime,src=c.createBufferSource(),f=c.createBiquadFilter(),e=c.createGain();src.buffer=this.noiseBuf;src.loop=true;f.type='lowpass';f.frequency.setValueAtTime(cutoff,t);f.frequency.exponentialRampToValueAtTime(80,t+dur);e.gain.setValueAtTime(gain,t);e.gain.exponentialRampToValueAtTime(.0001,t+dur);src.connect(f);f.connect(e);e.connect(this.master);src.onended=()=>{try{src.disconnect();f.disconnect();e.disconnect()}catch{}};src.start(t);src.stop(t+dur+.02)});
@@ -125,21 +220,27 @@ rankLand(){this.tone(784,.10,'triangle',.18);this.tone(1047,.13,'triangle',.16,u
 warnPulse(){this.tone(980,.05,'triangle',.10)}
 coin(){this.tone(1320,.07,'triangle',.20);this.tone(1760,.09,'triangle',.20,undefined,.06)}
 purchase(){this.tone(660,.08,'triangle',.18);this.tone(880,.08,'triangle',.18,undefined,.07);this.tone(1320,.12,'triangle',.18,undefined,.14)}
-shield(){this.tone(523,.09,'triangle',.20);this.tone(659,.09,'triangle',.20,undefined,.08);this.tone(784,.14,'triangle',.20,undefined,.16)}
-damage(){this.tone(220,.18,'sine',.5,55);this.noiseBurst(.08,900,.35)}
+// A dry, falling impact rather than the rising reward/shield arpeggio.
+damage(){this.tone(165,.16,'triangle',.31,48);this.tone(88,.12,'sine',.28,37);this.noiseBurst(.095,1300,.44)}
 }
 const sfx=new SfxEngine();
 for(const type of ['pointerdown','pointerup','touchend','keydown','click']){
   document.addEventListener(type,e=>{
     if(e.isTrusted===false||phase==='paused'||document.hidden)return;
-    // On touch/pen, activation happens on release, not pointerdown.
+    // The initial mobile launch is a real native click, not a captured
+    // pointerup (which may precede WebKit's user activation).
+    if(phase==='start'){
+      if(type==='pointerdown'&&e.pointerType!=='mouse')return;
+      if(type==='pointerup'||type==='touchend')return;
+      if(type==='click'&&(e.target===canvas||e.target===$('start')))return;
+    }
     if(type==='pointerdown'&&e.pointerType!=='mouse')return;
     if(type==='pointerup'&&e.pointerType==='mouse')return;
     sfx.unlock();
   },{capture:true,passive:true});
 }
 const LEGACY_SKINS=[['classic','Classic',0],['outline','Outline',40],['eight','Eight Ball',40],['target','Target',40],['moon','Moon',40],['yinyang','Yin Yang',60],['spiral','Spiral',40],['dice','Dice',40],['eye','Eye',60],['skull','Skull',60],['planet','Planet',60],['earth','Earth',60],['sun','Sun',40],['flower','Flower',40],['cookie','Cookie',40],['orange','Orange',40],['basketball','Basketball',60],['tennis','Tennis',40],['football','Football',40],['vinyl','Vinyl',60],['smiley','Smiley',40],['ghost','Ghost',40],['bomb','Bomb',60],['diamond','Diamond',120],['disco','Disco',120],['watermelon','Watermelon',60],['gold','Gold',120],['glitch','Glitch',120],['polka','Polka Dot',40],['crown','Crown',120],...EXTRA_SKINS].map(([id,name,price])=>({id,name,price}));
-const MAGNET_PRICES=[25,50,125,250,1000],EXTRA_LIFE_PRICES=[50,100,200,350,1000],FAST_FALL_PRICE=500;
+const MAGNET_PRICES=[25,300,600,1000,1500],EXTRA_LIFE_PRICES=[50,300,600,1000,1500],FAST_FALL_PRICE=500;
 // Only approved artwork is sold. Keep previously bought legacy skins available
 // to their owners, and keep their IDs renderable in historical rankings/replays.
 const legacyById=new Map(LEGACY_SKINS.map(s=>[s.id,s]));
@@ -277,6 +378,7 @@ function updatePeerBall(b,peer,pos,x,y,now){
 }
 function drawPeers(now=performance.now()){
   if(!peers||!['start','opening','playing','dying'].includes(phase))return;
+  if(!peers.store.peers.size&&!replays.active.length&&!peerTracks.size)return;
   const g=snapshot();
   const visible=combineVisiblePilots(peers.store.visible(g.cameraY,H,now,courseSeed),replays.visible(g,now));
   for(const {peer,pos,x,y,track} of peerPositions(visible)){
@@ -442,7 +544,7 @@ function recordControls(){
 function closeRanking(){
   if(recordView&&!recordView.settled)return;
   rankEpoch++;recordView=null;
-  $('ranking').hidden=true;stage.querySelector('#rank-celebration')?.remove();
+  $('ranking').hidden=true;clearRankCelebration();
   for(const child of stage.children)child.inert=false;
   recordControls();
 }
@@ -592,7 +694,7 @@ const row=buildRow(y,idx,spec);if(!validateRow(row,isRest)){ok=false;break}row.c
 if(ok&&rows.length===size)return rows}
 const rows=[];for(let i=0;i<4;i++){const idx=firstIdx+i,gx0=courseRand(10,Math.max(11,shaftW-150));const row=buildRow(firstY+i*spacing,idx,{gaps:[{x0:gx0,x1:gx0+140}],forceWhite:[],forceBlack:[],blackProb:0,phase:courseRand(0,shaftW),dir:1});row.coins=fair?[]:generateCoinsForRow(row);rows.push(row)}return rows}
 function ensureRows(){let last=G.rows.length?G.rows[G.rows.length-1].y:FIRST_ROW-spacing;while(last<G.ballY+750){const group=generateGroup(last+spacing,G.nextRowIndex);for(const r of group){r.id=G.nextRowId++;for(const coin of r.coins)coin.rowId=r.id;G.rows.push(r);G.nextRowIndex++}last=G.rows[G.rows.length-1].y}}
-function reset(){seed=courseSeed;nextCoinId=1;G={ballY:START_Y,ballVy:0,cameraY:START_CAMERA,rows:[],nextRowId:0,nextRowIndex:0,score:0,consecutive:0,squash:0,impact:0,shake:0,frags:[],trail:[],collecting:[],pointers:new Map(),steerPointer:null,beltOffset:0,runTime:0,deathElapsed:0,deathReason:null,livesLeft:lives(),damageFx:null,invuln:0,warning:0,smash:false,smashLockout:false,charge:0,hidden:false};ensureRows();$('hearts').dataset.lifeState='';runCoins=0;runBest=best;lastResult=null;updateHud()}
+function reset(keepLaunchTextures=false){const previous=G?.rows??[];seed=courseSeed;nextCoinId=1;G={ballY:START_Y,ballVy:0,cameraY:START_CAMERA,rows:[],nextRowId:0,nextRowIndex:0,score:0,consecutive:0,squash:0,impact:0,shake:0,frags:[],trail:[],collecting:[],pointers:new Map(),steerPointer:null,beltOffset:0,runTime:0,deathElapsed:0,deathReason:null,livesLeft:lives(),damageFx:null,invuln:0,warning:0,smash:false,smashLockout:false,charge:0,hidden:false};ensureRows();if(keepLaunchTextures)reuseLaunchTextures(previous);else for(const row of previous)releaseFloorTexture(row);$('hearts').dataset.lifeState='';runCoins=0;runBest=best;lastResult=null;updateHud()}
 const keySet=new Set();
 function analytics(event,props={}){if(location.hostname!=='danielsantalla.com')return;try{window.SiteAnalytics?.capture(event,{game:'dropball',mode:challenge.kind,...(fair?{course_day:Date.parse(challenge.day)/86400000,target_score:target}:{}),...props})}catch{}}
 function showToast(t){$('ui-toast').textContent=t;$('ui-toast').hidden=false;clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>$('ui-toast').hidden=true,1700)}
@@ -601,6 +703,8 @@ const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const HOP_MS=560,LAND_MS=550,SPLIT_MS=LAND_MS+45,RELEASE_MS=650;
 const FLOOR_Y=199,RELEASE_Y=START_Y-START_CAMERA+CAMERA_LINE+R;
 let hopTime=HOP_MS*.30,opening=null;
+const homeOrb=$('home-orb'),launchGateHalves=[$('launch-gate-left'),$('launch-gate-right')];
+let homeOrbAnimation=null,homeOrbArt='',homeBackdropDirty=true,homeHadPeers=false,launchGateArt='',openingVisuals=null;
 const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
 function floorShift(index,ms){
   // Alternating entrances with a short settle just beyond the resting position.
@@ -610,39 +714,167 @@ function floorShift(index,ms){
 function gateGap(ms){
   return (CX+3)*smooth((ms-SPLIT_MS)/200);
 }
+function paintGateHalf(c){
+  c.fillStyle='#111';c.fillRect(0,0,49,7);
+  c.fillStyle='#fff';c.fillRect(0,1.6,47.4,3.8);
+  c.strokeStyle='#111';c.lineWidth=1.2;c.beginPath();
+  for(let x=2;x<46;x+=5){c.moveTo(x,5.5);c.lineTo(x+3,2.5)}
+  c.stroke();
+}
 function drawGate(y,ms){
   const gap=gateGap(ms);
   if(gap>=CX)return;
   ctx.save();ctx.translate(CX,y);
   for(const sign of [-1,1]){
     ctx.save();ctx.scale(sign,1);ctx.translate(gap,0);
-    ctx.fillStyle='#111';ctx.fillRect(0,0,49,7);
-    ctx.fillStyle='#fff';ctx.fillRect(0,1.6,47.4,3.8);
-    ctx.strokeStyle='#111';ctx.lineWidth=1.2;ctx.beginPath();
-    for(let x=2;x<46;x+=5){ctx.moveTo(x,5.5);ctx.lineTo(x+3,2.5)}
-    ctx.stroke();ctx.restore();
+    paintGateHalf(ctx);ctx.restore();
   }
   ctx.restore();
 }
-function drawLaunch(){
-  const ms=opening?.ms??0, lift=smooth((ms-90)/(LAND_MS-90));
-  const floor=FLOOR_Y+(RELEASE_Y-FLOOR_Y)*lift;
-  // Finish the arc already on screen, whatever point in the hop was tapped.
+function prepareLaunchGateArt(){
+  if(launchGateHalves.some(e=>!e?.animate||!e.getContext))return false;
+  const stageScale=318.975/W,sx=canvas.width/W,sy=canvas.height/H;
+  const width=Math.max(1,Math.ceil(49*sx)),height=Math.max(1,Math.ceil(7*sy)),key=width+':'+height;
+  if(launchGateArt===key)return true;
+  for(let i=0;i<2;i++){
+    const e=launchGateHalves[i];
+    e.width=width;e.height=height;
+    e.style.width=49*stageScale+'px';e.style.height=7*stageScale+'px';
+    e.style.left=(CX-(i===0?49:0))*stageScale+'px';e.style.top=FLOOR_Y*stageScale+'px';
+    const c=e.getContext('2d');if(!c)return false;
+    c.setTransform((i===0?-1:1)*width/49,0,0,height/7,i===0?width:0,0);
+    paintGateHalf(c);
+  }
+  launchGateArt=key;return true;
+}
+// A continuous contact pose across the loop boundary. The short grounded
+// interval gives the squash a readable impact without snapping to a new pose.
+function menuHopPose(ms){
+  const t=wrap(ms,HOP_MS),flight=clamp((t-22)/(HOP_MS-44),0,1);
+  const scale=t>=HOP_MS-22?{x:1+.44*smooth((t-HOP_MS+22)/22),y:1-.35*smooth((t-HOP_MS+22)/22)}:reboundScale(t);
+  return {height:4*flight*(1-flight)*32,scale};
+}
+function launchPose(ms=opening?.ms??0){
+  const lift=smooth((ms-90)/(LAND_MS-90)),floor=FLOOR_Y+(RELEASE_Y-FLOOR_Y)*lift;
+  const radius=R+(1-lift)*2.6,landed=ms>=LAND_MS;
   const beat=opening?opening.from+opening.cycles*Math.min(1,ms/LAND_MS):hopTime/HOP_MS;
-  const t=beat%1,landed=ms>=LAND_MS;
-  const height=reducedMotion.matches||landed?0:4*t*(1-t)*(32-5*lift);
-  const radius=R+(1-lift)*2.6;
-  const scale=reboundScale(landed?(ms-LAND_MS)*REBOUND_MS/(RELEASE_MS-LAND_MS):t*HOP_MS);
+  const hop=menuHopPose(beat*HOP_MS);
+  const height=reducedMotion.matches||landed?0:hop.height*(1-5*lift/32);
+  const scale=reducedMotion.matches?{x:1,y:1}:landed?reboundScale((ms-LAND_MS)*REBOUND_MS/(RELEASE_MS-LAND_MS)):hop.scale;
+  return {floor,radius,height,scale};
+}
+function stopHomeOrb(){
+  if(homeOrbAnimation){
+    homeBackdropDirty=true;
+    const t=homeOrbAnimation.currentTime;
+    if(Number.isFinite(t))hopTime=wrap(t,HOP_MS);
+    homeOrbAnimation.cancel();homeOrbAnimation=null;
+  }
+  if(homeOrb)homeOrb.hidden=true;
+}
+function prepareHomeOrbArt(){
+  if(!homeOrb?.animate||!homeOrb.getContext)return false;
+  const radius=R+2.6,pad=3,diameter=2*(radius+pad),stageScale=318.975/W;
+  const pixels=Math.max(1,Math.ceil(diameter*canvas.width/W));
+  const key=prog.equippedSkin+':'+pixels;
+  if(homeOrbArt!==key){
+    homeOrb.width=homeOrb.height=pixels;
+    homeOrb.style.width=homeOrb.style.height=(diameter*stageScale)+'px';
+    homeOrb.style.left=((CX-radius-pad)*stageScale)+'px';
+    homeOrb.style.top=((FLOOR_Y-2*radius-pad)*stageScale)+'px';
+    const art=homeOrb.getContext('2d');
+    if(!art)return false;
+    const d=pixels/diameter;
+    art.setTransform(d,0,0,d,pixels/2,pixels/2);
+    drawSkinArt(art,prog.equippedSkin,radius);
+    homeOrbArt=key;
+  }
+  return true;
+}
+function syncHomeOrb(){
+  // A tiny, pre-rendered skin moves in the compositor, independent of the
+  // canvas game loop (and main-thread network/rendering work).
+  if(phase!=='start'||reducedMotion.matches||!prepareHomeOrbArt()){
+    if(homeOrbAnimation)stopHomeOrb();
+    return false;
+  }
+  const radius=R+2.6,stageScale=318.975/W;
+  // Cache the two platform sprites while the user is still on the menu.
+  prepareLaunchGateArt();
+  if(!homeOrbAnimation){
+    try{
+      // Sample the same continuous motion curve at sub-display-frame
+      // intervals. Only transform is animated; no layout or canvas repaint.
+      const frames=Array.from({length:141},(_,i)=>{
+        const {height,scale}=menuHopPose(i*HOP_MS/140);
+        const y=(radius-height-radius*scale.y)*stageScale;
+        return {offset:i/140,transform:'translate3d(0,'+y+'px,0) scale('+scale.x+','+scale.y+')'};
+      });
+      homeOrbAnimation=homeOrb.animate(frames,{duration:HOP_MS,iterations:Infinity,easing:'linear'});
+      homeOrbAnimation.currentTime=hopTime;homeBackdropDirty=true;
+    }catch{stopHomeOrb();return false;}
+  }
+  if(homeOrb.hidden)homeOrb.hidden=false;
+  return true;
+}
+// The ball and both halves of its platform share a single native animation
+// clock. The exact same launch curve is used by the canvas fallback.
+function launchTransforms(ms){
+  const p=launchPose(ms),stageScale=318.975/W,radius=R+2.6;
+  const y=(p.floor-p.height-p.radius*p.scale.y-(FLOOR_Y-radius))*stageScale;
+  const scaleX=p.scale.x*p.radius/radius,scaleY=p.scale.y*p.radius/radius;
+  return {orb:'translate3d(0,'+y+'px,0) scale('+scaleX+','+scaleY+')',
+    gateY:(p.floor-FLOOR_Y)*stageScale,gateX:gateGap(ms)*stageScale};
+}
+function startOpeningVisuals(){
+  if(reducedMotion.matches||!prepareHomeOrbArt()||!prepareLaunchGateArt())return;
+  const animations=[];
+  try{
+    const times=[...new Set([0,90,LAND_MS,SPLIT_MS,RELEASE_MS,
+      ...Array.from({length:163},(_,i)=>i*RELEASE_MS/162)])].sort((a,b)=>a-b);
+    const poses=times.map(ms=>({offset:ms/RELEASE_MS,...launchTransforms(ms)}));
+    const options={duration:RELEASE_MS,easing:'linear',fill:'both'};
+    animations.push(homeOrb.animate(poses.map(p=>({offset:p.offset,transform:p.orb})),options));
+    for(let i=0;i<2;i++){
+      const sign=i===0?-1:1;
+      animations.push(launchGateHalves[i].animate(poses.map(p=>({offset:p.offset,
+        transform:'translate3d('+sign*p.gateX+'px,'+p.gateY+'px,0)'})),options));
+    }
+    const now=document.timeline?.currentTime;
+    if(Number.isFinite(now))for(const a of animations)a.startTime=now;
+    openingVisuals={clock:animations[0],animations};
+    homeOrb.hidden=false;for(const e of launchGateHalves)e.hidden=false;
+  }catch{
+    for(const a of animations)a.cancel();
+    homeOrb.hidden=true;for(const e of launchGateHalves)e.hidden=true;
+    openingVisuals=null;
+  }
+}
+function stopOpeningVisuals(){
+  if(!openingVisuals)return;
+  for(const a of openingVisuals.animations)a.cancel();
+  openingVisuals=null;homeOrb.hidden=true;for(const e of launchGateHalves)e.hidden=true;
+}
+function pauseOpeningVisuals(){
+  if(!openingVisuals)return;
+  const t=openingVisuals.clock.currentTime;
+  for(const a of openingVisuals.animations){a.pause();if(Number.isFinite(t))a.currentTime=t;}
+}
+function resumeOpeningVisuals(){if(openingVisuals)for(const a of openingVisuals.animations)a.play();}
+function drawLaunch(ms=opening?.ms??0){
+  // Finish from the exact same position and deformation as the menu sprite.
+  const {floor,radius,height,scale}=launchPose(ms);
   drawGate(floor,ms);
   ctx.save();ctx.translate(CX,floor-height-radius*scale.y);
   ctx.scale(scale.x,scale.y);
   drawSkinArt(ctx,prog.equippedSkin,radius);
   ctx.restore();
 }
-function updateOpening(){
+function updateOpening(){advanceOpeningTo(opening.ms+STEP);}
+function advanceOpeningTo(ms){
   const prev=opening.ms;
-  opening.ms=Math.min(RELEASE_MS,prev+STEP);
-  const count=G.rows.filter(row=>row.y-ceilingY()<=H+35).length;
+  opening.ms=clamp(ms,prev,RELEASE_MS);
+  const count=opening.soundCount;
   for(let i=0;i<count;i++){
     const at=24+i*39+215;
     if(prev<at&&opening.ms>=at)sfx.tone(320+i*42,.042,'triangle',.065);
@@ -652,6 +884,7 @@ function updateOpening(){
     sfx.tone(480,.11,'sine',.13,155);haptic('light');
   }
   if(opening.ms>=RELEASE_MS){
+    stopOpeningVisuals();
     opening=null;
     G.gateExit=true;
     beginRun();
@@ -668,6 +901,7 @@ function returnHome(){
   $('over').hidden=true;$('over').classList.remove('enter');
   $('intro').classList.remove('fading');stage.classList.remove('near-roof');
   phase='start';opening=null;hopTime=HOP_MS*.30;acc=0;lastTime=performance.now();
+  sfx.suspend();
   session=null;submitted=null;peerTracks.clear();replays?.prepare();reset();
   stage.classList.add('ready');
   for(const id of ['intro','pilot-footer','entry','ready-nav','game-credit'])$(id).hidden=false;
@@ -676,18 +910,21 @@ function returnHome(){
 function start(){
   if(phase!=='start'||!$('ranking').hidden||!$('collection').hidden||
      !$('pilot-form').hidden||$('about-game').open)return;
+  stopHomeOrb(); // sample the compositor's presentation time before hiding it
   $('rank-record').hidden=true;
   $('coin-doobers').replaceChildren();
   stage.classList.remove('near-roof');
-  sfx.resume();reset();
+  sfx.resume();reset(true);
   lastTime=performance.now();acc=STEP/2;
   for(const id of ['pause','pilot-footer','entry','ready-nav','game-credit','over','collection','ranking'])$(id).hidden=true;
-  sfx.tone(230,.07,'triangle',.1,360);
+  sfx.tone(230,.07,'triangle',.1,360,0,1200);
   if(reducedMotion.matches){beginRun();return}
   phase='opening';
   const from=hopTime/HOP_MS;
-  opening={ms:0,from,cycles:(from<.38?1:2)-from};
+  opening={ms:0,from,cycles:(from<.38?1:2)-from,soundCount:G.rows.filter(row=>row.y-ceilingY()<=H+35).length};
   $('intro').classList.add('fading');
+  startOpeningVisuals(); // keep both the platform and ball on the compositor
+  draw(); // clear the menu platform without leaving a duplicate frame
 }
 function beginRun(){
   phase='playing';
@@ -707,7 +944,14 @@ function coinScreenPos(row,coin){const off=rowOffset(row,G.beltOffset),sx=wrap(c
 const toScreen=y=>y-G.cameraY+CAMERA_LINE;
 const ceilingY=()=>G.cameraY-CAMERA_LINE;
 function frag(x,y,n,color,life=300){for(let i=0;i<n;i++)G.frags.push({x,y,vx:rand(-2.5,2.5),vy:rand(-3.4,.3),rot:rand(0,TAU),vr:rand(-.2,.2),w:rand(3,7),h:rand(3,7),life,maxLife:life,color})}
-function pulse(el,cls='pulse'){el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls)}
+const pulseAnimations=new WeakMap();
+function pulse(el,cls='pulse'){
+  if(reducedMotion.matches)return;
+  if(!el.animate){el.classList.remove(cls);el.classList.add(cls);return;}
+  pulseAnimations.get(el)?.cancel();
+  const a=cls==='purchase-pop'?{scale:1.12,time:250,at:.5}:{scale:1.18,time:300,at:.4};
+  pulseAnimations.set(el,el.animate([{transform:'scale(1)'},{transform:'scale('+a.scale+')',offset:a.at},{transform:'scale(1)'}],{duration:a.time,easing:'ease-out'}));
+}
 function coinFly(x,y){
   const b=document.createElement('i'),scale=318.975/W,target=$('wallet');
   const sr=stage.getBoundingClientRect(),tr=target.querySelector('.coin-icon').getBoundingClientRect(),sc=sr.width/318.975;
@@ -719,13 +963,26 @@ if(coin.collected)return;coin.collected=true;G.collecting.push({shaftX:pos.shaft
 for(let i=0;i<5;i++)G.frags.push({x:pos.x,y:pos.y,vx:rand(-2,2)*U,vy:rand(-2.4,-.2)*U,rot:rand(0,TAU),vr:rand(-.2,.2),w:rand(4,6)*U,h:rand(4,6)*U,life:300,maxLife:300,yellow:true,dangerous:false});
 sfx.coin();haptic('light');prog.wallet++;runCoins++;save();updateHud()
 }
-function checkCoins(prevY,newY){const radius=30*(1+.20*prog.magnetLevel),ballShaft=shaftW/2;for(const row of G.rows){if(row.removed)continue;for(const coin of row.coins){if(coin.collected)continue;let pos=coinScreenPos(row,coin),delta=wrap(ballShaft-pos.shaftX+shaftW/2,shaftW)-shaftW/2,lo=Math.min(prevY,newY),hi=Math.max(prevY,newY),dySeg=pos.y<lo?lo-pos.y:pos.y>hi?pos.y-hi:0,dist=Math.hypot(delta,dySeg);if(dist<=radius*2){coin.ox+=delta*.18;coin.oy+=(G.ballY-pos.y)*.18;pos=coinScreenPos(row,coin);delta=wrap(ballShaft-pos.shaftX+shaftW/2,shaftW)-shaftW/2;dySeg=pos.y<lo?lo-pos.y:pos.y>hi?pos.y-hi:0;dist=Math.hypot(delta,dySeg)}if(dist<=radius)collectCoin(row,coin,pos)}}}
-function updateHud(){$('score').textContent=fmt(G.score);$('best').textContent=labelBest();$('wallet-value').textContent=prog.wallet;renderLives();$('charge').classList.toggle('power',isOverdrive());[...$('charge').children].forEach((i,n)=>i.classList.toggle('on',G.charge>n));}
+const MAGNET_RADIUS_PER_LEVEL=.04;
+const magnetRadius=(level=prog.magnetLevel)=>30*(1+MAGNET_RADIUS_PER_LEVEL*clamp(level,0,5));
+function checkCoins(prevY,newY){const radius=magnetRadius(),ballShaft=shaftW/2;for(const row of G.rows){if(row.removed)continue;for(const coin of row.coins){if(coin.collected)continue;let pos=coinScreenPos(row,coin),delta=wrap(ballShaft-pos.shaftX+shaftW/2,shaftW)-shaftW/2,lo=Math.min(prevY,newY),hi=Math.max(prevY,newY),dySeg=pos.y<lo?lo-pos.y:pos.y>hi?pos.y-hi:0,dist=Math.hypot(delta,dySeg);if(dist<=radius*2){coin.ox+=delta*.18;coin.oy+=(G.ballY-pos.y)*.18;pos=coinScreenPos(row,coin);delta=wrap(ballShaft-pos.shaftX+shaftW/2,shaftW)-shaftW/2;dySeg=pos.y<lo?lo-pos.y:pos.y>hi?pos.y-hi:0;dist=Math.hypot(delta,dySeg)}if(dist<=radius)collectCoin(row,coin,pos)}}}
+function hudText(id,value){
+  const el=$(id),text=String(value);if(el.textContent!==text)el.textContent=text;
+}
+function updateHud(){
+  hudText('score',fmt(G.score));hudText('best',labelBest());hudText('wallet-value',prog.wallet);
+  renderLives();
+  const el=$('charge'),key=String(G.charge);
+  if(el.dataset.charge!==key){
+    el.dataset.charge=key;el.classList.toggle('power',isOverdrive());
+    for(let n=0;n<el.children.length;n++)el.children[n].classList.toggle('on',G.charge>n);
+  }
+}
 const HEART='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.6C6.2 15.7 2.6 12.5 2.6 8.8C2.6 5.6 5.1 3.1 8.1 3.1C9.8 3.1 11.3 3.9 12 5.3C12.7 3.9 14.2 3.1 15.9 3.1C18.9 3.1 21.4 5.6 21.4 8.8C21.4 12.5 17.8 15.7 12 20.6Z" fill="#E8212E"/></svg>';
 function renderLives(){const el=$('hearts'),key=lives()+':'+G.livesLeft;if(el.dataset.lifeState===key)return;const previous=(el.dataset.lifeState||'').split(':').map(Number),lost=previous[0]===lives()&&previous[1]>G.livesLeft?G.livesLeft:-1;el.dataset.lifeState=key;const empty=HEART.replace('fill="#E8212E"','fill="#D9D9D9"');el.innerHTML=Array.from({length:lives()},(_,i)=>'<span class="life-slot">'+(i<G.livesLeft?HEART:empty)+(i===lost?HEART.replace('<svg ','<svg class="life-ghost" '):'')+'</span>').join('');el.setAttribute('aria-label',G.livesLeft+' extra lives remaining');}
 function stopFastFall(){
   if(G.smash||G.pointers.size>=2||keySet.has(' '))G.smashLockout=true;
-  G.smash=false;G.charge=0;G.consecutive=0;G.trail.length=0;
+  G.smash=false;G.charge=0;G.consecutive=0;G.fastAge=0;G.trail.length=0;
 }
 function impact(){
   G.squash=REBOUND_MS;G.impact=IMPACT_MS;
@@ -756,7 +1013,7 @@ function rowScore(row,charge=true){
       sfx.overdrive();haptic('medium');
     }
   }
-  if(G.score%10===0){sfx.milestone();haptic('medium')}else sfx.tick();
+  if(charge){if(G.score%10===0){sfx.milestone();haptic('medium')}else sfx.tick();}
   if(G.score>3)$('steer-coach').hidden=true;
   updateHud();pulse($('score'));
 }
@@ -786,10 +1043,10 @@ function spawnSplash(b=G,x=CX){
 }
 function breakRow(row,seg){
   if(row.removed)return;
-  spawnFragmentsForRow(row);row.removed=true;
+  spawnFragmentsForRow(row);row.removed=true;releaseFloorTexture(row);
   // Clearing a gap awards the floor without a physical hit.
   // A white floor shatters without triggering the bounce pose.
-  if(seg){G.shake=2*U;G.ballVy=Math.max(G.ballVy,5*U);}
+  if(seg)G.shake=2*U;
   sfx.breakSfx(Math.min(320,140+30*G.consecutive));haptic('medium');rowScore(row);
 }
 function hurt(reason,row){
@@ -805,12 +1062,12 @@ function hurt(reason,row){
       G.livesLeft--;G.invuln=1200;
       G.damageFx={...makeImpactFx(CX,hitY),t:0};
     }
-    if(row&&!row.removed){spawnFragmentsForRow(row);row.removed=true;rowScore(row,false)}
+    if(row&&!row.removed){spawnFragmentsForRow(row);row.removed=true;releaseFloorTexture(row);rowScore(row,false)}
     if(reason==='ceiling')G.ballY=ceilingY()+56;
     G.ballVy=3*U;
     if(!protectedHit){
       peers?.publish(snapshot(),performance.now(),'hit');replays?.capture(snapshot(),1,true);
-      sfx.damage();sfx.shield();haptic('medium');
+      sfx.damage();haptic('medium');
     }
     updateHud();return false;
   }
@@ -822,12 +1079,12 @@ function hurt(reason,row){
 }
 function hitsSpike(row,px){return row.spikes.some(s=>{for(const d of [-R*.65,0,R*.65]){const x=wrap(px+d,shaftW);if(x>=s.x0&&x<s.x1)return true}return false})}
 function stepFragments(b){
-  for(const f of b.frags){f.x+=f.vx;f.y+=f.vy;f.vy+=.15*U;f.rot+=f.vr;f.life-=STEP}
-  b.frags=b.frags.filter(f=>f.life>0);
+  let n=0;for(const f of b.frags){f.x+=f.vx;f.y+=f.vy;f.vy+=.15*U;f.rot+=f.vr;f.life-=STEP;if(f.life>0)b.frags[n++]=f;}
+  b.frags.length=n;
 }
 function ageTrail(b,dt){
-  for(const t of b.trail)t.life-=dt;
-  b.trail=b.trail.filter(t=>t.life>0);
+  let n=0;for(const t of b.trail){t.life-=dt;if(t.life>0)b.trail[n++]=t;}
+  b.trail.length=n;
 }
 function emitTrail(b,x,y){
   b.trail.push({x,y:y-R-8*U,life:b.charge===5?260:200});
@@ -843,8 +1100,9 @@ const CAMERA_POINTS=[[0,.05],[30,.10],[60,.16],[120,.25],[240,.30]];
 function cameraFraction(seconds){for(let i=1;i<CAMERA_POINTS.length;i++){const [b,v]=CAMERA_POINTS[i],[a,u]=CAMERA_POINTS[i-1];if(seconds<=b)return u+(v-u)*clamp((seconds-a)/(b-a),0,1)}return CAMERA_POINTS[CAMERA_POINTS.length-1][1]}
 function stepCamera(st){
 G.cameraY+=cameraFraction(G.runTime/1000)*st.slowFactor*(CAMERA_LINE/.30)*(STEP/1000);
-// Anticipate the first accelerated step after the fifth pickup.
-const target=G.ballY+(G.smash||G.ballVy>st.airBrakeClamp?18*U:0);if(target>G.cameraY)G.cameraY+=(target-G.cameraY)*.22;
+// Continuous look-ahead: no sudden camera target jump when Overdrive engages.
+const speedFrac=clamp((G.ballVy-st.airBrakeClamp)/(st.fastFallClamp-st.airBrakeClamp),0,1);
+const target=G.ballY+18*U*smooth(speedFrac);if(target>G.cameraY)G.cameraY+=(target-G.cameraY)*.22;
 const dist=G.ballY-R-ceilingY();if(dist<=0&&hurt('ceiling',null))return false;
 if(dist<102)stage.classList.add('near-roof');
 else if(dist>139)stage.classList.remove('near-roof');
@@ -873,11 +1131,13 @@ const held=G.pointers.size>=2||keySet.has(' ');
 if(!held)G.smashLockout=false;
 if(held)activateSmash();
 if(fastFall()){G.impact=0;G.squash=0;}
-// Charged drops accelerate too. The camera catches up a few ticks later.
-if(G.smash)G.ballVy=Math.max(G.ballVy,2*U);
-const limit=isOverdrive()?st.overdriveClamp:G.smash?st.smashClamp:st.airBrakeClamp;
+// Both fast-fall modes share one terminal speed. No velocity bonus when
+// SMASH becomes charged, no speed resets from white platform destruction.
+const fallingFast=fastFall(),limit=fallingFast?st.fastFallClamp:st.airBrakeClamp;
 const prev=G.ballY;
-G.ballVy=Math.min(limit,G.ballVy+(fastFall()?st.smashGravity:st.gravity));
+G.fastAge=fallingFast?(G.fastAge||0)+STEP:0;
+const accel=fallingFast?st.smashGravity*(.65+.35*smooth(G.fastAge/75)):st.gravity;
+G.ballVy=Math.min(limit,G.ballVy+accel);
 let next=prev+G.ballVy;
 if(G.ballVy>=0){for(const row of G.rows){if(row.removed||row.y<prev-R-16||row.y>next+R+16)continue;const px=wrap(shaftW/2-rowOffset(row,G.beltOffset),shaftW);
 if(prev+R<=row.y&&next+R>=row.y-12&&hitsSpike(row,px)&&(G.invuln<=0||fastFall())){
@@ -902,7 +1162,7 @@ G.ballY=next;checkCoins(prev,next);for(const row of G.rows)if(!row.removed&&prev
 if(!stepCamera(st))return;
 if(fastFall()&&G.ballVy>0)emitTrail(G,CX,G.ballY);
 else if(G.trail.length)G.trail.shift();
-G.rows=G.rows.filter(r=>r.y>ceilingY()-100);ensureRows()
+const cutoff=ceilingY()-100;let expired=0;while(expired<G.rows.length&&G.rows[expired].y<=cutoff)expired++;if(expired){for(let i=0;i<expired;i++)releaseFloorTexture(G.rows[i]);G.rows.splice(0,expired);}ensureRows()
 }
 function isOverdrive(){return G.charge===5}
 function fastFall(b=G){return b.smash||b.charge===5}
@@ -1006,13 +1266,14 @@ function drawImpactBurst(ctx,fx,cameraY,progress,color,detailColor,dpr){
 
 function drawFragments(b,cameraY){
   for(const f of b.frags){
+    if(f.y-cameraY<-35||f.y-cameraY>H+35||f.x<-35||f.x>W+35)continue;
     ctx.save();ctx.globalAlpha*=clamp(f.life/100,0,1);ctx.translate(f.x,f.y-cameraY);ctx.rotate(f.rot);
     ctx.fillStyle=f.yellow?'#FFCF27':f.dangerous?'#000':'#fff';
     ctx.fillRect(-f.w/2,-f.h/2,f.w,f.h);ctx.strokeStyle='#000';ctx.lineWidth=(f.yellow?1:2)*U;
     ctx.strokeRect(-f.w/2,-f.h/2,f.w,f.h);ctx.restore();
   }
 }
-function drawBall(b=G,x=CX,cameraY=ceilingY(),skin=prog.equippedSkin,fatal=phase==='dying'){
+function drawBall(b=G,x=CX,cameraY=ceilingY(),skin=prog.equippedSkin,fatal=phase==='dying',visualY=b.ballY){
   const alpha=ctx.globalAlpha;
   const age=b.damageFx?.t??Infinity;
   if(b.damageFx&&!reducedMotion.matches){
@@ -1027,7 +1288,7 @@ function drawBall(b=G,x=CX,cameraY=ceilingY(),skin=prog.equippedSkin,fatal=phase
   }
   ctx.globalAlpha=alpha;
   const scale=ballScale(b);
-  ctx.translate(x,b.ballY-cameraY);
+  ctx.translate(x,visualY-cameraY);
   if(fastFall(b)&&b.ballVy>0){
     const anim=(b.runTime/18)%16;
     ctx.strokeStyle='#000';ctx.lineWidth=1.5*U;ctx.beginPath();
@@ -1060,42 +1321,156 @@ function drawBall(b=G,x=CX,cameraY=ceilingY(),skin=prog.equippedSkin,fatal=phase
     ctx.beginPath();ctx.arc(0,0,R-.6,0,TAU);ctx.fill();
   }
   ctx.restore();
-  if(!fatal&&(b!==G||phase==='playing'||phase==='paused'))drawCharge(b.charge);
+  // The full Overdrive ring replaces the segmented charge meter for all balls.
+  if(!fatal&&b.charge!==5&&(b!==G||phase==='playing'||phase==='paused'))drawCharge(b.charge);
   ctx.restore();
 }
-function draw(){ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);ctx.save();const shakeX=G.shake?rand(-G.shake,G.shake):0,shakeY=G.shake?rand(-G.shake,G.shake):0;ctx.translate(shakeX,shakeY);const cy=ceilingY();
-// A fixed, centred dot grid extends to the edges of the canvas.
-const fade=opening?smooth(opening.ms/420):phase==='start'?0:1;
-const dot=1.45-.70*fade,pitch=W*24/318.975;
-ctx.fillStyle='rgba(0,0,0,.09)';ctx.beginPath();
-for(let gx=CX-6*pitch;gx<W;gx+=pitch){
-  for(let gy=H/2-11.5*pitch;gy<H;gy+=pitch){ctx.moveTo(gx+dot,gy);ctx.arc(gx,gy,dot,0,TAU);}
+const floorTextureCache=new WeakMap();
+function releaseFloorTexture(row){floorTextureCache.get(row)?.canvas.close?.();floorTextureCache.delete(row);}
+function validFloorTexture(row,cached=floorTextureCache.get(row)){
+  return cached&&cached.w===canvas.width&&cached.h===canvas.height&&cached.segments===row.segments&&cached.spikes===row.spikes;
 }
-ctx.fill();
+function warmLaunchTextures(){
+  // At most one small strip per menu frame, not a series of canvas uploads
+  // in the middle of the staggered entrance. Resizes invalidate by dimensions.
+  const cy=ceilingY();
+  for(const row of G.rows){
+    if(row.y-cy>H+35)break;
+    if(!row.removed&&!validFloorTexture(row)){floorTexture(row);return;}
+  }
+  if(!confettiAtlas&&!confettiAtlasFailed&&!reducedMotion.matches&&typeof homeOrb?.animate==='function')getConfettiAtlas();
+}
+function reuseLaunchTextures(previous){
+  // The seeded opening is regenerated at start. Transfer only identical art
+  // from the home scene so all physics, coins & state still reset normally.
+  const fresh=new Map(G.rows.map(row=>[row.index,row]));
+  for(const row of previous){
+    const cached=floorTextureCache.get(row),next=fresh.get(row.index);
+    if(next&&validFloorTexture(row,cached)&&
+      JSON.stringify(next.segments)===JSON.stringify(row.segments)&&
+      JSON.stringify(next.spikes)===JSON.stringify(row.spikes)){
+      floorTextureCache.delete(row);
+      floorTextureCache.set(next,{...cached,segments:next.segments,spikes:next.spikes});
+    }else releaseFloorTexture(row);
+  }
+}
+let gridTextures=null;
+function texture(width,height){
+  const w=Math.max(1,Math.ceil(width)),h=Math.max(1,Math.ceil(height));
+  if(typeof OffscreenCanvas==='function')return new OffscreenCanvas(w,h);
+  const c=document.createElement('canvas');c.width=w;c.height=h;return c;
+}
+function freezeTexture(c){try{return c.transferToImageBitmap?.()??c;}catch{return c;}}
+function gridTexture(dot,w,h){
+  const c=texture(w,h),x=c.getContext('2d',{alpha:false});x.setTransform(w/W,0,0,h/H,0,0);
+  x.fillStyle='#fff';x.fillRect(0,0,W,H);
+  const pitch=W*24/318.975;x.fillStyle='rgba(0,0,0,.09)';x.beginPath();
+  for(let gx=CX-6*pitch;gx<W;gx+=pitch)for(let gy=H/2-11.5*pitch;gy<H;gy+=pitch){x.moveTo(gx+dot,gy);x.arc(gx,gy,dot,0,TAU);}
+  x.fill();return freezeTexture(c);
+}
+function drawGrid(fade,shakeX,shakeY){
+  const w=canvas.width,h=canvas.height;
+  if(!gridTextures||gridTextures.w!==w||gridTextures.h!==h){
+    gridTextures?.home.close?.();gridTextures?.game.close?.();
+    gridTextures={w,h,home:gridTexture(1.45,w,h),game:gridTexture(.75,w,h)};
+  }
+  // Copy at device-pixel resolution. Avoid resampling a full-screen bitmap
+  // (particularly expensive on iOS and low-powered GPUs).
+  ctx.save();ctx.setTransform(1,0,0,1,0,0);
+  const dx=Math.round(shakeX*w/W),dy=Math.round(shakeY*h/H);
+  if(fade<1)ctx.drawImage(gridTextures.home,dx,dy);
+  if(fade>0){ctx.globalAlpha=fade;ctx.drawImage(gridTextures.game,dx,dy);}
+  ctx.restore();
+}
+const FLOOR_PAD=14,FLOOR_TEX_H=FLOOR_PAD+rowH+2;
+function floorTexture(row){
+  const w=canvas.width,h=canvas.height,d=h/H,cached=floorTextureCache.get(row);
+  if(validFloorTexture(row,cached))return cached.canvas;
+  cached?.canvas.close?.();
+  const c=texture(w,FLOOR_TEX_H*d),x=c.getContext('2d');x.setTransform(w/W,0,0,d,0,FLOOR_PAD*d);
+  for(const seg of row.segments){
+    const start=seg.x0,span=seg.x1-start;if(span<=0)continue;
+    x.fillStyle=seg.dangerous?'#000':'#fff';x.fillRect(start,0,span,rowH);
+    x.save();x.beginPath();x.rect(start+1,1,Math.max(0,span-2),rowH-2);x.clip();
+    x.strokeStyle=seg.dangerous?'#fff':'#000';x.lineWidth=1.5*U;x.beginPath();
+    const pitch=(seg.dangerous?17:6)*U;
+    for(let a=start-6;a<start+span+6;a+=pitch){
+      if(seg.dangerous){x.moveTo(a,rowH*.64);x.lineTo(a+6*U,rowH*.38);}
+      else{x.moveTo(a,rowH-U);x.lineTo(a+4*U,rowH-5*U);}
+    }
+    x.stroke();x.restore();x.strokeStyle='#000';x.lineWidth=2*U;x.strokeRect(start,0,span,rowH);
+  }
+  x.fillStyle='#E8212E';x.strokeStyle='#111';x.lineWidth=1;
+  x.beginPath();
+  for(const sp of row.spikes){const width=(sp.x1-sp.x0)/sp.count;
+    for(let i=0;i<sp.count;i++){const bx=sp.x0+i*width;x.moveTo(bx,0);x.lineTo(bx+width/2,-12);x.lineTo(bx+width,0);x.closePath();}
+  }
+  x.fill();x.stroke();
+  const bitmap=freezeTexture(c);
+  floorTextureCache.set(row,{w,h,canvas:bitmap,segments:row.segments,spikes:row.spikes});
+  return bitmap;
+}
+function drawFloor(row,off,sy,shakeX,shakeY,shift=0){
+  const c=floorTexture(row),w=canvas.width,h=canvas.height;
+  const x=Math.round((off+shakeX+shift)*w/W),y=Math.round((sy-FLOOR_PAD+shakeY)*h/H);
+  ctx.save();ctx.setTransform(1,0,0,1,0,0);
+  if(x-w< w&&x>0)ctx.drawImage(c,x-w,y);
+  if(x<w&&x+w>0)ctx.drawImage(c,x,y);
+  ctx.restore();
+}
+// Draw only the two visible, wrapped portions of a moving strip. Source
+// and destination sizes match exactly, so no clip paths, resampling or
+// per-row transform stack is needed during the entrance.
+function blitLaunchPart(c,source,x,y,width,w){
+  const skip=Math.max(0,-x),size=Math.min(width-skip,w-Math.max(0,x));
+  if(size>0)ctx.drawImage(c,source+skip,0,size,c.height,x+skip,y,size,c.height);
+}
+function drawLaunchFloors(ms,cy,belt){
+  const w=canvas.width,h=canvas.height,sx=w/W,sy=h/H;
+  ctx.save();ctx.setTransform(1,0,0,1,0,0);
+  for(const row of G.rows){
+    const y=row.y-cy;if(row.removed||y<-30||y>H+35)continue;
+    const left=Math.round(floorShift(row.index,ms)*sx);
+    if(left>=w||left<=-w)continue;
+    const c=floorTexture(row),off=Math.round(rowOffset(row,belt)*sx)%w,top=Math.round((y-FLOOR_PAD)*sy);
+    if(off)blitLaunchPart(c,w-off,left,top,off,w);
+    blitLaunchPart(c,0,left+off,top,w-off,w);
+  }
+  ctx.restore();
+}
+function draw(render=null){
+  ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);ctx.save();
+  const shakeX=G.shake?rand(-G.shake,G.shake):0,shakeY=G.shake?rand(-G.shake,G.shake):0;
+  ctx.translate(shakeX,shakeY);
+  const cy=render?.cameraY??ceilingY(),belt=render?.beltOffset??G.beltOffset,ballY=render?.ballY??G.ballY;
+  const ms=render?.openingMs??opening?.ms??0;
+  const fade=opening?smooth(ms/420):phase==='start'?0:1;
+  // The opaque grid covers the whole viewport at rest. Only clear when
+  // shake can expose edges of the image.
+  if(shakeX||shakeY){ctx.fillStyle='#fff';ctx.fillRect(-shakeX,-shakeY,W,H);}
+  drawGrid(fade,shakeX,shakeY);
 if(phase==='start'){
-  drawPeers();drawLaunch();ctx.restore();return;
+  drawPeers();
+  if(syncHomeOrb())drawGate(FLOOR_Y,0);else drawLaunch();
+  homeBackdropDirty=false;homeHadPeers=!!(replays?.active.length||peers?.store.peers.size||peerTracks.size);
+  ctx.restore();return;
+}
+if(opening){
+  drawLaunchFloors(ms,cy,belt);drawPeers();if(!openingVisuals)drawLaunch(ms);ctx.restore();return;
 }
 for(const row of G.rows){if(row.removed)continue;const sy=row.y-cy;if(sy<-30||sy>H+35)continue;
-if(opening){
-  const dx=floorShift(row.index,opening.ms);
-  if(Math.abs(dx)>=W+1)continue;
-  ctx.save();ctx.translate(dx,0);
+const off=rowOffset(row,belt);drawFloor(row,off,sy,shakeX,shakeY);
+for(const coin of row.coins){if(coin.collected)continue;
+  const x=wrap(coin.patternX+off+coin.ox,shaftW),y=row.y+coin.yOffset+coin.oy-cy;
+  ctx.beginPath();ctx.arc(x,y,5,0,TAU);ctx.fillStyle='#FFCF27';ctx.fill();ctx.strokeStyle='#EAB308';ctx.lineWidth=1;ctx.stroke();
 }
-const off=rowOffset(row,G.beltOffset);for(const seg of row.segments){for(const p of worldPieces(seg,off)){const x=p.x0,w=p.x1-p.x0;// Pocket reference: dense black hatching on white floors, sparse white slashes on black floors.
-ctx.fillStyle=seg.dangerous?'#000':'#fff';ctx.fillRect(x,sy,w,rowH);ctx.save();ctx.beginPath();ctx.rect(x+1,sy+1,Math.max(0,w-2),rowH-2);ctx.clip();ctx.strokeStyle=seg.dangerous?'#fff':'#000';ctx.lineWidth=1.5*U;ctx.beginPath();
-const patternStep=(seg.dangerous?17:6)*U;const hatchStart=x-wrap(p.x0-off-seg.x0,patternStep);
-for(let a=hatchStart-6;a<x+w+6;a+=patternStep){if(seg.dangerous){ctx.moveTo(a,sy+rowH*.64);ctx.lineTo(a+6*U,sy+rowH*.38)}else{ctx.moveTo(a,sy+rowH-U);ctx.lineTo(a+4*U,sy+rowH-5*U)}}ctx.stroke();ctx.restore();ctx.strokeStyle='#000';ctx.lineWidth=2*U;ctx.strokeRect(x,sy,w,rowH);}}
-for(const sp of row.spikes){const width=(sp.x1-sp.x0)/sp.count;for(let i=0;i<sp.count;i++){const bx=wrap(sp.x0+i*width+off,shaftW);for(const x of [bx,bx-shaftW]){ctx.beginPath();ctx.moveTo(x,sy);ctx.lineTo(x+width/2,sy-12);ctx.lineTo(x+width,sy);ctx.closePath();ctx.fillStyle='#E8212E';ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=1;ctx.stroke()}}}
-for(const coin of row.coins){if(coin.collected)continue;const p=coinScreenPos(row,coin);ctx.beginPath();ctx.arc(p.x,p.y-cy,5,0,TAU);ctx.fillStyle='#FFCF27';ctx.fill();ctx.strokeStyle='#EAB308';ctx.lineWidth=1;ctx.stroke()}
-if(opening)ctx.restore();
 }
-if(opening){drawPeers();drawLaunch();ctx.restore();return}
 if(G.gateExit&&G.runTime<145)drawGate(START_Y+R-cy,RELEASE_MS+G.runTime);
 drawFragments(G,cy);
 
-for(const c of G.collecting){const t=clamp(c.elapsed/120,0,1),delta=wrap(shaftW/2-c.shaftX+shaftW/2,shaftW)-shaftW/2,x=wrap(c.shaftX+delta*t,shaftW),y=toScreen(c.y+(G.ballY-c.y)*t);ctx.save();ctx.globalAlpha=1-t;ctx.fillStyle='#FFCF27';ctx.strokeStyle='#111';ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,5*(1-.3*t),0,TAU);ctx.fill();ctx.stroke();ctx.restore()}
-ctx.restore();drawPeers();ctx.save();ctx.translate(shakeX,shakeY);drawBall();
-if(phase==='playing'||phase==='dying'){const dist=G.ballY-R-ceilingY();ctx.fillStyle='#111';ctx.fillRect(0,0,shaftW,6);if(dist<110){ctx.fillStyle='rgba(232,33,46,'+(.55*(1-clamp(dist/110,0,1)))+')';ctx.fillRect(0,6,shaftW,30)}}ctx.restore()}
+for(const c of G.collecting){const t=clamp(c.elapsed/120,0,1),delta=wrap(shaftW/2-c.shaftX+shaftW/2,shaftW)-shaftW/2,x=wrap(c.shaftX+delta*t,shaftW),y=c.y+(ballY-c.y)*t-cy;ctx.save();ctx.globalAlpha=1-t;ctx.fillStyle='#FFCF27';ctx.strokeStyle='#111';ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,5*(1-.3*t),0,TAU);ctx.fill();ctx.stroke();ctx.restore()}
+ctx.restore();drawPeers();ctx.save();ctx.translate(shakeX,shakeY);drawBall(G,CX,cy,prog.equippedSkin,phase==='dying',ballY);
+if(phase==='playing'||phase==='dying'){const dist=ballY-R-cy;ctx.fillStyle='#111';ctx.fillRect(0,0,shaftW,6);if(dist<110){ctx.fillStyle='rgba(232,33,46,'+(.55*(1-clamp(dist/110,0,1)))+')';ctx.fillRect(0,6,shaftW,30)}}ctx.restore()}
 
 function generateOffers(){let a=SKINS.filter(s=>!prog.ownedSkins.includes(s.id));for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}prog.pendingSkinOffers=a.slice(0,3).map(s=>s.id);save()}
 function animateEarnings(result){
@@ -1167,7 +1542,7 @@ const upgradeIcons={
 };
 const priceHtml=n=>n===null?'MAX':'<span class="coin-icon" aria-hidden="true"></span>'+n;
 const upgrades=[
-  {id:'magnetLevel',title:'Coin Magnet',desc:'+20% coin radius per level',icon:'magnet',prices:MAGNET_PRICES},
+  {id:'magnetLevel',title:'Coin Magnet',desc:'+4% / level · +20% max',icon:'magnet',prices:MAGNET_PRICES},
   {id:'extraLifeLevel',title:'Extra Life',desc:'1 extra life per run per level',icon:'heart',prices:EXTRA_LIFE_PRICES},
   {id:'fastFallUnlocked',title:'SMASH',desc:'Two fingers to break white platforms',icon:'smash',prices:[FAST_FALL_PRICE]}
 ];
@@ -1239,50 +1614,148 @@ function renderCollection(){const grid=$('collection-grid');grid.replaceChildren
 function openCollection(){analytics('collection_open');sfx.resume();$('collection').hidden=false;renderCollection()}
 function records(){const a=read('dropball_local_records_v1',[]);return Array.isArray(a)?a.filter(x=>Number.isFinite(x.score)&&Number.isFinite(x.at)):[]}
 function addRecord(score){write('dropball_local_records_v1',[{score,at:Date.now()},...records()].slice(0,500))}
-// Paper Plane's five full-screen bursts, with identical timing and particle physics.
- function celebrateRank(){
-   if(reducedMotion.matches)return;
-   stage.querySelector('#rank-celebration')?.remove();
-   const layer=document.createElement('canvas');
-   layer.id='rank-celebration';layer.setAttribute('aria-hidden','true');
-   Object.assign(layer.style,{position:'absolute',inset:'0',width:'100%',height:'100%',zIndex:'999',pointerEvents:'none'});
-   stage.append(layer);
-   const c=layer.getContext('2d');if(!c){layer.remove();return;}
-   const w=stage.clientWidth,h=stage.clientHeight,dpr=Math.min(2,window.devicePixelRatio||1);
-   layer.width=Math.round(w*dpr);layer.height=Math.round(h*dpr);c.scale(dpr,dpr);
-   const rand=(a,b)=>a+Math.random()*(b-a),pieces=[],rings=[];
-   const palette=['#FF496C','#FFB52E','#F9D84A','#38C98A','#35A7FF','#7965F2','#F36FC5'];
-   const sources=[[.08,.24],[.92,.35],[.12,.76],[.88,.83],[.5,.48]];
-   sources.forEach(([x,y],j)=>{
-     const delay=j*.13;
-     rings.push({x:x*w,y:y*h,delay});
-     for(let i=0;i<22;i++){
-       const angle=rand(0,Math.PI*2),speed=rand(55,205);
-       pieces.push({x:x*w,y:y*h,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed-65,delay:delay+rand(0,.09),life:rand(1.05,1.85),size:rand(2,5.4),angle:rand(0,Math.PI*2),spin:rand(-7,7),phase:rand(0,6.28),kind:i%3,color:palette[Math.floor(rand(0,palette.length))]});
-     }
-   });
-   let start=null,last=null;
-   function tick(now){
-     if(!layer.isConnected||$('ranking').hidden){layer.remove();return;}
-     if(start===null){start=last=now;}
-     const t=(now-start)/1000,dt=Math.min(.035,(now-last)/1000);last=now;
-     c.clearRect(0,0,w,h);
-     for(const r of rings){const p=(t-r.delay)/.55;if(p<0||p>=1)continue;c.save();c.globalAlpha=.42*Math.pow(1-p,1.4);c.strokeStyle='#111';c.lineWidth=1.3*(1-p*.45);c.beginPath();c.arc(r.x,r.y,8+easeOutCubic(p)*49,0,Math.PI*2);c.stroke();c.restore();}
-     for(const p of pieces){
-       const age=t-p.delay;if(age<0||age>=p.life)continue;
-       p.vx+=(Math.sin(age*9+p.phase)*55-p.vx*1.65)*dt;
-       p.vy+=(125-p.vy*.85)*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.angle+=p.spin*dt;
-       const fade=Math.min(1,age/.045,(p.life-age)/.42),s=p.size*(1-.23*age/p.life);
-       c.save();c.translate(p.x,p.y);c.rotate(p.angle);c.scale(.28+.72*Math.abs(Math.cos(age*6+p.phase)),1);c.globalAlpha=.85*fade;c.fillStyle=p.color;c.strokeStyle=p.color;c.lineWidth=1.15;c.lineCap='round';c.beginPath();
-       if(p.kind===0){c.moveTo(0,-s);c.lineTo(s*.85,s*.65);c.lineTo(-s*.85,s*.65);c.closePath();c.fill();}
-       else if(p.kind===1){c.moveTo(0,-s);c.lineTo(s*.72,0);c.lineTo(0,s);c.lineTo(-s*.72,0);c.closePath();c.stroke();}
-       else{c.moveTo(-s,0);c.lineTo(s,0);c.stroke();}
-       c.restore();
-     }
-     if(t<2.6)requestAnimationFrame(tick);else layer.remove();
-   }
-   requestAnimationFrame(tick);
- }
+// Paper Plane's five full-screen bursts. Keep the colors, shapes, timing,
+// damping and gravity, but sample the same trajectories by age so dropped
+// JS frames cannot slow or displace the particles.
+const RANK_PALETTE=['#FF496C','#FFB52E','#F9D84A','#38C98A','#35A7FF','#7965F2','#F36FC5'];
+const RANK_SOURCES=[[.08,.24],[.92,.35],[.12,.76],[.88,.83],[.5,.48]];
+const RANK_DURATION=2600,CONFETTI_CELL=14,CONFETTI_BINS=8;
+let rankCelebration=null,confettiAtlas=null,confettiAtlasFailed=false;
+function makeRankBurst(w,h,random=Math.random){
+  const rand=(a,b)=>a+random()*(b-a),pieces=[],rings=[];
+  RANK_SOURCES.forEach(([x,y],j)=>{
+    const delay=j*.13;
+    rings.push({x:x*w,y:y*h,delay});
+    for(let i=0;i<22;i++){
+      const angle=rand(0,TAU),speed=rand(55,205);
+      pieces.push({x:x*w,y:y*h,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed-65,
+        delay:delay+rand(0,.09),life:rand(1.05,1.85),size:rand(2,5.4),angle:rand(0,TAU),
+        spin:rand(-7,7),phase:rand(0,6.28),kind:i%3,color:Math.floor(rand(0,RANK_PALETTE.length))});
+    }
+  });
+  return {pieces,rings};
+}
+function rankParticlePose(p,age){
+  // Exact integral of the previous acceleration model:
+  // vx' = 55*sin(9*t+phase)-1.65*vx; vy' = 125-.85*vy.
+  const drag=1.65,omega=9,denom=drag*drag+omega*omega;
+  const a=55*drag/denom,b=-55*omega/denom;
+  const phi=p.phase,theta=omega*age+phi;
+  const transient=p.vx-a*Math.sin(phi)-b*Math.cos(phi);
+  const terminal=125/.85;
+  return {x:transient*(1-Math.exp(-drag*age))/drag+a*(Math.cos(phi)-Math.cos(theta))/omega+b*(Math.sin(theta)-Math.sin(phi))/omega,
+    y:terminal*age+(p.vy-terminal)*(1-Math.exp(-.85*age))/.85,
+    angle:p.angle+p.spin*age,flip:.28+.72*Math.abs(Math.cos(age*6+phi)),
+    size:p.size*(1-.23*age/p.life),opacity:.85*Math.max(0,Math.min(1,age/.045,(p.life-age)/.42))};
+}
+function paintConfettiShape(c,kind,size,color){
+  c.fillStyle=color;c.strokeStyle=color;c.lineWidth=1.15;c.lineCap='round';c.beginPath();
+  if(kind===0){c.moveTo(0,-size);c.lineTo(size*.85,size*.65);c.lineTo(-size*.85,size*.65);c.closePath();c.fill();}
+  else if(kind===1){c.moveTo(0,-size);c.lineTo(size*.72,0);c.lineTo(0,size);c.lineTo(-size*.72,0);c.closePath();c.stroke();}
+  else{c.moveTo(-size,0);c.lineTo(size,0);c.stroke();}
+}
+function getConfettiAtlas(){
+  if(confettiAtlas||confettiAtlasFailed)return confettiAtlas;
+  try{
+  const cols=RANK_PALETTE.length*3,rows=CONFETTI_BINS,cell=CONFETTI_CELL,d=2;
+  const c=document.createElement('canvas');c.width=cols*cell*d;c.height=rows*cell*d;
+  const x=c.getContext('2d');if(!x||typeof c.toDataURL!=='function'){confettiAtlasFailed=true;return null;}
+  for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
+    x.setTransform(d,0,0,d,(col+.5)*cell*d,(row+.5)*cell*d);
+    paintConfettiShape(x,col%3,2+row*.5,RANK_PALETTE[Math.floor(col/3)]);
+  }
+  confettiAtlas={url:'url("'+c.toDataURL()+'")',width:cols*cell,height:rows*cell};
+  return confettiAtlas;
+  }catch{confettiAtlasFailed=true;return null;}
+}
+function clearRankCelebration(){
+  const active=rankCelebration;rankCelebration=null;
+  if(active){clearTimeout(active.timer);for(const a of active.animations)a.cancel();active.layer.remove();}
+  else stage.querySelector('#rank-celebration')?.remove();
+}
+function celebrateRank(){
+  if(reducedMotion.matches)return;
+  clearRankCelebration();
+  const w=stage.clientWidth,h=stage.clientHeight,{pieces,rings}=makeRankBurst(w,h);
+  const layer=document.createElement('div');
+  layer.id='rank-celebration';layer.setAttribute('aria-hidden','true');
+  Object.assign(layer.style,{position:'absolute',inset:'0',width:'100%',height:'100%',zIndex:'999',pointerEvents:'none',overflow:'hidden'});
+  const active={layer,animations:[],timer:null};rankCelebration=active;
+  stage.append(layer);
+  if(typeof layer.animate==='function'&&document.createDocumentFragment){
+    try{
+      const atlas=getConfettiAtlas();
+      if(!atlas)throw Error('confetti sprite unavailable');
+      layer.style.setProperty('--rank-confetti-atlas',atlas.url);
+      const fragment=document.createDocumentFragment(),jobs=[];
+      for(const r of rings){
+        const e=document.createElement('i'),radius=57;
+        Object.assign(e.style,{position:'absolute',left:(r.x-radius)+'px',top:(r.y-radius)+'px',
+          width:radius*2+'px',height:radius*2+'px',border:'1.3px solid #111',borderRadius:'50%',opacity:'0',pointerEvents:'none'});
+        const frames=Array.from({length:13},(_,i)=>{
+          const t=i/12,s=(8+easeOutCubic(t)*49)/radius;
+          return {offset:t,transform:'scale('+s+')',opacity:.42*Math.pow(1-t,1.4)};
+        });
+        fragment.append(e);jobs.push({e,frames,duration:550,delay:r.delay*1000});
+      }
+      for(const p of pieces){
+        const e=document.createElement('i'),cell=CONFETTI_CELL,bin=clamp(Math.round((p.size-2)*2),0,CONFETTI_BINS-1);
+        const col=p.color*3+p.kind,base=2+bin*.5;
+        Object.assign(e.style,{position:'absolute',left:(p.x-cell/2)+'px',top:(p.y-cell/2)+'px',
+          width:cell+'px',height:cell+'px',opacity:'0',pointerEvents:'none',
+          backgroundImage:'var(--rank-confetti-atlas)',backgroundSize:atlas.width+'px '+atlas.height+'px',
+          backgroundPosition:-col*cell+'px '+(-bin*cell)+'px',backgroundRepeat:'no-repeat'});
+        // Interpolated native keyframes are cheap to composite at the
+        // display refresh rate, including when the game loop runs at 30Hz.
+        const n=Math.ceil(p.life/.065),samples=[0,.045,p.life-.42,p.life];
+        for(let i=1;i<n;i++)samples.push(i*p.life/n);
+        samples.sort((a,b)=>a-b);
+        const frames=[...new Set(samples)].map(t=>{
+          const q=rankParticlePose(p,t),scale=q.size/base;
+          return {offset:t/p.life,transform:'translate3d('+q.x.toFixed(3)+'px,'+q.y.toFixed(3)+'px,0) rotate('+q.angle.toFixed(4)+'rad) scale('+(scale*q.flip).toFixed(4)+','+scale.toFixed(4)+')',opacity:q.opacity};
+        });
+        fragment.append(e);jobs.push({e,frames,duration:p.life*1000,delay:p.delay*1000});
+      }
+      layer.append(fragment);
+      for(const j of jobs)active.animations.push(j.e.animate(j.frames,{duration:j.duration,delay:j.delay,easing:'linear',fill:'forwards'}));
+      // Give every piece a common timeline origin, without a per-frame JS
+      // callback or repeated full-screen canvas uploads.
+      const now=document.timeline?.currentTime;
+      if(Number.isFinite(now))for(const a of active.animations)a.startTime=now;
+      active.timer=setTimeout(()=>{if(rankCelebration===active)clearRankCelebration();},RANK_DURATION);
+      return;
+    }catch{
+      for(const a of active.animations)a.cancel();
+      active.animations.length=0;layer.replaceChildren();
+    }
+  }
+  // Compatible fallback for older embedded browsers. The absolute-time
+  // trajectories still avoid frame-dependent speed and the capped dt bug.
+  const canvas=document.createElement('canvas'),c=canvas.getContext('2d');
+  if(!c){clearRankCelebration();return;}
+  const d=Math.min(1.5,window.devicePixelRatio||1);
+  canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);layer.append(canvas);
+  let start=null;
+  function tick(now){
+    if(rankCelebration!==active||!layer.isConnected)return;
+    if($('ranking').hidden){clearRankCelebration();return;}
+    if(start===null)start=now;
+    const t=(now-start)/1000;
+    c.setTransform(d,0,0,d,0,0);c.globalAlpha=1;c.clearRect(0,0,w,h);
+    for(const r of rings){
+      const p=(t-r.delay)/.55;if(p<0||p>=1)continue;
+      c.globalAlpha=.42*Math.pow(1-p,1.4);c.strokeStyle='#111';c.lineWidth=1.3*(1-p*.45);c.beginPath();c.arc(r.x,r.y,8+easeOutCubic(p)*49,0,TAU);c.stroke();
+    }
+    for(const p of pieces){
+      const age=t-p.delay;if(age<0||age>=p.life)continue;
+      const q=rankParticlePose(p,age),sin=Math.sin(q.angle),cos=Math.cos(q.angle);
+      c.setTransform(d*cos*q.flip,d*sin*q.flip,-d*sin,d*cos,d*(p.x+q.x),d*(p.y+q.y));
+      c.globalAlpha=q.opacity;paintConfettiShape(c,p.kind,q.size,RANK_PALETTE[p.color]);
+    }
+    if(t<RANK_DURATION/1000)requestAnimationFrame(tick);else clearRankCelebration();
+  }
+  requestAnimationFrame(tick);
+}
 const deathIcons={spikes:'<svg viewBox="0 0 40 24"><path d="M2 20L8 4L14 20ZM14 20L20 4L26 20ZM26 20L32 4L38 20Z" fill="#E8212E" stroke="#111"/></svg>',ceiling:'<svg viewBox="0 0 40 24"><rect x="2" y="2" width="36" height="6" fill="#111"/><path d="M12 12L20 20L28 12" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round"/></svg>'};
 function finish(){if(phase!=='dying')return;phase='gameover';lastResult={score:G.score,coins:runCoins,runCoins,phase:'over',skin:prog.equippedSkin,reason:G.deathReason};const record=completeRun();if(record)sfx.milestone();$('over-score').textContent=fmt(G.score);$('over-best').textContent=fair?'DAILY BEST '+fmt(dailyBest):'BEST '+fmt(best);$('new-best').hidden=!record;$('death-icon').innerHTML=deathIcons[G.deathReason];document.querySelector('.over-title').textContent=({spikes:'SPIKED',ceiling:'ROOFED'})[G.deathReason];$('death-explanation').textContent=({spikes:'Avoid the red spikes.',ceiling:'Keep falling to outrun the ceiling.'})[G.deathReason]||'';if(fair)document.querySelector('.over-title').textContent='DAILY CHALLENGE';
 $('earned').textContent='+'+runCoins;$('earned').hidden=!runCoins;$('share-bonus').hidden=!runCoins;$('share-score').disabled=false;$('over').hidden=false;$('over').classList.remove('enter');void $('over').offsetWidth;[...document.querySelector('.over-inner').children].forEach((e,i)=>e.style.setProperty('--n',i));$('over').classList.add('enter');$('abilities').hidden=true;$('steer-coach').hidden=true;if(!fair)renderShop();
@@ -1377,40 +1850,37 @@ function scoreCard(result){
  x.font='32px sans-serif';x.fillText('danielsantalla.com/playground/dropball/',540,996);
  c.toBlob(blob=>{if(blob&&typeof File==='function')result.card=new File([blob],'dropball.png',{type:'image/png'});});
 }
-function resize(){const sc=(frame.getBoundingClientRect().width||318.975)/318.975;stage.style.transform='scale('+sc+')';const d=Math.min(devicePixelRatio||1,2,900/Math.max(1,frame.clientWidth)),bw=Math.max(1,Math.round(frame.clientWidth*d)),bh=Math.max(1,Math.round(frame.clientHeight*d));if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh}}
+function resize(){const sc=(frame.getBoundingClientRect().width||318.975)/318.975;stage.style.transform='scale('+sc+')';const touch=matchMedia('(pointer:coarse)').matches;const d=Math.min(devicePixelRatio||1,touch?1.75:2,900/Math.max(1,frame.clientWidth)),bw=Math.max(1,Math.round(frame.clientWidth*d)),bh=Math.max(1,Math.round(frame.clientHeight*d));if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh;homeBackdropDirty=true;if(openingVisuals){prepareHomeOrbArt();prepareLaunchGateArt();}}}
 function pointX(e){return (e.clientX-canvas.getBoundingClientRect().left)/canvas.getBoundingClientRect().width*W}
 function activateSmash(){
   if(smashEnabled()&&!G.smashLockout)G.smash=true;
 }
-let startPointer=null;
-function pressBoard(e){
-if(phase==='start'&&(e.pointerType==='touch'||e.pointerType==='pen')){
-  // Wait for the first trusted release on mobile. The game animation and its
-  // first sound now start together rather than before Safari enables audio.
-  startPointer=e.pointerId;
-  try{e.currentTarget.setPointerCapture(e.pointerId)}catch{}
-  return;
+function launchFromClick(e){
+  if(phase!=='start')return;
+  // Unlock directly in the actual native click, before hiding the button or
+  // starting the intro. This path also works with keyboard-generated clicks.
+  if(e?.isTrusted!==false)sfx.unlock();
+  start();
 }
-if(phase==='start')start();
-if(phase!=='playing'&&phase!=='opening')return;
-e.preventDefault();sfx.resume();const x=pointX(e);G.pointers.set(e.pointerId,{lastX:x});if(G.pointers.size>=2)activateSmash();if(G.steerPointer===null)G.steerPointer=e.pointerId;try{canvas.setPointerCapture(e.pointerId)}catch{}}
+function pressBoard(e){
+  // Don't capture/prevent a mobile tap in the home screen; doing so can
+  // suppress the native click that audio needs. During play steering is unchanged.
+  if(phase==='start'&&(e.pointerType==='touch'||e.pointerType==='pen'))return;
+  if(phase==='start'){if(e.isTrusted!==false)sfx.unlock();start();}
+  if(phase!=='playing'&&phase!=='opening')return;
+  e.preventDefault();sfx.resume();const x=pointX(e);G.pointers.set(e.pointerId,{lastX:x});if(G.pointers.size>=2)activateSmash();if(G.steerPointer===null)G.steerPointer=e.pointerId;try{canvas.setPointerCapture(e.pointerId)}catch{}
+}
 canvas.addEventListener('pointerdown',pressBoard);
 $('start').addEventListener('pointerdown',pressBoard);
-function startOnRelease(e){
-  if(e.pointerId!==startPointer)return;
-  startPointer=null;
-  if(e.type==='pointerup'&&phase==='start')start();
-}
-for(const type of ['pointerup','pointercancel','lostpointercapture'])$('start').addEventListener(type,startOnRelease);
-canvas.addEventListener('click',()=>{if(phase==='start')start()});
+canvas.addEventListener('click',launchFromClick);
 canvas.addEventListener('pointermove',e=>{const p=G.pointers.get(e.pointerId);if(!p||(phase!=='playing'&&phase!=='opening'))return;const x=pointX(e);if(G.steerPointer===e.pointerId)G.beltOffset+=x-p.lastX;p.lastX=x;e.preventDefault()});
-function release(e){startOnRelease(e);G.pointers.delete(e.pointerId);if(G.steerPointer===e.pointerId)G.steerPointer=G.pointers.keys().next().value??null}for(const t of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(t,release);
+function release(e){G.pointers.delete(e.pointerId);if(G.steerPointer===e.pointerId)G.steerPointer=G.pointers.keys().next().value??null}for(const t of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(t,release);
 window.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','a','d',' '].includes(e.key))return;if(!$('pilot-form').hidden||$('about-game').open)return;if(e.target instanceof HTMLButtonElement&&e.key===' '&&phase!=='playing')return;if(!$('collection').hidden||!$('ranking').hidden)return;if(phase==='start')start();if(phase==='playing'||phase==='opening'){e.preventDefault();keySet.add(e.key);if(e.key===' ')activateSmash()}});
-function clearInput(){startPointer=null;keySet.clear();G.pointers.clear();G.steerPointer=null;G.smashLockout=false}
-function pauseGame(){clearInput();if(phase!=='playing'&&phase!=='opening')return;phase='paused';$('pause').hidden=false;sfx.suspend();acc=0}
-function resumeGame(){if(phase!=='paused'||document.hidden)return;clearInput();phase=opening?'opening':'playing';$('pause').hidden=true;lastTime=performance.now();acc=STEP/2;sfx.unlock()}
+function clearInput(){keySet.clear();G.pointers.clear();G.steerPointer=null;G.smashLockout=false}
+function pauseGame(){clearInput();if(phase!=='playing'&&phase!=='opening')return;pauseOpeningVisuals();phase='paused';$('pause').hidden=false;sfx.suspend();acc=0}
+function resumeGame(){if(phase!=='paused'||document.hidden)return;clearInput();phase=opening?'opening':'playing';resumeOpeningVisuals();$('pause').hidden=true;lastTime=performance.now();acc=STEP/2;sfx.unlock()}
 window.addEventListener('keyup',e=>keySet.delete(e.key));window.addEventListener('blur',pauseGame);window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.repeat){if(!$('pilot-form').hidden)$('pilot-form').hidden=true;else if(!$('ranking').hidden)closeRanking();else if(!$('collection').hidden)$('collection').hidden=true;else if(phase==='playing'||phase==='opening')pauseGame();else if(phase==='paused')resumeGame()}});$('pause').onclick=resumeGame;
-$('start').onclick=start;$('retry').onclick=returnHome;$('ready-collection').onclick=openCollection;$('collection-button').onclick=openCollection;$('close-collection').onclick=()=>$('collection').hidden=true;
+$('start').onclick=launchFromClick;$('retry').onclick=returnHome;$('ready-collection').onclick=openCollection;$('collection-button').onclick=openCollection;$('close-collection').onclick=()=>$('collection').hidden=true;
 for(const id of ['ready-ranking','over-ranking','result-rank'])$(id).onclick=()=>{
   if(recordView)return;
   rankPeriod='all';$('ranking').hidden=false;analytics('leaderboard_open');renderRank();
@@ -1422,21 +1892,54 @@ document.querySelectorAll('[data-period]').forEach(b=>b.onclick=()=>{
 });
 $('share-score').onclick=share;
 $('collection').addEventListener('click',e=>{if(e.target===$('collection'))$('collection').hidden=true});$('ranking').addEventListener('click',e=>{if(e.target===$('ranking'))closeRanking()});
-window.addEventListener('pageshow',()=>{if(!document.hidden&&phase!=='paused'&&sfx.ctx)sfx.resume()});
-document.addEventListener('visibilitychange',()=>{clearInput();if(document.hidden){if(phase==='playing'||phase==='opening')pauseGame();else sfx.suspend()}else if(sfx.ctx&&phase!=='paused')sfx.resume();lastTime=performance.now();acc=0});
+window.addEventListener('pageshow',()=>{if(!document.hidden&&phase!=='paused'&&phase!=='start'&&sfx.ctx)sfx.resume()});
+document.addEventListener('visibilitychange',()=>{if(homeOrbAnimation){if(document.hidden)homeOrbAnimation.pause();else homeOrbAnimation.play();}clearInput();if(document.hidden){if(phase==='playing'||phase==='opening')pauseGame();else sfx.suspend()}else if(sfx.ctx&&phase!=='paused'&&phase!=='start')sfx.resume();lastTime=performance.now();acc=0});
 
 // Round elapsed time to the nearest physics tick. A few microseconds of
 // display-clock jitter shouldn't alternate a skipped frame and a double step.
-let lastTime=performance.now(),acc=0;
-function loop(now){const dt=Math.max(0,Math.min(120,now-lastTime));lastTime=now;if(!document.hidden&&(phase==='playing'||phase==='dying'||phase==='opening')){acc+=dt;let n=0;while(acc>=STEP&&n++<8){update();acc-=STEP}if(acc>=STEP)acc=0}else acc=0;if(!document.hidden&&phase!=='paused'){
-  networkFrame(now,dt);tickPurchaseImpacts(now);
-  if(phase==='playing'||phase==='dying'||phase==='opening')draw();
-  else if(phase==='start'&&!reducedMotion.matches){
-    hopTime=(hopTime+dt)%HOP_MS;draw();
+let lastTime=performance.now(),acc=0,renderPrevious=null;
+function captureRenderPose(){
+  return {game:G,phase,ballY:G.ballY,cameraY:ceilingY(),beltOffset:G.beltOffset};
+}
+function interpolatedPose(fraction){
+  // Launch has no physics to extrapolate: sample its easing at the actual
+  // presentation time, even at 90/120 Hz, instead of repeating 60 Hz poses.
+  if(phase==='opening'&&opening)return {openingMs:openingVisuals?opening.ms:Math.min(RELEASE_MS,opening.ms+clamp(fraction,0,1)*STEP)};
+  if(!renderPrevious||renderPrevious.game!==G||renderPrevious.phase!=='playing'||phase!=='playing')return null;
+  const a=clamp(fraction,0,1),p=renderPrevious;
+  return {ballY:G.squash===REBOUND_MS?G.ballY:p.ballY+(G.ballY-p.ballY)*a,
+    cameraY:p.cameraY+(ceilingY()-p.cameraY)*a,
+    beltOffset:G.pointers.size||!keySet.size?G.beltOffset:p.beltOffset+(G.beltOffset-p.beltOffset)*a};
+}
+function loop(now){
+  sfx.pump(now);
+  const dt=Math.max(0,Math.min(120,now-lastTime));lastTime=now;
+  if(!document.hidden&&phase==='opening'&&openingVisuals){
+    // Gate, ball, obstacle entrance, sound cues and physics handoff all use
+    // the compositor clock instead of trying to catch up a capped JS dt.
+    const ms=openingVisuals.clock.currentTime;
+    if(Number.isFinite(ms))advanceOpeningTo(ms);
+    acc=0;renderPrevious=null;
+  }else if(!document.hidden&&(phase==='playing'||phase==='dying'||phase==='opening')){
+    acc+=dt;let n=0;
+    while(acc>=STEP&&n++<8){renderPrevious=captureRenderPose();update();acc-=STEP;}
+    if(acc>=STEP)acc=0;
+  }else{acc=0;renderPrevious=null;}
+  if(!document.hidden&&phase!=='paused'){
+    networkFrame(now,dt);tickPurchaseImpacts(now);
+    if(phase==='start')warmLaunchTextures();
+    if(phase==='playing'||phase==='dying'||phase==='opening')draw(interpolatedPose(acc/STEP));
+    else if(phase==='start'){
+      if(!homeOrbAnimation&&!reducedMotion.matches)hopTime=(hopTime+dt)%HOP_MS;
+      const composed=syncHomeOrb(),hasPeers=!!(replays?.active.length||peers?.store.peers.size||peerTracks.size);
+      // With a composited orb, a home scene with no ghosts is completely
+      // static. Only repaint the full canvas for a resize or ghost activity.
+      if(homeBackdropDirty||hasPeers||homeHadPeers||(!composed&&(!reducedMotion.matches||now-(loop.lastHome??0)>=250))){
+        loop.lastHome=now;draw();
+      }
+    }
   }
-  else if(phase==='start'&&(!loop.lastHome||now-loop.lastHome>=(replays?.active.length||peers?.store.peers.size?33:250))){
-    loop.lastHome=now;draw();
-  }
-}requestAnimationFrame(loop)}
+  requestAnimationFrame(loop);
+}
 reset();resize();home();restoreRecord();window.addEventListener('resize',resize);if(window.ResizeObserver)new ResizeObserver(resize).observe(frame);requestAnimationFrame(loop);
 })();
