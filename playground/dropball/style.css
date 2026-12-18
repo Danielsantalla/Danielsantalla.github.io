@@ -310,7 +310,7 @@ button:not(:disabled):active{transform:scale(.96)}
 #stage.ready #canvas{cursor:pointer}
 #intro .title-block{margin-top:108px}
 #intro h1{font-family:Oswald,Impact,"Arial Narrow",sans-serif}
-#start{position:absolute;top:213px;min-height:44px;padding:0 22px;border:0;background:none;color:#777;
+#start{position:absolute;top:204px;height:44px;padding:0 22px;border:0;background:none;color:#777;
   font-size:15px;font-weight:400;pointer-events:auto;animation:tap-start-pulse 1.6s ease-in-out infinite}
 @keyframes tap-start-pulse{0%,100%{opacity:1}50%{opacity:.25}}
 #intro .subtitle{position:absolute;top:272px;margin:0;font-size:12px;color:#777;text-align:center}
@@ -319,7 +319,7 @@ button:not(:disabled):active{transform:scale(.96)}
 #ready-nav{bottom:94px}
 
 #entry{position:absolute;bottom:47px;left:50%;transform:translateX(-50%);z-index:24;width:var(--menu-width)}
-#entry a{display:grid;grid-template-columns:22px minmax(0,1fr) 12px;gap:9px;align-items:center;min-height:39px;padding:6px 10px;background:#fff;color:#111;border:1px solid #111;border-radius:5px;text-decoration:none;touch-action:manipulation}
+#entry a{display:grid;grid-template-columns:22px minmax(0,1fr) 12px;gap:9px;align-items:center;height:39px;padding:5px 10px;background:#fff;color:#111;border:1px solid #111;border-radius:5px;text-decoration:none;touch-action:manipulation}
 #entry a:hover{background:#f6f6f6}
 #entry .classic{background:#111;color:#fff;grid-template-columns:22px 1fr 22px;text-align:center}
 #entry .classic:hover{background:#292929}
@@ -337,7 +337,7 @@ button:not(:disabled):active{transform:scale(.96)}
 .daily #over .over-title{color:#E03438;font-size:11px;font-weight:800}
 #daily-results{text-align:center;line-height:1.4;font-size:11px}
 #daily-info{margin:5px 0 12px;color:#666}
-#daily-rows{max-height:183px;overflow-y:auto;touch-action:pan-y;margin:5px 0 12px}
+#daily-rows{max-height:185px;overflow-y:auto;touch-action:pan-y;margin:5px 0 12px}
 #rank-name{align-self:center;color:#666;font-size:10px;font-weight:700;border:0;background:none;padding:3px}
 #rank-title{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .rank-head strong{max-width:100%}
@@ -350,8 +350,8 @@ button:not(:disabled):active{transform:scale(.96)}
 #rank-rows *,#daily-rows *,#collection-grid *,#collection-grid{touch-action:pan-y}
 #collection-grid{max-height:383px;overflow-y:auto;padding:3px}
 #over .over-inner{gap:8px}
-#over .offer.is-premium strong{color:#965300}
-#over .offer.is-premium canvas{filter:drop-shadow(0 2px 0 #ffcd26)}
+#over .offer.is-premium strong,#over .offer.is-premium .price:not(:disabled){color:#76521c}
+#over .offer.is-premium strong::after{content:"✦";color:#a6741c;margin-left:3px;font-size:.95em}
 #over .results{padding:0}
 
 
@@ -384,7 +384,6 @@ button:not(:disabled):active{transform:scale(.96)}
 #stage.daily #over #share-score:hover{background:#f5f5f5}
 #stage.daily #over #share-score:active{background:#eee}
 
-#stage.daily #daily-rows{max-height:208px}
 #go-home{position:absolute;left:14px;top:10px;color:#666;font-size:10px;letter-spacing:.06em;text-decoration:none;font-weight:700;padding:4px}
 #target-result{border:0;background:none;color:#111;cursor:pointer;font-size:10px;font-weight:750;padding:5px}
 #target-result:hover{text-decoration:underline}
@@ -395,5 +394,6 @@ button:not(:disabled):active{transform:scale(.96)}
 #over .results-shop,#over .results-upgrades{padding-top:7px}
 #over .reward-flight{position:absolute;top:117px;left:153px}
 #over .offer strong{text-transform:capitalize}
+#over .upgrade-icon{display:block}
 #over .upgrade .price{padding:0 2px}
 @media(prefers-reduced-motion:reduce){#hud .hud-center{transition:none}}

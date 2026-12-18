@@ -260,7 +260,7 @@ function completeRun(){
   dailyBest=Math.max(dailyBest,result.best);
   if(!result.saved)$('save-warning').hidden=false;
   $('target-result').hidden=target===null;
-  $('target-result').textContent=target===null?'CHALLENGE A FRIEND TO BEAT YOUR SCORE':
+  if(target!==null)$('target-result').textContent=
     G.score>target?'CHALLENGE BEATEN!':G.score===target?'TIED · TRY AGAIN':'BEAT '+fmt(target)+' TO WIN';
   analytics('challenge_complete',{score:G.score,duration_seconds:Math.round(G.runTime/1000)});
   if(target!==null&&G.score>target)analytics('challenge_beaten',{score:G.score});
@@ -383,7 +383,6 @@ function start(){
   for(const id of ['pause','pilot-footer','entry','ready-nav','game-credit','over','collection','ranking'])$(id).hidden=true;
   if(retry||reducedMotion.matches){beginRun();return}
   phase='opening';
-  stage.classList.add('launching');
   const from=hopTime/HOP_MS;
   opening={ms:0,from,cycles:(from<.38?1:2)-from};
   $('intro').classList.add('fading');
@@ -391,7 +390,7 @@ function start(){
 }
 function beginRun(){
   phase='playing';
-  stage.classList.remove('ready','launching');
+  stage.classList.remove('ready');
   $('intro').hidden=true;
   $('intro').classList.remove('fading');
   session=dropballRank.begin(challenge.day);submitted=null;rankData=null;
@@ -408,7 +407,12 @@ const toScreen=y=>y-G.cameraY+CAMERA_LINE;
 const ceilingY=()=>G.cameraY-CAMERA_LINE;
 function frag(x,y,n,color,life=300){for(let i=0;i<n;i++)G.frags.push({x,y,vx:rand(-2.5,2.5),vy:rand(-3.4,.3),rot:rand(0,TAU),vr:rand(-.2,.2),w:rand(3,7),h:rand(3,7),life,maxLife:life,color})}
 function pulse(el,cls='pulse'){el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls)}
-function coinFly(x,y){const b=document.createElement('i'),scale=318.975/W,target=$('wallet'),tx=target.offsetLeft;const sr=stage.getBoundingClientRect(),tr=target.getBoundingClientRect(),sc=sr.width/318.975,xx=(tr.right-sr.left)/sc-7,yy=(tr.top-sr.top)/sc+5;b.className='coin-fly';b.style.left=x*scale+'px';b.style.top=y*scale+'px';stage.append(b);const anim=b.animate?.([{transform:'translate(0,0) scale(1)'},{transform:'translate('+((xx-x*scale)*.45)+'px,'+((yy-y*scale)*.25-20)+'px) scale(1.25)',offset:.35},{transform:'translate('+(xx-x*scale)+'px,'+(yy-y*scale)+'px) scale(.75)'}],{duration:360,easing:'cubic-bezier(.3,.1,.5,1)',fill:'forwards'});if(anim)anim.onfinish=()=>{b.remove();pulse(target,'coin-pulse')};else b.remove()}
+function coinFly(x,y){
+  const b=document.createElement('i'),scale=318.975/W,target=$('wallet');
+  const sr=stage.getBoundingClientRect(),tr=target.querySelector('.coin-icon').getBoundingClientRect(),sc=sr.width/318.975;
+  const xx=(tr.left+tr.width/2-sr.left)/sc,yy=(tr.top+tr.height/2-sr.top)/sc;
+  b.className='coin-fly';b.style.left=(x*scale-5)+'px';b.style.top=(y*scale-5)+'px';stage.append(b);
+  const anim=b.animate?.([{transform:'translate(0,0) scale(1)'},{transform:'translate('+((xx-x*scale)*.45)+'px,'+((yy-y*scale)*.25-20)+'px) scale(1.25)',offset:.35},{transform:'translate('+(xx-x*scale)+'px,'+(yy-y*scale)+'px) scale(.75)'}],{duration:360,easing:'cubic-bezier(.3,.1,.5,1)',fill:'forwards'});if(anim)anim.onfinish=()=>{b.remove();pulse(target,'coin-pulse')};else b.remove()}
 function collectCoin(row,coin,pos){
 if(coin.collected)return;coin.collected=true;G.collecting.push({shaftX:pos.shaftX,y:pos.y,elapsed:0});
 for(let i=0;i<5;i++)G.frags.push({x:pos.x,y:pos.y,vx:rand(-2,2)*U,vy:rand(-2.4,-.2)*U,rot:rand(0,TAU),vr:rand(-.2,.2),w:rand(4,6)*U,h:rand(4,6)*U,life:300,maxLife:300,yellow:true,dangerous:false});
@@ -688,9 +692,14 @@ function animateEarnings(result){
   }
 }
 function coinImpact(el){pulse(el,'purchase-pop');const sr=stage.getBoundingClientRect(),r=el.getBoundingClientRect(),sc=sr.width/318.975,layer=$('coin-doobers'),b=document.createElement('div');b.className='coin-arrival-burst is-final';b.style.left=(r.left+r.width/2-sr.left)/sc+'px';b.style.top=(r.top+r.height/2-sr.top)/sc+'px';for(const cls of ['coin-impact-ring','coin-impact-flash']){const i=document.createElement('i');i.className=cls;b.append(i)}for(let n=0;n<8;n++){const i=document.createElement('i');i.className='coin-impact-spark';i.style.setProperty('--spark-x',Math.cos(n*TAU/8)*20+'px');i.style.setProperty('--spark-y',Math.sin(n*TAU/8)*20+'px');b.append(i)}layer.append(b);setTimeout(()=>b.remove(),450)}
-const priceHtml=n=>n===null?'MAX':String(n)+' <span class="coin-icon"></span>';
+const upgradeIcons={
+  magnet:'<path d="M5 3v8a7 7 0 0 0 14 0V3h-5v8a2 2 0 0 1-4 0V3Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 7h5m4 0h5" stroke="currentColor" stroke-width="1.5"/>',
+  heart:'<path fill="currentColor" d="M12 22 3.4 13.5C-4 5.9 5.8-3.2 12 5.2 18.2-3.2 28 5.9 20.6 13.5Z"/>',
+  smash:'<path d="M12 3v13m-6-6 6 6 6-6M4 21h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+};
+const priceHtml=n=>n===null?'MAX':'<span class="coin-icon" aria-hidden="true"></span>'+n;
 function renderShop(){const shop=$('shop');shop.replaceChildren();for(const id of prog.pendingSkinOffers){const s=skinById(id),d=document.createElement('div');d.className='offer'+(s.price>=400?' is-premium':'');const title=document.createElement('strong');title.textContent=s.name;const b=document.createElement('button');b.type='button';b.className='price';b.innerHTML=priceHtml(s.price);b.disabled=prog.wallet<s.price;b.onclick=()=>{if(prog.wallet<s.price||prog.ownedSkins.includes(id))return;prog.wallet-=s.price;prog.ownedSkins.push(id);prog.equippedSkin=id;justRevealedSkinId=id;prog.pendingSkinOffers=prog.pendingSkinOffers.filter(x=>x!==id);save();sfx.purchase();haptic('medium');coinImpact(b);analytics('skin_purchase',{skin:id,coins:s.price});renderShop();renderCollection();showToast('EQUIPPED · '+s.name.toUpperCase())};d.append(preview(id),title,b);shop.append(d)}if(!shop.children.length){const t=document.createElement('div');t.className='shop-complete';t.textContent=prog.ownedSkins.length===SKINS.length?'COLLECTION COMPLETE':'NEW OFFERS NEXT RUN';shop.append(t)}
-const list=[{id:'magnetLevel',title:'Coin Magnet',desc:'+20% coin radius per level',icon:'∩',prices:MAGNET_PRICES},{id:'extraLifeLevel',title:'Extra Life',desc:'1 extra life per run per level',icon:'♥',prices:EXTRA_LIFE_PRICES},{id:'fastFallUnlocked',title:'SMASH',desc:'Two fingers to break white platforms',icon:'↓',prices:[FAST_FALL_PRICE]}];$('upgrades').replaceChildren();for(const u of list){const lv=Number(prog[u.id]),price=u.prices[lv]??null,d=document.createElement('div');d.className='upgrade';d.innerHTML='<span class="upgrade-icon '+(u.id==='extraLifeLevel'?'is-life':'')+'" style="font-size:18px;font-weight:800;text-align:center">'+u.icon+'</span><div class="upgrade-copy"><strong>'+u.title+'</strong><small>'+u.desc+'</small></div><div class="levels">'+Array.from({length:u.prices.length},(_,i)=>'<i class="'+(i<lv?'filled':'')+'"></i>').join('')+'</div>';const b=document.createElement('button');b.type='button';b.className='price';b.disabled=price===null||prog.wallet<price;b.innerHTML=priceHtml(price);b.onclick=()=>{if(price===null||prog.wallet<price||Number(prog[u.id])!==lv)return;prog.wallet-=price;prog[u.id]=u.id==='fastFallUnlocked'?true:lv+1;save();sfx.purchase();haptic('medium');coinImpact(b);analytics('upgrade_purchase',{upgrade:({magnetLevel:'magnet',extraLifeLevel:'life',fastFallUnlocked:'smash'})[u.id],level:lv+1,coins:price});renderShop();showToast(u.title.toUpperCase()+' UPGRADED')};d.append(b);$('upgrades').append(d)}$('over-wallet-value').textContent=prog.wallet;$('wallet-value').textContent=prog.wallet;$('collection-button').textContent='COLLECTION · '+String(prog.ownedSkins.length).padStart(2,'0')+' / '+SKINS.length}
+const list=[{id:'magnetLevel',title:'Coin Magnet',desc:'+20% coin radius per level',icon:'magnet',prices:MAGNET_PRICES},{id:'extraLifeLevel',title:'Extra Life',desc:'1 extra life per run per level',icon:'heart',prices:EXTRA_LIFE_PRICES},{id:'fastFallUnlocked',title:'SMASH',desc:'Two fingers to break white platforms',icon:'smash',prices:[FAST_FALL_PRICE]}];$('upgrades').replaceChildren();for(const u of list){const lv=Number(prog[u.id]),price=u.prices[lv]??null,d=document.createElement('div');d.className='upgrade';d.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" class="upgrade-icon '+(u.id==='extraLifeLevel'?'is-life':'')+'">'+upgradeIcons[u.icon]+'</svg><div class="upgrade-copy"><strong>'+u.title+'</strong><small>'+u.desc+'</small></div><div class="levels">'+Array.from({length:u.prices.length},(_,i)=>'<i class="'+(i<lv?'filled':'')+'"></i>').join('')+'</div>';const b=document.createElement('button');b.type='button';b.className='price';b.disabled=price===null||prog.wallet<price;b.innerHTML=priceHtml(price);b.onclick=()=>{if(price===null||prog.wallet<price||Number(prog[u.id])!==lv)return;prog.wallet-=price;prog[u.id]=u.id==='fastFallUnlocked'?true:lv+1;save();sfx.purchase();haptic('medium');coinImpact(b);analytics('upgrade_purchase',{upgrade:({magnetLevel:'magnet',extraLifeLevel:'life',fastFallUnlocked:'smash'})[u.id],level:lv+1,coins:price});renderShop();showToast(u.title.toUpperCase()+' UPGRADED')};d.append(b);$('upgrades').append(d)}$('over-wallet-value').textContent=prog.wallet;$('wallet-value').textContent=prog.wallet;$('collection-button').textContent='COLLECTION · '+String(prog.ownedSkins.length).padStart(2,'0')+' / '+SKINS.length}
 function renderCollection(){const grid=$('collection-grid');grid.replaceChildren();$('collection-count').textContent=String(prog.ownedSkins.length).padStart(2,'0')+' / '+SKINS.length;for(const s of SKINS){const b=document.createElement('button'),owned=prog.ownedSkins.includes(s.id);b.type='button';b.className='collection-item'+(!owned?' locked':prog.equippedSkin===s.id?' equipped':'');b.disabled=!owned;if(owned){const label=document.createElement('span');label.textContent=prog.equippedSkin===s.id?'EQUIPPED':s.name;const art=preview(s.id,32);if(s.id===justRevealedSkinId&&!$('collection').hidden){art.classList.add('reveal-skin');justRevealedSkinId=null}b.append(art,label);b.onclick=()=>{prog.equippedSkin=s.id;save();sfx.resume();sfx.purchase();analytics('skin_equip',{skin:s.id});draw();renderCollection()}}else{b.innerHTML='<b>?</b>';b.setAttribute('aria-label','Locked skin')}grid.append(b)}}
 function openCollection(){analytics('collection_open');sfx.resume();$('collection').hidden=false;renderCollection()}
 function records(){const a=read('dropball_local_records_v1',[]);return Array.isArray(a)?a.filter(x=>Number.isFinite(x.score)&&Number.isFinite(x.at)):[]}
