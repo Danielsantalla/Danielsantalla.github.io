@@ -34,6 +34,25 @@ function device(search=''){
  return {test:env.test,get,store,requests,events,env};
 }
 (async()=>{
+ // Keep the drag cue and leaderboard artwork intact when labels change.
+ const html=src('index.html');
+ assert.match(html,/id="drag-demo"[^>]*>\s*<span>←<\/span>\s*<span class="drag-finger">\s*<\/span>\s*<span>→<\/span>/);
+ const heading=html.split('id="rank-heading">')[1].split('</strong>')[0];
+ assert.equal(heading.match(/class="rank-trophy"/g).length,2);
+ assert(heading.includes('id="rank-title"'));
+ for(const [query,title] of [['','LEADERBOARD'],['?mode=daily&course=v1&day='+new Date().toISOString().slice(0,10),'DAILY CHALLENGE']]){
+   const ui=device(query);
+   await ui.test('renderRank()');
+   assert.equal(ui.get('rank-title').textContent,title);
+   assert.equal(ui.get('rank-heading').textContent,undefined);
+   const row=ui.get('rank-rows').children[0];
+   assert.equal(row.className,'rank-row is-you');
+   assert.equal(row.children[0].textContent,'01');
+   assert.equal(row.children[3].textContent,'010');
+   await ui.test('dropballRank.read=async()=>{throw Error("offline")};renderRank()');
+   assert.equal(ui.get('rank-title').textContent,'OFFLINE · MY SCORES');
+   assert.equal(ui.get('rank-heading').textContent,undefined);
+ }
  const {test,get,events,store,requests}=device();
  test('draw()');test('openCollection()');assert.equal(get('collection-grid').children.length,100);
  assert.equal(test('new Set(SKINS.map(s=>s.id)).size'),100);

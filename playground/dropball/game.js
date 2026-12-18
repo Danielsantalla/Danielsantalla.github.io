@@ -165,7 +165,6 @@ function home(){
   $('daily-results').hidden=!fair;
   document.querySelector('.subtitle').hidden=!fair;
   const keyboard=matchMedia('(hover:hover) and (pointer:fine)').matches;
-  $('steer-demo').classList.toggle('is-keyboard',keyboard);
   $('steer-instruction').textContent=keyboard?'Drag or use arrow keys':'Drag to shift';
   $('player').textContent=playerName;
   $('pilot-edit').onclick=$('rank-name').onclick=()=>{
@@ -194,10 +193,13 @@ function boardRows(root,rows,me){
   if(root===$('daily-rows')&&me&&!data.some(r=>r.you))data.unshift(me);
   if(!data.length){boardMessage(root,'No scores yet. Set the first one!');return;}
   for(const r of data){
-    const el=document.createElement('div');el.className='rank-row'+(r.you?' mine':'');
-    const rank=document.createElement('span'),name=document.createElement('span'),score=document.createElement('strong');
-    rank.textContent='#'+r.rank;name.textContent=cleanPilotName(r.name,'Player')+(r.you?' · YOU':'');score.textContent=fmt(r.score);
-    el.append(rank,preview(skinById(r.skin).id,16),name,score);root.append(el);
+    const el=document.createElement('div');
+    el.className='rank-row'+(r.you?' is-you':'');
+    const rank=document.createElement('span'),name=document.createElement('span'),score=document.createElement('span');
+    rank.className='rank-pos';rank.textContent=String(r.rank).padStart(2,'0');
+    name.className='rank-name';name.textContent=cleanPilotName(r.name,'Player')+(r.you?' · YOU':'');
+    score.className='rank-score';score.textContent=fmt(r.score);
+    el.append(rank,preview(skinById(r.skin).id,18),name,score);root.append(el);
   }
   root.scrollTop=0;
 }
@@ -206,7 +208,8 @@ function boardMessage(root,msg){
 }
 async function renderRank(){
   const epoch=++rankEpoch,root=$('rank-rows');
-  $('rank-heading').textContent=fair?'DAILY CHALLENGE':'LEADERBOARD';
+  $('rank-heading').classList.toggle('long-title',fair);
+  $('rank-title').textContent=fair?'DAILY CHALLENGE':'LEADERBOARD';
   $('rank-me').hidden=true;
   document.querySelectorAll('[data-period]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.period===rankPeriod)));
   boardMessage(root,'Loading scores…');
@@ -218,7 +221,8 @@ async function renderRank(){
     if(me&&!top.some(r=>r.you)){$('rank-me').hidden=false;boardRows($('rank-me'),[me]);}
   }catch{
     if(epoch!==rankEpoch)return;
-    $('rank-heading').textContent='OFFLINE · MY SCORES';
+    $('rank-heading').classList.add('long-title');
+    $('rank-title').textContent='OFFLINE · MY SCORES';
     const now=new Date(),day=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate());
     const min=rankPeriod==='day'?day:rankPeriod==='week'?day-(now.getUTCDay()+6)%7*86400000:0;
     const rows=fair?(Object.hasOwn(DropballChallenge.read(),challenge.day)?[{score:dailyBest}]:[]):records().filter(x=>x.at>=min).sort((a,b)=>b.score-a.score);
@@ -255,6 +259,7 @@ function completeRun(){
   const result=DropballChallenge.record(challenge.day,G.score);
   dailyBest=Math.max(dailyBest,result.best);
   if(!result.saved)$('save-warning').hidden=false;
+  $('target-result').hidden=target===null;
   $('target-result').textContent=target===null?'CHALLENGE A FRIEND TO BEAT YOUR SCORE':
     G.score>target?'CHALLENGE BEATEN!':G.score===target?'TIED · TRY AGAIN':'BEAT '+fmt(target)+' TO WIN';
   analytics('challenge_complete',{score:G.score,duration_seconds:Math.round(G.runTime/1000)});
@@ -686,7 +691,7 @@ function coinImpact(el){pulse(el,'purchase-pop');const sr=stage.getBoundingClien
 const priceHtml=n=>n===null?'MAX':String(n)+' <span class="coin-icon"></span>';
 function renderShop(){const shop=$('shop');shop.replaceChildren();for(const id of prog.pendingSkinOffers){const s=skinById(id),d=document.createElement('div');d.className='offer'+(s.price>=400?' is-premium':'');const title=document.createElement('strong');title.textContent=s.name;const b=document.createElement('button');b.type='button';b.className='price';b.innerHTML=priceHtml(s.price);b.disabled=prog.wallet<s.price;b.onclick=()=>{if(prog.wallet<s.price||prog.ownedSkins.includes(id))return;prog.wallet-=s.price;prog.ownedSkins.push(id);prog.equippedSkin=id;justRevealedSkinId=id;prog.pendingSkinOffers=prog.pendingSkinOffers.filter(x=>x!==id);save();sfx.purchase();haptic('medium');coinImpact(b);analytics('skin_purchase',{skin:id,coins:s.price});renderShop();renderCollection();showToast('EQUIPPED · '+s.name.toUpperCase())};d.append(preview(id),title,b);shop.append(d)}if(!shop.children.length){const t=document.createElement('div');t.className='shop-complete';t.textContent=prog.ownedSkins.length===SKINS.length?'COLLECTION COMPLETE':'NEW OFFERS NEXT RUN';shop.append(t)}
 const list=[{id:'magnetLevel',title:'Coin Magnet',desc:'+20% coin radius per level',icon:'∩',prices:MAGNET_PRICES},{id:'extraLifeLevel',title:'Extra Life',desc:'1 extra life per run per level',icon:'♥',prices:EXTRA_LIFE_PRICES},{id:'fastFallUnlocked',title:'SMASH',desc:'Two fingers to break white platforms',icon:'↓',prices:[FAST_FALL_PRICE]}];$('upgrades').replaceChildren();for(const u of list){const lv=Number(prog[u.id]),price=u.prices[lv]??null,d=document.createElement('div');d.className='upgrade';d.innerHTML='<span class="upgrade-icon '+(u.id==='extraLifeLevel'?'is-life':'')+'" style="font-size:18px;font-weight:800;text-align:center">'+u.icon+'</span><div class="upgrade-copy"><strong>'+u.title+'</strong><small>'+u.desc+'</small></div><div class="levels">'+Array.from({length:u.prices.length},(_,i)=>'<i class="'+(i<lv?'filled':'')+'"></i>').join('')+'</div>';const b=document.createElement('button');b.type='button';b.className='price';b.disabled=price===null||prog.wallet<price;b.innerHTML=priceHtml(price);b.onclick=()=>{if(price===null||prog.wallet<price||Number(prog[u.id])!==lv)return;prog.wallet-=price;prog[u.id]=u.id==='fastFallUnlocked'?true:lv+1;save();sfx.purchase();haptic('medium');coinImpact(b);analytics('upgrade_purchase',{upgrade:({magnetLevel:'magnet',extraLifeLevel:'life',fastFallUnlocked:'smash'})[u.id],level:lv+1,coins:price});renderShop();showToast(u.title.toUpperCase()+' UPGRADED')};d.append(b);$('upgrades').append(d)}$('over-wallet-value').textContent=prog.wallet;$('wallet-value').textContent=prog.wallet;$('collection-button').textContent='COLLECTION · '+String(prog.ownedSkins.length).padStart(2,'0')+' / '+SKINS.length}
-function renderCollection(){const grid=$('collection-grid');grid.replaceChildren();$('collection-count').textContent=String(prog.ownedSkins.length).padStart(2,'0')+' / '+SKINS.length;for(const s of SKINS){const b=document.createElement('button'),owned=prog.ownedSkins.includes(s.id);b.type='button';b.className='collection-item'+(!owned?' locked':prog.equippedSkin===s.id?' equipped':'');b.disabled=!owned;if(owned){const label=document.createElement('span');label.textContent=prog.equippedSkin===s.id?'EQUIPPED':s.name;const art=preview(s.id,30);if(s.id===justRevealedSkinId&&!$('collection').hidden){art.classList.add('reveal-skin');justRevealedSkinId=null}b.append(art,label);b.onclick=()=>{prog.equippedSkin=s.id;save();sfx.resume();sfx.purchase();analytics('skin_equip',{skin:s.id});draw();renderCollection()}}else{b.innerHTML='<b>?</b>';b.setAttribute('aria-label','Locked skin')}grid.append(b)}}
+function renderCollection(){const grid=$('collection-grid');grid.replaceChildren();$('collection-count').textContent=String(prog.ownedSkins.length).padStart(2,'0')+' / '+SKINS.length;for(const s of SKINS){const b=document.createElement('button'),owned=prog.ownedSkins.includes(s.id);b.type='button';b.className='collection-item'+(!owned?' locked':prog.equippedSkin===s.id?' equipped':'');b.disabled=!owned;if(owned){const label=document.createElement('span');label.textContent=prog.equippedSkin===s.id?'EQUIPPED':s.name;const art=preview(s.id,32);if(s.id===justRevealedSkinId&&!$('collection').hidden){art.classList.add('reveal-skin');justRevealedSkinId=null}b.append(art,label);b.onclick=()=>{prog.equippedSkin=s.id;save();sfx.resume();sfx.purchase();analytics('skin_equip',{skin:s.id});draw();renderCollection()}}else{b.innerHTML='<b>?</b>';b.setAttribute('aria-label','Locked skin')}grid.append(b)}}
 function openCollection(){analytics('collection_open');sfx.resume();$('collection').hidden=false;renderCollection()}
 function records(){const a=read('dropball_local_records_v1',[]);return Array.isArray(a)?a.filter(x=>Number.isFinite(x.score)&&Number.isFinite(x.at)):[]}
 function addRecord(score){write('dropball_local_records_v1',[{score,at:Date.now()},...records()].slice(0,500))}
@@ -789,7 +794,7 @@ function scoreCard(result){
  x.font='32px sans-serif';x.fillText('danielsantalla.com/playground/dropball/',540,996);
  c.toBlob(blob=>{if(blob&&typeof File==='function')result.card=new File([blob],'dropball.png',{type:'image/png'});});
 }
-function resize(){const sc=Math.min(frame.clientWidth/318.975,frame.clientHeight/567.0666666667);stage.style.transform='scale('+sc+')';const d=Math.min(devicePixelRatio||1,2,900/Math.max(1,frame.clientWidth)),bw=Math.max(1,Math.round(frame.clientWidth*d)),bh=Math.max(1,Math.round(frame.clientHeight*d));if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh}}
+function resize(){const sc=(frame.getBoundingClientRect().width||318.975)/318.975;stage.style.transform='scale('+sc+')';const d=Math.min(devicePixelRatio||1,2,900/Math.max(1,frame.clientWidth)),bw=Math.max(1,Math.round(frame.clientWidth*d)),bh=Math.max(1,Math.round(frame.clientHeight*d));if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh}}
 function pointX(e){return (e.clientX-canvas.getBoundingClientRect().left)/canvas.getBoundingClientRect().width*W}
 function pressBoard(e){
 if(phase==='start')start();
