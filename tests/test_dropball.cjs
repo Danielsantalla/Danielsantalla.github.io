@@ -335,6 +335,56 @@ function device(search='',saved=[]){
    r('G.rows.forEach(row=>{row.segments=[];row.spikes=[]});for(let i=0;i<6;i++)update();draw()');
    assert(r('G.trail.length<=14&&G.trail.length>0&&ballScale().x===.9&&ballScale().y===1.2'));
  }
+ // Independently encode inverted drag and breakable/metal material.
+ // Inspect actual cached canvas pixels instead of just the row flags.
+ const materials=device().test;
+ const tiles=JSON.parse(materials(`(()=>{start();const row=G.rows[0];
+   Object.assign(row,{dir:1,phase:0,drift:1,coins:[],spikes:[],segments:[
+     {x0:10,x1:100,dangerous:false},{x0:210,x1:300,dangerous:true}]});
+   const measure=()=>{const c=floorTexture(row),x=c.getContext('2d'),
+     sx=canvas.width/W,sy=canvas.height/H,y=Math.round((FLOOR_PAD+rowH/2)*sy);
+     return [30,230].map(left=>{
+       const data=x.getImageData(Math.round(left*sx),y,Math.round(50*sx),1).data;
+       let dark=0,light=0,clear=0;for(let i=0;i<data.length;i+=4){
+         if(data[i+3]<128)clear++;else if(data[i]<100)dark++;else if(data[i]>200)light++;
+       }return {dark,light,clear};
+     });
+   };
+   const normal=measure();row.dir=-1;const inverted=measure();
+   G.frags=[];G.ballY=row.y+rowH+R-1;G.ballVy=5;G.beltOffset=0;
+   update();const after=measure();draw();
+   return JSON.stringify({normal,inverted,after,score:G.score,removed:row.removed,
+     fragments:G.frags.length,allWhite:G.frags.every(f=>!f.dangerous),
+     scored:row.scored,drift:rowOffset(row,32),expected:shaftW-32});
+ })()`));
+ assert(tiles.normal[0].dark===0&&tiles.normal[0].light>40);
+ assert(tiles.normal[1].light===0&&tiles.normal[1].dark>40);
+ assert(tiles.inverted[0].dark>5&&tiles.inverted[0].light>15);
+ assert(tiles.inverted[1].light>5&&tiles.inverted[1].dark>15);
+ assert(tiles.after[0].clear>40);
+ assert.deepEqual(tiles.after[1],tiles.inverted[1]);
+ assert(tiles.removed&&tiles.scored&&tiles.score===1&&tiles.allWhite&&tiles.fragments>=6);
+ assert.equal(tiles.drift,tiles.expected);
+ assert(materials('breakRow(G.rows[0],null);G.score===1'));
+ // Metal-only rows pay their point without shattering or breaking audio.
+ assert(materials(`(()=>{reset();const row=G.rows[0];row.segments=[{x0:0,x1:50,dangerous:true}];
+   let breaks=0;sfx.breakSfx=()=>breaks++;breakRow(row,null);
+   return row.removed&&G.score===1&&G.frags.length===0&&breaks===0;
+ })()`));
+ // White impact uses the old bounce; metal has a distinct short ring
+ // (including stopping an accelerated ball). Neither plays a reward sound.
+ for(const black of [false,true]){
+   const sound=device().test;
+   const heard=JSON.parse(sound(`(()=>{start();const row=G.rows[0];Object.assign(row,{
+     phase:0,spikes:[],coins:[],segments:[{x0:0,x1:shaftW,dangerous:${black}}]
+   });G.ballY=row.y-R-2;G.ballVy=6;G.charge=${black?5:0};
+   sfx.lastBounce=-Infinity;const cues=[];
+   sfx.tone=(...a)=>cues.push(['tone',...a]);sfx.noiseBurst=(...a)=>cues.push(['noise',...a]);
+   update();return JSON.stringify(cues)})()`));
+   assert.equal(heard.length,black?5:1);
+   assert.equal(heard[0][0],black?'noise':'tone');
+   assert(sound('G.ballVy<0&&!G.charge&&!G.rows[0].removed&&G.score===0'));
+ }
  // More than 2.6 seconds at full speed, with white and open rows mixed.
  for(const mode of ['charged','smash']){
    r('reset();keySet.clear();G.rows=Array.from({length:130},(_,i)=>({index:i,y:FIRST_ROW+i*spacing,phase:0,dir:1,drift:1,spikes:[],coins:[],segments:i<5||i%4===1?[]:[{x0:0,x1:shaftW,dangerous:i===100}]}))');

@@ -207,7 +207,16 @@ tone(freq,dur,type,gain,slideTo,delay=0,ttl=350){
 noiseBurst(dur,cutoff,gain){
   this.play(c=>{if(!this.noiseBuf)return;const t=c.currentTime,src=c.createBufferSource(),f=c.createBiquadFilter(),e=c.createGain();src.buffer=this.noiseBuf;src.loop=true;f.type='lowpass';f.frequency.setValueAtTime(cutoff,t);f.frequency.exponentialRampToValueAtTime(80,t+dur);e.gain.setValueAtTime(gain,t);e.gain.exponentialRampToValueAtTime(.0001,t+dur);src.connect(f);f.connect(e);e.connect(this.master);src.onended=()=>{try{src.disconnect();f.disconnect();e.disconnect()}catch{}};src.start(t);src.stop(t+dur+.02)});
 }
-bounce(){const t=performance.now();if(t-this.lastBounce<50)return;this.lastBounce=t;this.tone(180,.06,'sine',.22)}
+bounce(metal=false){
+  const t=performance.now();if(t-this.lastBounce<50)return;this.lastBounce=t;
+  if(!metal){this.tone(180,.06,'sine',.22);return;}
+  // Short struck-metal transient + inharmonic, quickly damped partials.
+  this.noiseBurst(.035,3600,.16);
+  this.tone(285,.075,'triangle',.19);
+  this.tone(1037,.105,'sine',.13);
+  this.tone(1689,.075,'sine',.09);
+  this.tone(2633,.045,'sine',.045);
+}
 tick(){const t=performance.now();if(t-this.lastTick<40)return;this.lastTick=t;this.tone(880,.03,'sine',.12)}
 charge(n){this.tone([440,494,587,659,784][clamp(Math.floor(n),0,4)],.09,'triangle',.18)}
 breakSfx(p){this.noiseBurst(.12,1200,.45);this.tone(p??140,.1,'triangle',.2,60)}
@@ -717,9 +726,7 @@ function gateGap(ms){
 function paintGateHalf(c){
   c.fillStyle='#111';c.fillRect(0,0,49,7);
   c.fillStyle='#fff';c.fillRect(0,1.6,47.4,3.8);
-  c.strokeStyle='#111';c.lineWidth=1.2;c.beginPath();
-  for(let x=2;x<46;x+=5){c.moveTo(x,5.5);c.lineTo(x+3,2.5)}
-  c.stroke();
+  // The starter platform uses the same plain white material as normal rows.
 }
 function drawGate(y,ms){
   const gap=gateGap(ms);
@@ -987,7 +994,7 @@ function stopFastFall(){
 function impact(){
   G.squash=REBOUND_MS;G.impact=IMPACT_MS;
 }
-function bounce(row,st){
+function bounce(row,st,metal=false){
   const wasFast=fastFall();
   stopFastFall();
   G.ballVy=st.bounceVel;impact();
@@ -997,7 +1004,7 @@ function bounce(row,st){
     peers.publish(contact,performance.now());
     replays.capture(contact,0,true);
   }
-  sfx.bounce();if(wasFast)haptic('light');
+  sfx.bounce(metal);if(wasFast)haptic('light');
   updateHud();
   return row.y-R;
 }
@@ -1020,18 +1027,20 @@ function rowScore(row,charge=true){
 function spawnFragmentsForRow(row){
   const off=rowOffset(row,G.beltOffset),pieces=[];
   for(const seg of row.segments){
-    for(const piece of worldPieces(seg,off))pieces.push({...piece,dangerous:seg.dangerous});
+    if(seg.dangerous)continue; // Metal never shatters, even after clearing a gap.
+    for(const piece of worldPieces(seg,off))pieces.push(piece);
   }
-  if(!pieces.length)return;
+  if(!pieces.length)return false;
   const count=6+Math.floor(Math.random()*5);
-  // Cycle through visible pieces so even short dark sections shed debris.
+  // Cycle through the breakable pieces only.
   for(let i=0;i<count;i++){
     const p=pieces[i%pieces.length],x=rand(p.x0,p.x1);
     G.frags.push({x,y:row.y+rowH/2,
       vx:((x<CX?-1:1)*rand(1,3.5)+rand(-.4,.4))*U,vy:rand(.67,2)*U,
       rot:rand(0,TAU),vr:rand(-.18,.18),w:rand(12,26)*U,h:rand(6,10)*U,
-      life:rand(380,450),maxLife:450,dangerous:p.dangerous});
+      life:rand(380,450),maxLife:450,dangerous:false});
   }
+  return true;
 }
 function spawnSplash(b=G,x=CX){
   for(let i=0;i<10;i++){
@@ -1043,11 +1052,12 @@ function spawnSplash(b=G,x=CX){
 }
 function breakRow(row,seg){
   if(row.removed)return;
-  spawnFragmentsForRow(row);row.removed=true;releaseFloorTexture(row);
-  // Clearing a gap awards the floor without a physical hit.
-  // A white floor shatters without triggering the bounce pose.
+  const shattered=spawnFragmentsForRow(row);row.removed=true;releaseFloorTexture(row);
+  // Only white material shatters. Metal stays visible until it scrolls away.
+  // Cleared rows still cannot score again or interact with the ball.
   if(seg)G.shake=2*U;
-  sfx.breakSfx(Math.min(320,140+30*G.consecutive));haptic('medium');rowScore(row);
+  if(shattered)sfx.breakSfx(Math.min(320,140+30*G.consecutive));
+  haptic('medium');rowScore(row);
 }
 function hurt(reason,row){
   if(reason!=='ceiling'&&reason!=='spikes')return false;
@@ -1155,7 +1165,7 @@ if(prev+R<=row.y&&next+R>=row.y){
   }
   if(!seg)continue;
   if(!seg.dangerous&&fastFall()){breakRow(row,seg);continue;}
-  next=bounce(row,st);break;
+  next=bounce(row,st,seg.dangerous);break;
 }
 }}
 G.ballY=next;checkCoins(prev,next);for(const row of G.rows)if(!row.removed&&prev-R<=row.y+rowH&&G.ballY-R>row.y+rowH)breakRow(row,null);
@@ -1328,7 +1338,7 @@ function drawBall(b=G,x=CX,cameraY=ceilingY(),skin=prog.equippedSkin,fatal=phase
 const floorTextureCache=new WeakMap();
 function releaseFloorTexture(row){floorTextureCache.get(row)?.canvas.close?.();floorTextureCache.delete(row);}
 function validFloorTexture(row,cached=floorTextureCache.get(row)){
-  return cached&&cached.w===canvas.width&&cached.h===canvas.height&&cached.segments===row.segments&&cached.spikes===row.spikes;
+  return cached&&cached.w===canvas.width&&cached.h===canvas.height&&cached.segments===row.segments&&cached.spikes===row.spikes&&cached.removed===!!row.removed&&cached.dir===row.dir;
 }
 function warmLaunchTextures(){
   // At most one small strip per menu frame, not a series of canvas uploads
@@ -1346,7 +1356,7 @@ function reuseLaunchTextures(previous){
   const fresh=new Map(G.rows.map(row=>[row.index,row]));
   for(const row of previous){
     const cached=floorTextureCache.get(row),next=fresh.get(row.index);
-    if(next&&validFloorTexture(row,cached)&&
+    if(next&&validFloorTexture(row,cached)&&cached.removed===!!next.removed&&cached.dir===next.dir&&
       JSON.stringify(next.segments)===JSON.stringify(row.segments)&&
       JSON.stringify(next.spikes)===JSON.stringify(row.spikes)){
       floorTextureCache.delete(row);
@@ -1389,25 +1399,27 @@ function floorTexture(row){
   cached?.canvas.close?.();
   const c=texture(w,FLOOR_TEX_H*d),x=c.getContext('2d');x.setTransform(w/W,0,0,d,0,FLOOR_PAD*d);
   for(const seg of row.segments){
-    const start=seg.x0,span=seg.x1-start;if(span<=0)continue;
+    const start=seg.x0,span=seg.x1-start;if(span<=0||(row.removed&&!seg.dangerous))continue;
     x.fillStyle=seg.dangerous?'#000':'#fff';x.fillRect(start,0,span,rowH);
-    x.save();x.beginPath();x.rect(start+1,1,Math.max(0,span-2),rowH-2);x.clip();
-    x.strokeStyle=seg.dangerous?'#fff':'#000';x.lineWidth=1.5*U;x.beginPath();
-    const pitch=(seg.dangerous?17:6)*U;
-    for(let a=start-6;a<start+span+6;a+=pitch){
-      if(seg.dangerous){x.moveTo(a,rowH*.64);x.lineTo(a+6*U,rowH*.38);}
-      else{x.moveTo(a,rowH-U);x.lineTo(a+4*U,rowH-5*U);}
+    // Direction is encoded independently of material: solid for normal,
+    // contrasting diagonal stripes for inverted (on both white and black).
+    if(row.dir===-1){
+      x.save();x.beginPath();x.rect(start+1,1,Math.max(0,span-2),rowH-2);x.clip();
+      x.strokeStyle=seg.dangerous?'#fff':'#000';x.lineWidth=(seg.dangerous?1.8:2.1)*U;x.beginPath();
+      const pitch=9*U;
+      for(let a=start-rowH;a<start+span;a+=pitch){x.moveTo(a,rowH);x.lineTo(a+rowH,0);}
+      x.stroke();x.restore();
     }
-    x.stroke();x.restore();x.strokeStyle='#000';x.lineWidth=2*U;x.strokeRect(start,0,span,rowH);
+    x.strokeStyle='#000';x.lineWidth=2*U;x.strokeRect(start,0,span,rowH);
   }
   x.fillStyle='#E8212E';x.strokeStyle='#111';x.lineWidth=1;
   x.beginPath();
-  for(const sp of row.spikes){const width=(sp.x1-sp.x0)/sp.count;
+  for(const sp of row.removed?[]:row.spikes){const width=(sp.x1-sp.x0)/sp.count;
     for(let i=0;i<sp.count;i++){const bx=sp.x0+i*width;x.moveTo(bx,0);x.lineTo(bx+width/2,-12);x.lineTo(bx+width,0);x.closePath();}
   }
   x.fill();x.stroke();
   const bitmap=freezeTexture(c);
-  floorTextureCache.set(row,{w,h,canvas:bitmap,segments:row.segments,spikes:row.spikes});
+  floorTextureCache.set(row,{w,h,canvas:bitmap,segments:row.segments,spikes:row.spikes,removed:!!row.removed,dir:row.dir});
   return bitmap;
 }
 function drawFloor(row,off,sy,shakeX,shakeY,shift=0){
@@ -1458,8 +1470,10 @@ if(phase==='start'){
 if(opening){
   drawLaunchFloors(ms,cy,belt);drawPeers();if(!openingVisuals)drawLaunch(ms);ctx.restore();return;
 }
-for(const row of G.rows){if(row.removed)continue;const sy=row.y-cy;if(sy<-30||sy>H+35)continue;
+for(const row of G.rows){const sy=row.y-cy;if(sy<-30||sy>H+35)continue;
+if(row.removed&&!row.segments.some(s=>s.dangerous))continue;
 const off=rowOffset(row,belt);drawFloor(row,off,sy,shakeX,shakeY);
+if(row.removed)continue;
 for(const coin of row.coins){if(coin.collected)continue;
   const x=wrap(coin.patternX+off+coin.ox,shaftW),y=row.y+coin.yOffset+coin.oy-cy;
   ctx.beginPath();ctx.arc(x,y,5,0,TAU);ctx.fillStyle='#FFCF27';ctx.fill();ctx.strokeStyle='#EAB308';ctx.lineWidth=1;ctx.stroke();
