@@ -491,7 +491,7 @@ function claimShareBonus(run,progress,quota,now=Date.now()){
 function updateReward(){
  const quota=loadShareQuota(),eligible=!fair&&lastResult?.coins>0&&!lastResult.shareBonusClaimed&&quota&&quota.count<SHARE_LIMIT;
  $('share-bonus').hidden=!eligible;
- $('share-score').setAttribute('aria-label',eligible?'Share for '+lastResult.coins+' extra coins':fair?'Challenge a friend':'Share score');
+ $('share-score').setAttribute('aria-label',eligible?'Share for '+lastResult.coins+' extra coin'+(lastResult.coins===1?'':'s'):fair?'Challenge a friend':'Share score');
 }
 function reward(result){
  const quota=loadShareQuota(),bonus=claimShareBonus(result,prog,quota);
@@ -501,7 +501,7 @@ function reward(result){
    prog.wallet-=bonus;result.shareBonusClaimed=false;if(old)saveShareQuota(old);return;
  }
  renderShop();sfx.purchase();haptic('medium');coinImpact($('share-score'));
- showToast('+'+bonus+' BONUS COINS');analytics('score_share_reward',{score:result.score,coins:bonus});
+ showToast('+'+bonus+' BONUS COIN'+(bonus===1?'':'S'));analytics('score_share_reward',{score:result.score,coins:bonus});
 }
 function shareLink(score){
  const url=new URL(fair?DropballChallenge.shareURL(challenge.day,score):'https://danielsantalla.com/playground/dropball/?utm_source=dropball_share');
