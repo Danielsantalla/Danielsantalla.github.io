@@ -133,6 +133,46 @@ function device(search=''){
    const stage=device('?mode=daily&course=v1&day='+day);
    assert(stage.test("G.rows.every(r=>!r.coins.length&&validateRow(r,(r.index+1)%7===0))"));
  }
+ // Drive real input, including the finger staying down through the release.
+ for(const query of ['', '?mode=daily&course=v1&day=2026-12-12']){
+   const {test:x,events,get,requests}=device(query);
+   const point=clientX=>({clientX,pointerId:7,preventDefault(){}});
+   x("reducedMotion.matches=false;hopTime=397;draw()");
+   get('ready-collection').onclick();x('start()');
+   assert.equal(x('phase'),'start');
+   get('close-collection').onclick();
+   const rows=x('JSON.stringify(G.rows)');
+   events.startpointerdown(point(160));
+   assert.equal(x('phase'),'opening');
+   x('for(let i=0;i<8;i++){update();draw()}');
+   assert(x('floorShift(0,opening.ms)<0&&floorShift(1,opening.ms)>0'));
+   assert(x('Math.abs(floorShift(5,opening.ms))>W'));
+   const at=x('opening.ms');
+   x('start();pauseGame();resumeGame()');
+   assert.equal(x('opening.ms'),at);
+   events.canvaspointerdown(point(160));
+   events.canvaspointermove(point(125));
+   x('for(let i=8;i<33;i++){update();draw()}');
+   assert(x('G.rows.every(row=>row.y-ceilingY()>H+35||Math.abs(floorShift(row.index,opening.ms))<.001)'));
+   assert(x('gateGap(opening.ms)===0&&G.runTime===0&&G.score===0'));
+   await new Promise(resolve=>setImmediate(resolve));
+   assert.equal(requests.filter(a=>a.action==='start').length,0);
+   x('while(phase==="opening"&&opening.ms<RELEASE_MS){update();draw()}');
+   assert(x('phase==="playing"&&G.runTime===0&&G.gateExit&&gateGap(RELEASE_MS)>R'));
+   assert(x('Math.abs(toScreen(G.ballY)+R-RELEASE_Y)<.001'));
+   assert.equal(x('JSON.stringify(G.rows)'),rows);
+   const offset=x('G.beltOffset');
+   assert(offset<0);
+   events.canvaspointermove(point(100));
+   x('update();draw()');
+   assert(x('G.ballY>START_Y&&G.score===0&&G.runTime>0'));
+   assert(x('G.beltOffset')<offset);
+   await new Promise(resolve=>setImmediate(resolve));
+   assert.equal(requests.filter(a=>a.action==='start').length,1);
+   events.canvaspointerup(point(100));
+   x('hurt("ceiling",null);for(let i=0;i<32;i++)update();start()');
+   assert(x('phase==="playing"&&!opening&&!G.gateExit'));
+ }
  // Replay contact order from the 30 Hz Pocket reference at 60 Hz. Only
  // steer the floors. The game determines all impacts and camera positions.
  const motion=device().test;
@@ -187,5 +227,5 @@ function device(search=''){
    if(i%800===0)assert(Math.abs(y+16*sy-ty)<.001);
    if(y+16*sy>=ty&&i%800>100&&y-16*sy<=ty+14)assert(Math.abs(tx+sign*170-x)+16*sx<59);
  }
- console.log('PASS · reference motion, collision modes, effects, gallery loop, skins, controls, records, quota, ghosts, 90 daily starts');
+ console.log('PASS · home, launch, reference motion, collision modes, effects, gallery loop, skins, controls, records, quota, ghosts, 90 daily starts');
 })().catch(e=>{console.error(e);process.exitCode=1});
