@@ -137,6 +137,24 @@ function device(search='',saved=[]){
  assert(!again.get('ranking').hidden&&again.get('rank-name-form').hidden);
  assert.equal(again.requests.filter(r=>r.action==='finish').length,1);
  assert.equal(get("result-rank").textContent,'GLOBAL RANK #1');
+ // Price progression: keep the entry tier affordable and verify every
+ // purchase charges the new amount without changing existing upgrade levels.
+ const economy=device('',[['dropline_progression_v1',JSON.stringify({wallet:10000,magnetLevel:0,extraLifeLevel:0})]]);
+ economy.test('renderShop()');
+ for(const [index,key,prices] of [[0,'magnetLevel',[25,300,600,1000,1500]],[1,'extraLifeLevel',[50,300,600,1000,1500]]]){
+   const button=economy.get('upgrades').children[index].children.at(-1);
+   for(const [level,price] of prices.entries()){
+     assert.equal(Number(button.dataset.cost),price);
+     const before=economy.test('prog.wallet');
+     button.onclick();
+     assert.equal(economy.test('prog.'+key),level+1);
+     assert.equal(economy.test('prog.wallet'),before-price);
+   }
+   assert.equal(button.dataset.cost,'');
+   assert(button.disabled);
+ }
+ assert.equal(device('',economy.store).test('prog.extraLifeLevel'),5);
+ assert.equal(device('',economy.store).test('prog.magnetLevel'),5);
  test('prog.wallet=5000;renderShop()');const buyMagnet=get('upgrades').children[0].children.at(-1);
  get('ranking').hidden=true;
  test("reducedMotion.matches=false");

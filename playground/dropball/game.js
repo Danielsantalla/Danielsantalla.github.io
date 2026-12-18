@@ -139,7 +139,7 @@ for(const type of ['pointerdown','pointerup','touchend','keydown','click']){
   },{capture:true,passive:true});
 }
 const LEGACY_SKINS=[['classic','Classic',0],['outline','Outline',40],['eight','Eight Ball',40],['target','Target',40],['moon','Moon',40],['yinyang','Yin Yang',60],['spiral','Spiral',40],['dice','Dice',40],['eye','Eye',60],['skull','Skull',60],['planet','Planet',60],['earth','Earth',60],['sun','Sun',40],['flower','Flower',40],['cookie','Cookie',40],['orange','Orange',40],['basketball','Basketball',60],['tennis','Tennis',40],['football','Football',40],['vinyl','Vinyl',60],['smiley','Smiley',40],['ghost','Ghost',40],['bomb','Bomb',60],['diamond','Diamond',120],['disco','Disco',120],['watermelon','Watermelon',60],['gold','Gold',120],['glitch','Glitch',120],['polka','Polka Dot',40],['crown','Crown',120],...EXTRA_SKINS].map(([id,name,price])=>({id,name,price}));
-const MAGNET_PRICES=[25,50,125,250,1000],EXTRA_LIFE_PRICES=[50,100,200,350,1000],FAST_FALL_PRICE=500;
+const MAGNET_PRICES=[25,300,600,1000,1500],EXTRA_LIFE_PRICES=[50,300,600,1000,1500],FAST_FALL_PRICE=500;
 // Only approved artwork is sold. Keep previously bought legacy skins available
 // to their owners, and keep their IDs renderable in historical rankings/replays.
 const legacyById=new Map(LEGACY_SKINS.map(s=>[s.id,s]));
