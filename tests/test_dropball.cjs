@@ -13,13 +13,14 @@ function device(search=''){
    setAttribute(k,v){this[k]=v}
    append(...items){this.children.push(...items)}
    querySelector(k){return get(k)}
+   querySelectorAll(){return []}
    getBoundingClientRect(){return {width:319,left:0,top:0,height:567,right:319}}
    replaceChildren(...items){this.children=items}
    remove(){}
  }
  const get=id=>nodes[id]??=new Node(id);
  const canvas=()=>{let c=createCanvas(319,567);c.style={};c.toBlob=()=>{};c.classList={add(){}};c.getBoundingClientRect=()=>get('stage').getBoundingClientRect();c.addEventListener=(k,f)=>events['canvas'+k]=f;return c};
- nodes.canvas=canvas();get('charge').children=Array.from({length:5},()=>new Node());
+ nodes.canvas=canvas();nodes['purchase-impact']=canvas();get('over').scrollTop=0;get('charge').children=Array.from({length:5},()=>new Node());
  const env={console,Date,URL,URLSearchParams,Path2D,crypto,performance,AbortController,devicePixelRatio:1,matchMedia:()=>({matches:true}),document:{
  getElementById:get,querySelector:get,querySelectorAll:()=>[],createElement:tag=>tag==='canvas'?canvas():new Node(),addEventListener(){}},
  requestAnimationFrame(){},setTimeout(){},clearTimeout(){},setInterval(){},navigator:{clipboard:{writeText:async s=>{env.shareText=s}}},
@@ -66,9 +67,23 @@ function device(search=''){
  assert.equal(test('phase'),'gameover');
  await new Promise(r=>setImmediate(r));console.log(requests.map(r=>[r.action,r.score,r.replay?.frames.length]));
  assert.equal(get("result-rank").textContent,'GLOBAL RANK #1');
- test('prog.wallet=5000;renderShop()');get('upgrades').children[0].children.at(-1).onclick();
+ test('prog.wallet=5000;renderShop()');const buyMagnet=get('upgrades').children[0].children.at(-1);
+ get('ranking').hidden=true;
+ test("reducedMotion.matches=false");
+ buyMagnet.onclick();
  assert.equal(test("prog.magnetLevel"),1);assert.equal(test('prog.wallet'),4975);
  get('shop').children[0].children.at(-1).onclick();assert.equal(test('prog.ownedSkins.length'),2);
+ assert.equal(test('purchaseBursts.length'),2);
+ test('tickPurchaseImpacts(purchaseBursts[1].start+90)');
+ assert(test('purchaseCtx.getImageData(0,0,319,567).data.some(v=>v!==0)'));
+ buyMagnet.onclick();assert.equal(test('prog.magnetLevel'),2);
+ assert.equal(test('purchaseBursts.length'),3);
+ const cost=test('prog.wallet');
+ get('shop').children[0].children.at(-1).onclick();
+ assert.equal(test('prog.wallet'),cost);
+ test('tickPurchaseImpacts(purchaseBursts[2].start+510)');
+ assert(get('purchase-impact').hidden);
+ assert.equal(test('purchaseBursts.length'),0);
  test('prog.wallet=0;save()');
  for(let i=0;i<4;i++){
  test("lastResult={phase:'over',coins:5,runCoins:5,score:10};updateReward()");
@@ -88,6 +103,12 @@ function device(search=''){
  assert.equal(d('phase'),'gameover');await d('share()');assert(daily.env.shareText.includes('mode=challenge'));
  assert.equal(daily.store.has("dropline_best"),false);assert.equal(daily.store.has("dropline_progression_v1"),false);
  assert.equal(daily.requests.at(-1).day,'2026-12-12');
+ // A two-finger tap may start and finish entirely between animation frames.
+ const tap=device();
+ tap.test("prog.fastFallUnlocked=true;start()");
+ for(const pointerId of [1,2])tap.events.canvaspointerdown({pointerId,clientX:100,preventDefault(){}});
+ for(const pointerId of [2,1])tap.events.canvaspointerup({pointerId});
+ tap.test('update()');assert(tap.test('G.smash&&G.ballVy>0&&G.trail.length>0'));
  // Exercise the real recorder and projection on two independent simulated devices.
  const recording=requests.find(r=>r.action==='finish').replay;
  assert(recording&&recording.frames.length>=2);
@@ -105,7 +126,7 @@ function device(search=''){
    r(`keySet.clear();reset();G.ballY=240-R-2;G.ballVy=6;
       Object.assign(G.rows[0],{phase:0,spikes:[],coins:[],segments:[{x0:0,x1:shaftW,dangerous:${black}}]});
       G.charge=3;G.consecutive=3;
-      if('${mode}'==='charged'){G.powered=1500;G.poweredFalls=1;G.charge=5;}
+      if('${mode}'==='charged'){G.charge=5;}
       if('${mode}'==='smash')keySet.add(' ');
       ${setup}
       update();draw()`);
@@ -115,7 +136,7 @@ function device(search=''){
      r('prog.extraLifeLevel='+lives);contact(mode,true);
      assert(r("phase==='playing'&&!G.rows[0].removed&&G.score===0&&G.ballVy<0"));
      assert.equal(r('G.livesLeft'),lives);
-     assert(r('!G.smash&&!G.powered&&!G.charge&&!G.poweredFalls&&!G.consecutive&&!G.damage&&!G.trail.length'));
+     assert(r('!G.smash&&!isOverdrive()&&!G.charge&&!G.consecutive&&!G.damageFx&&!G.trail.length'));
      assert(r('ballScale().x===1.22&&ballScale().y===.78&&G.impact===90'));
      if(mode==='smash'){
        r('update()');assert(r('G.ballVy<0&&!G.smash'));
@@ -124,25 +145,48 @@ function device(search=''){
    }
  }
  contact('charged',true,'G.invuln=500;');
- assert(r('G.ballVy<0&&!G.powered&&!G.rows[0].removed'));
+ assert(r('G.ballVy<0&&!isOverdrive()&&!G.rows[0].removed'));
  contact('charged',false,'G.rows[0].segments=[{x0:0,x1:CX+2,dangerous:false},{x0:CX+2,x1:shaftW,dangerous:true}];');
- assert(r('G.ballVy<0&&!G.powered&&!G.rows[0].removed'));
+ assert(r('G.ballVy<0&&!isOverdrive()&&!G.rows[0].removed'));
  contact('normal',false);assert(r('G.ballVy<0&&!G.charge&&!G.shake&&G.squash===90'));
  r('for(let i=0;i<6;i++)update()');assert(r('!G.impact&&!G.squash&&ballScale().x===1&&ballScale().y===1'));
  for(const mode of ['smash','charged']){
    contact(mode,false);
    assert(r('G.rows[0].removed&&G.score===1&&G.frags.length>=6&&G.frags.length<=10'));
-   assert(r('G.shake===2*U&&G.impact===90&&ballScale().x===1.22&&G.trail.length>0'));
+   assert(r('G.shake===2*U&&!G.impact&&ballScale().x===.9&&G.trail.length>0'));
    r('G.rows.forEach(row=>{row.segments=[];row.spikes=[]});for(let i=0;i<6;i++)update();draw()');
    assert(r('G.trail.length<=14&&G.trail.length>0&&ballScale().x===.9&&ballScale().y===1.2'));
  }
- r('prog.extraLifeLevel=1');
+ // More than 2.6 seconds at full speed, with white and open rows mixed.
+ for(const mode of ['charged','smash']){
+   r('reset();keySet.clear();G.rows=Array.from({length:130},(_,i)=>({index:i,y:FIRST_ROW+i*spacing,phase:0,dir:1,drift:1,spikes:[],coins:[],segments:i<5||i%4===1?[]:[{x0:0,x1:shaftW,dangerous:i===100}]}))');
+   if(mode==='smash')r('keySet.add(" ");update();keySet.clear();update();pauseGame();resumeGame()');
+   else r('for(let i=0;i<90&&!isOverdrive();i++)update()');
+   assert(r('fastFall()'));
+   assert(r('(()=>{for(let tick=0;tick<175;tick++){let last=G.ballVy;update();if(!fastFall()||G.ballVy<last||!G.trail.length||G.impact||ballScale().y!==1.2)return false}return G.score>75&&isOverdrive()&&G.charge===5})()'));
+   r('draw();for(let tick=0;tick<100&&fastFall();tick++)update()');
+   assert(r('G.score===100&&!fastFall()&&G.ballVy<0&&!G.trail.length&&G.livesLeft===lives()'));
+ }
+ // Remote positions do not depend on the belt, row direction or visible order.
+ r('peerTracks.clear();G.cameraY=150;G.beltOffset=42');
+ const firstPeers=r('peerPositions([1,2,3,4].map(id=>({peer:{id},pos:{x:0,y:190}})))');
+ assert.equal(new Set(firstPeers.map(a=>a.x)).size,4);
+ r('G.cameraY+=40;G.beltOffset=-900');
+ const later=r('peerPositions([4,2,1,3].map(id=>({peer:{id},pos:{x:300,y:id===2?160:220}})))');
+ for(const {peer,x,y} of later){
+   const previous=firstPeers.find(a=>a.peer.id===peer.id);
+   assert(x===previous.x&&x!==r('CX')&&y>=previous.y);
+ }
+ r('prog.extraLifeLevel=1;reducedMotion.matches=false');
+ contact('smash',false,'G.ballY-=12;G.rows[0].spikes=[{x0:CX-10,x1:CX+10,count:2}];G.charge=4');
+ assert(r('G.livesLeft===0&&!fastFall()&&!G.trail.length&&G.charge===0&&G.smashLockout'));
+ r('update();draw()');assert(r('!fastFall()&&G.damageFx.t>0&&G.invuln>0'));
  contact('charged',true,'G.ballY-=12;G.rows[0].spikes=[{x0:CX-10,x1:CX+10,count:2}];');
- assert(r("G.livesLeft===0&&G.shield===300&&G.damage===350&&phase==='playing'"));
+ assert(r("G.livesLeft===0&&G.damageFx?.shapes.length===8&&!fastFall()&&G.charge===0&&G.ballVy<physics.airBrakeClamp&&phase==='playing'"));
  r('prog.extraLifeLevel=0;reset();hurt("ceiling",null);draw()');
  assert(r("phase==='dying'&&!G.hidden&&G.frags.length===10"));
  r('for(let i=0;i<8;i++)update();draw()');assert(r('G.hidden'));
- r('for(let i=0;i<20;i++)update()');assert.equal(r('phase'),'gameover');
+ r('for(let i=0;i<24;i++)update()');assert.equal(r('phase'),'gameover');
  r('boardRows($("rank-rows"),Array.from({length:110},(_,i)=>({rank:i+1,skin:"classic",name:"Player",score:1000-i})))');
  assert.equal(remote.get('rank-rows').children.length,100);
  assert(r('DropballChallenge.parse("?mode=challenge&course=v1&day=2026-12-12&target=-10").invalid'));
@@ -189,29 +233,38 @@ function device(search=''){
    await new Promise(resolve=>setImmediate(resolve));
    assert.equal(requests.filter(a=>a.action==='start').length,1);
    events.canvaspointerup(point(100));
-   x('hurt("ceiling",null);for(let i=0;i<32;i++)update();start()');
-   assert(x('phase==="playing"&&!opening&&!G.gateExit'));
+   x('hurt("ceiling",null);for(let i=0;i<32;i++)update()');
+   assert.equal(x('phase'),'gameover');
+   get('retry').onclick();
+   assert(x('phase==="start"&&!opening&&!G.gateExit&&!G.score&&!G.runTime&&!fastFall()'));
+   for(const id of ['intro','pilot-footer','entry','ready-nav','game-credit'])assert.equal(get(id).hidden,false);
+   assert(get('over').hidden);
+   assert.equal(requests.filter(a=>a.action==='start').length,1);
+   get('start').onclick();
+   assert.equal(x('phase'),'opening');
+   x('for(let i=0;i<40;i++)update()');
+   assert.equal(x('phase'),'playing');
  }
- // Replay contact order from the 30 Hz Pocket reference at 60 Hz. Only
- // steer the floors. The game determines all impacts and camera positions.
+ // Check the original 30 Hz Pocket trace until its four-floor cutoff.
+ // Black stops replace expired charge in the rest of the course. With no
+ // mid-air braking, the first and second long drops land 1 and 4 frames earlier.
  const motion=device().test;
  motion('start()');
  const landings=[4,6,7,16,16,17,20,21,22,33,33,33];
  const hits=[],breaks=[];
  const keyframes=new Map([[20,303.5],[26,346.5],[33,384],[40,390],[43,385.5],
    [44,362],[50,324],[64,374.5],[82,365.5],[90,315],[109,389.5],[110,386],
-   [112,389],[115,413.5],[117,396.5],[124,327.5],[172,381.5],[208,364.5],
-   [235,389],[237,385],[241,413],[243,403],[248,375],[261,350.5]]);
+   [112,389],[115,413.5]]);
  for(let tick=1;tick<=512;tick++){
    const frame=(tick+37)/2;
    motion(`for(const row of G.rows){
      row.phase=0;row.spikes=[];row.coins=[];
      const solid=row.index===${landings[hits.length]??-1}||row.index===15||row.index===27;
-     row.segments=[{x0:0,x1:solid?CX+20:CX-45,dangerous:row.index===4},
+     row.segments=[{x0:0,x1:solid?CX+20:CX-45,dangerous:[4,16,22,33].includes(row.index)},
                    {x0:CX+45,x1:shaftW,dangerous:false}];
    }
    update()`);
-   if(motion('G.impact===IMPACT_MS')){
+   if(motion('G.impact===IMPACT_MS||G.shake===2*U')){
      if(motion('G.ballVy<0'))hits.push(frame);
      else breaks.push(frame);
    }
@@ -221,11 +274,11 @@ function device(search=''){
    }
    if(frame===109)assert(motion('!G.trail.length&&ballScale().y===1'));
    if(frame===114)assert(motion('G.ballVy>2*physics.airBrakeClamp&&G.trail.length===14&&ballScale().y===1.2'));
-   if(frame===117)assert(motion('G.trail.length>0&&!fastFall()&&ballScale().y===.78'));
+   if(frame===116)assert(motion('!G.trail.length&&!fastFall()&&ballScale().y===.78'));
    if(frame===125)assert(motion('!G.trail.length'));
  }
- assert.deepEqual(hits,[43,64,82,117,130.5,148.5,172,190,208,247.5,261,274.5]);
- assert.deepEqual(breaks,[115,236.5]);
+ assert.deepEqual(hits,[43,64,82,116,129.5,147.5,171,189,207,243,256.5,270]);
+ assert.deepEqual(breaks,[115,235.5]);
  assert.equal(motion('G.score'),33);
  // Check both directions of the animated cover, including the loop boundary.
  const attr=()=>({setAttribute(k,v){this[k]=String(v)}});
