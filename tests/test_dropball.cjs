@@ -25,13 +25,13 @@ function device(search='',saved=[]){
  const canvas=()=>{let c=createCanvas(319,567);c.style={};c.toBlob=()=>{};c.classList={add(){}};c.getBoundingClientRect=()=>get('stage').getBoundingClientRect();c.addEventListener=(k,f)=>events['canvas'+k]=f;return c};
  nodes.canvas=canvas();nodes['purchase-impact']=canvas();get('over').scrollTop=0;get('charge').children=Array.from({length:5},()=>new Node());
  const env={console,Date,URL,URLSearchParams,Path2D,crypto,performance,AbortController,devicePixelRatio:1,matchMedia:()=>({matches:true}),document:{
- getElementById:get,querySelector:get,querySelectorAll:()=>[],createElement:tag=>tag==='canvas'?canvas():new Node(),addEventListener(){}},
+ getElementById:get,querySelector:get,querySelectorAll:()=>[],createElement:tag=>tag==='canvas'?canvas():new Node(),hidden:false,addEventListener(k,f){events['doc'+k]=f}},
  requestAnimationFrame(){},setTimeout(){},clearTimeout(){},setInterval(){},navigator:{clipboard:{writeText:async s=>{env.shareText=s}}},
  location:{hostname:'raw.githack.com',href:'https://raw.githack.com/test/index.html'+search,search},
  localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},fetch:async(url,opt)=>{assert(url.endsWith('/dropball-v1'));const body=JSON.parse(opt.body);requests.push(body);return {ok:true,json:async()=>body.action==='replays'?[]:body.action==='rank'?{top:[{name:'Test',score:10,rank:1,you:true}],me:{rank:1,you:true}}:{ok:true}}},addEventListener(){},HTMLButtonElement:Node};
  env.window=env;vm.createContext(env);
  const run=code=>vm.runInContext(code,env);
- for(const f of ['ranking','challenge','ghosts','skins','game']){
+ for(const f of ['ranking','challenge','ghosts','skins','approved-skins','game']){
  let s=src(f+'.js');if(f==='game')s=s.replace(/\}\)\(\);\s*$/, 'window.test=(code)=>eval(code);})();');
  run(s);
  }
@@ -65,9 +65,27 @@ function device(search='',saved=[]){
    ui.get('rank-name-form').onsubmit({preventDefault(){}});
  };
  const fresh=device(),{test,get,events,store,requests}=fresh;
- test('draw()');test('openCollection()');assert.equal(get('collection-grid').children.length,100);
- assert.equal(test('new Set(SKINS.map(s=>s.id)).size'),100);
+ test('draw()');test('openCollection()');assert.equal(get('collection-grid').children.length,101);
+ assert.equal(test('new Set(SKINS.map(s=>s.id)).size'),101);
  test('SKINS.forEach(s=>preview(s.id))');
+ // Exactly the 100 approved designs, plus Classic, with stable IDs.
+ const votes='yyyyyyy--yy-yyyy---yy-y-y-yyyyyyy-y---yyyyyyy-yyyyyyy--y-y-yyyy-yy----y--y---yy-yy---------yy-y-----yyyyy-yyy-y---------------yy---yyyyyy-yyyy-y-yy-yy---yyy----y-y-y---------yy-yyyyy-yy------y----y--y';
+ const chosen=Array.from(votes,(v,i)=>v==='y'?'dbp-'+String(i+1).padStart(3,'0'):null).filter(Boolean);
+ assert.equal(chosen.length,100);
+ assert.deepEqual(JSON.parse(test('JSON.stringify(SKINS.slice(1).map(s=>s.proposalId))')),chosen);
+ assert.equal(test('skinById("basketball").proposalId'),'dbp-003');
+ const old=device('',[['dropline_progression_v1',JSON.stringify({wallet:321,ownedSkins:['classic','cat','basketball','orbit0'],equippedSkin:'cat',pendingSkinOffers:['flower','dbp-002','panda']})]]);
+ assert.equal(old.test('prog.wallet'),321);
+ assert.equal(old.test('prog.equippedSkin'),'cat');
+ assert.equal(old.test('prog.ownedSkins.length'),4);
+ assert.equal(old.test('collectionSkins().length'),103);
+ assert.equal(old.test('prog.pendingSkinOffers.includes("flower")'),false);
+ assert.equal(old.test('prog.pendingSkinOffers.includes("dbp-002")'),true);
+ old.test('collectionSkins().forEach(s=>preview(s.id));openCollection()');
+ assert.equal(old.get('collection-grid').children.length,103);
+ assert.equal(old.get('collection-count').textContent,'04 / 103');
+ assert(old.test('Array.from({length:100},()=>{generateOffers();return prog.pendingSkinOffers.every(id=>activeSkinIds.has(id)&&!prog.ownedSkins.includes(id))}).every(Boolean)'));
+
  get('close-collection').onclick();get('start').onclick();
  events.canvaspointerdown({pointerId:1,clientX:180,preventDefault(){}});
  events.canvaspointermove({pointerId:1,clientX:125,preventDefault(){}});
@@ -128,20 +146,47 @@ function device(search='',saved=[]){
  }
  assert.equal(test('prog.wallet'),15);
  assert.equal(test('loadShareQuota(Date.now()+86400001).count'),0);
- // Restore interrupted audio, tolerate denied resumes, and rebuild a closed graph.
+ // iOS activates on touch release. First resume may reject or stay pending.
  const audio=device('',[['dropball_sound_v1','false']]);
- const calls=[];
+ const calls=[];let permit=false,resolveResume,hold=false;
+ const param=()=>({setValueAtTime(){},exponentialRampToValueAtTime(){}});
  audio.env.AudioContext=class{
-   constructor(){this.state='interrupted';this.sampleRate=8000;calls.push('create')}
+   constructor(){this.state='suspended';this.sampleRate=8000;this.currentTime=0;this.destination={};calls.push('create')}
    createDynamicsCompressor(){return {connect(){}}}
-   createGain(){return {gain:{},connect(){}}}
+   createGain(){return {gain:param(),connect(){},disconnect(){}}}
    createBuffer(){return {getChannelData:()=>new Float32Array(8000)}}
-   createBufferSource(){return {connect(){},start(){calls.push('prime')}}}
-   resume(){calls.push('resume');return Promise.reject(Error('gesture required'))}
+   createBufferSource(){return {connect(){},start(){calls.push('prime')},disconnect(){}}}
+   createOscillator(){return {frequency:param(),connect(){},start(){calls.push('tone')},stop(){},disconnect(){}}}
+   resume(){calls.push('resume');if(!permit)return Promise.reject(Error('gesture required'));if(hold)return new Promise(r=>{resolveResume=()=>{this.state='running';this.onstatechange?.();r()}});this.state='running';this.onstatechange?.();return Promise.resolve()}
+   suspend(){this.state='suspended';this.onstatechange?.();return Promise.resolve()}
  };
- audio.test("sfx.unlock();sfx.ctx.state='closed';sfx.unlock()");
+ audio.events.docpointerdown({isTrusted:true,pointerType:'touch'});
+ assert.deepEqual(calls,[]);
+ audio.events.canvaspointerdown({pointerId:8,pointerType:'touch',preventDefault(){}});
+ assert.equal(audio.test('phase'),'start');
+ audio.events.docpointerup({isTrusted:true,pointerType:'touch'});
+ audio.events.canvaspointerup({type:'pointerup',pointerId:8,pointerType:'touch'});
+ assert.equal(audio.test('phase'),'playing');
+ assert.equal(calls.filter(x=>x==='tone').length,0);
+ assert.equal(audio.test('sfx.pending.length'),1);
  await flush();
- assert.deepEqual(calls,['create','resume','prime','create','resume','prime']);
+ // A second activation in the same tap retries the rejected first unlock.
+ permit=true;hold=true;
+ audio.events.doctouchend({isTrusted:true});
+ assert.equal(calls.filter(x=>x==='tone').length,0);
+ resolveResume();await flush();
+ assert.equal(calls.filter(x=>x==='tone').length,1);
+ assert.equal(audio.test('sfx.pending.length'),0);
+ assert.equal(audio.test('sfx.ctx.state'),'running');
+ // No unbounded resume calls from ordinary SFX and no stale queue on pause.
+ hold=false;audio.test("sfx.ctx.state='interrupted';sfx.ctx.onstatechange();sfx.tone(200,.1,'sine',.1)");
+ await flush();
+ assert.equal(audio.test('sfx.ctx.state'),'running');
+ audio.test("sfx.suspend()");
+ assert.equal(audio.test('sfx.pending.length'),0);
+ audio.test("sfx.ctx.state='closed';sfx.unlock()");
+ await flush();assert.equal(calls.filter(x=>x==='create').length,2);
+ assert.equal(audio.test('sfx.ctx.state'),'running');
  const daily=device('?mode=challenge&day=2026-12-12&target=0&course=v1');
  const d=daily.test;
  d("prog.extraLifeLevel=5;prog.fastFallUnlocked=true;start();draw()");

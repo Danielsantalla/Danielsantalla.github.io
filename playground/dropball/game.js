@@ -16,32 +16,102 @@ const haptic=style=>{try{navigator.vibrate?.(style==='medium'?25:10)}catch{}};
 const physics=Object.freeze({gravity:.38*U,smashGravity:1.35*U,
   bounceVel:-5.2*U,airBrakeClamp:11*U,overdriveClamp:28*U,smashClamp:21*U,slowFactor:1});
 class SfxEngine{
-constructor(){this.ctx=null;this.master=null;this.noiseBuf=null;this.unlocked=false;this.lastBounce=0;this.lastTick=0}
+constructor(){
+  this.ctx=null;this.master=null;this.noiseBuf=null;
+  this.primed=false;this.wantAudio=false;this.resumeRequest=null;this.pending=[];this.hasRun=false;this.lastRecovery=-Infinity;
+  this.lastBounce=-Infinity;this.lastTick=-Infinity;
+}
 ensure(){try{
   if(this.ctx&&this.ctx.state!=='closed')return this.ctx;
-  this.unlocked=false;
-  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;const c=new AC(),comp=c.createDynamicsCompressor(),master=c.createGain();comp.connect(c.destination);master.gain.value=.28;master.connect(comp);const b=c.createBuffer(1,c.sampleRate,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;this.ctx=c;this.master=master;this.noiseBuf=b;return c}catch{return null}}
+  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;
+  const c=new AC(),comp=c.createDynamicsCompressor(),master=c.createGain();
+  comp.connect(c.destination);master.gain.value=.28;master.connect(comp);
+  const b=c.createBuffer(1,c.sampleRate,c.sampleRate),d=b.getChannelData(0);
+  for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  this.ctx=c;this.master=master;this.noiseBuf=b;this.primed=false;
+  this.resumeRequest=null;this.pending=[];this.hasRun=false;this.lastRecovery=-Infinity;
+  c.onstatechange=()=>{
+    if(this.ctx!==c)return;
+    if(c.state==='running')this.drain();
+    else if(c.state==='interrupted'||c.state==='suspended')this.primed=false;
+  };
+  return c;
+}catch{return null}}
+// Only unlock() creates the audio graph, synchronously inside trusted input.
+// A suspended/interrupted context is NOT proof that its resume succeeded.
+requestResume(c,gesture=false){
+  if(!c||c.state==='closed'||document.hidden||!this.wantAudio)return;
+  if(c.state==='running'){this.drain();return;}
+  // A previous resume may hang until a different iOS activation event.
+  // Always allow another trusted gesture to retry; never spam from physics.
+  if(!gesture&&this.resumeRequest&&performance.now()-this.resumeRequest.at<1000)return;
+  const attempt={at:performance.now()};this.resumeRequest=attempt;
+  try{Promise.resolve(c.resume()).then(()=>{
+    if(this.ctx===c){
+      if(this.resumeRequest===attempt)this.resumeRequest=null;
+      this.drain();
+    }
+  },()=>{if(this.resumeRequest===attempt)this.resumeRequest=null;});}
+  catch{if(this.resumeRequest===attempt)this.resumeRequest=null;}
+}
 resume(){
   if(document.hidden)return null;
-  const c=this.ensure();
-  if(c&&(c.state==='suspended'||c.state==='interrupted')){
-    try{c.resume().catch(()=>{});}catch{}
-  }
-  return c;
+  const c=this.ctx;if(!c||c.state==='closed')return null;
+  this.wantAudio=true;this.requestResume(c);return c;
 }
 unlock(){
-  const c=this.resume();
-  if(!c||(this.unlocked&&c.state==='running'))return;
-  // Start a silent frame inside the trusted gesture, including iOS touchend.
-  try{
-    const src=c.createBufferSource();
-    src.buffer=c.createBuffer(1,1,c.sampleRate);src.connect(this.master);src.start();
-    this.unlocked=true;
-  }catch{}
+  if(document.hidden)return;
+  const c=this.ensure();if(!c)return;
+  this.wantAudio=true;
+  // Warm up directly in the activation event (including Safari touchend).
+  // Retry the silent primer until the graph actually reports running.
+  const needsPrime=!this.primed||c.state!=='running';
+  this.requestResume(c,true);
+  if(needsPrime){
+    try{
+      const src=c.createBufferSource();
+      src.buffer=c.createBuffer(1,1,c.sampleRate);
+      src.connect(c.destination);src.onended=()=>{try{src.disconnect()}catch{}};
+      src.start();this.primed=c.state==='running';
+    }catch{}
+  }
+  this.drain();
 }
-suspend(){try{if(this.ctx?.state==='running')this.ctx.suspend().catch(()=>{});}catch{}}
-tone(freq,dur,type,gain,slideTo,delay=0){const c=this.resume();if(!c||!this.master)return;try{const t=c.currentTime+delay,o=c.createOscillator(),e=c.createGain();o.type=type;o.frequency.setValueAtTime(freq,t);if(slideTo!==undefined)o.frequency.exponentialRampToValueAtTime(Math.max(20,slideTo),t+dur);e.gain.setValueAtTime(.0001,t);e.gain.exponentialRampToValueAtTime(gain,t+.005);e.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(e);e.connect(this.master);o.start(t);o.stop(t+dur+.02)}catch{}}
-noiseBurst(dur,cutoff,gain){const c=this.resume();if(!c||!this.master||!this.noiseBuf)return;try{const t=c.currentTime,src=c.createBufferSource(),f=c.createBiquadFilter(),e=c.createGain();src.buffer=this.noiseBuf;src.loop=true;f.type='lowpass';f.frequency.setValueAtTime(cutoff,t);f.frequency.exponentialRampToValueAtTime(80,t+dur);e.gain.setValueAtTime(gain,t);e.gain.exponentialRampToValueAtTime(.0001,t+dur);src.connect(f);f.connect(e);e.connect(this.master);src.start(t);src.stop(t+dur+.02)}catch{}}
+suspend(){
+  this.wantAudio=false;this.pending=[];this.primed=false;this.resumeRequest=null;
+  const c=this.ctx;
+  try{if(c&&c.state!=='closed')Promise.resolve(c.suspend()).then(()=>{
+    // A quick foreground/resume can race with the earlier suspend promise.
+    if(this.ctx===c&&this.wantAudio&&!document.hidden)this.requestResume(c,true);
+  },()=>{});}catch{}
+}
+ready(){return this.wantAudio&&!document.hidden&&this.ctx?.state==='running'&&!!this.master}
+drain(){
+  if(!this.ready())return;
+  this.primed=true;this.hasRun=true;
+  const now=performance.now(),queue=this.pending;this.pending=[];
+  for(const cue of queue)if(now-cue.at<350){try{cue.play(this.ctx)}catch{}}
+}
+play(cue){
+  if(!this.ctx||this.ctx.state==='closed'||!this.wantAudio||document.hidden)return;
+  if(this.ready()){try{cue(this.ctx)}catch{};return;}
+  // A first-tap cue must not be lost while the browser is resuming audio.
+  // Keep only a small, recent queue so a foreground return never dumps old SFX.
+  const now=performance.now();
+  this.pending=this.pending.filter(c=>now-c.at<350).slice(-11);
+  this.pending.push({at:now,play:cue});
+  // After a previously working graph is interrupted, retry at most once per
+  // second during active play. Trusted gestures can always retry immediately.
+  if(this.hasRun&&now-this.lastRecovery>=1000){
+    this.lastRecovery=now;this.requestResume(this.ctx);
+  }
+}
+tone(freq,dur,type,gain,slideTo,delay=0){
+  this.play(c=>{const t=c.currentTime+delay,o=c.createOscillator(),e=c.createGain();o.type=type;o.frequency.setValueAtTime(freq,t);if(slideTo!==undefined)o.frequency.exponentialRampToValueAtTime(Math.max(20,slideTo),t+dur);e.gain.setValueAtTime(.0001,t);e.gain.exponentialRampToValueAtTime(gain,t+.005);e.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(e);e.connect(this.master);o.onended=()=>{try{o.disconnect();e.disconnect()}catch{}};o.start(t);o.stop(t+dur+.02)});
+}
+noiseBurst(dur,cutoff,gain){
+  this.play(c=>{if(!this.noiseBuf)return;const t=c.currentTime,src=c.createBufferSource(),f=c.createBiquadFilter(),e=c.createGain();src.buffer=this.noiseBuf;src.loop=true;f.type='lowpass';f.frequency.setValueAtTime(cutoff,t);f.frequency.exponentialRampToValueAtTime(80,t+dur);e.gain.setValueAtTime(gain,t);e.gain.exponentialRampToValueAtTime(.0001,t+dur);src.connect(f);f.connect(e);e.connect(this.master);src.onended=()=>{try{src.disconnect();f.disconnect();e.disconnect()}catch{}};src.start(t);src.stop(t+dur+.02)});
+}
 bounce(){const t=performance.now();if(t-this.lastBounce<50)return;this.lastBounce=t;this.tone(180,.06,'sine',.22)}
 tick(){const t=performance.now();if(t-this.lastTick<40)return;this.lastTick=t;this.tone(880,.03,'sine',.12)}
 charge(n){this.tone([440,494,587,659,784][clamp(Math.floor(n),0,4)],.09,'triangle',.18)}
@@ -60,15 +130,28 @@ damage(){this.tone(220,.18,'sine',.5,55);this.noiseBurst(.08,900,.35)}
 }
 const sfx=new SfxEngine();
 for(const type of ['pointerdown','pointerup','touchend','keydown','click']){
-  document.addEventListener(type,()=>{if(phase!=='paused')sfx.unlock();},{capture:true,passive:true});
+  document.addEventListener(type,e=>{
+    if(e.isTrusted===false||phase==='paused'||document.hidden)return;
+    // On touch/pen, activation happens on release, not pointerdown.
+    if(type==='pointerdown'&&e.pointerType!=='mouse')return;
+    if(type==='pointerup'&&e.pointerType==='mouse')return;
+    sfx.unlock();
+  },{capture:true,passive:true});
 }
-const SKINS=[['classic','Classic',0],['outline','Outline',40],['eight','Eight Ball',40],['target','Target',40],['moon','Moon',40],['yinyang','Yin Yang',60],['spiral','Spiral',40],['dice','Dice',40],['eye','Eye',60],['skull','Skull',60],['planet','Planet',60],['earth','Earth',60],['sun','Sun',40],['flower','Flower',40],['cookie','Cookie',40],['orange','Orange',40],['basketball','Basketball',60],['tennis','Tennis',40],['football','Football',40],['vinyl','Vinyl',60],['smiley','Smiley',40],['ghost','Ghost',40],['bomb','Bomb',60],['diamond','Diamond',120],['disco','Disco',120],['watermelon','Watermelon',60],['gold','Gold',120],['glitch','Glitch',120],['polka','Polka Dot',40],['crown','Crown',120],...EXTRA_SKINS].map(([id,name,price])=>({id,name,price}));
+const LEGACY_SKINS=[['classic','Classic',0],['outline','Outline',40],['eight','Eight Ball',40],['target','Target',40],['moon','Moon',40],['yinyang','Yin Yang',60],['spiral','Spiral',40],['dice','Dice',40],['eye','Eye',60],['skull','Skull',60],['planet','Planet',60],['earth','Earth',60],['sun','Sun',40],['flower','Flower',40],['cookie','Cookie',40],['orange','Orange',40],['basketball','Basketball',60],['tennis','Tennis',40],['football','Football',40],['vinyl','Vinyl',60],['smiley','Smiley',40],['ghost','Ghost',40],['bomb','Bomb',60],['diamond','Diamond',120],['disco','Disco',120],['watermelon','Watermelon',60],['gold','Gold',120],['glitch','Glitch',120],['polka','Polka Dot',40],['crown','Crown',120],...EXTRA_SKINS].map(([id,name,price])=>({id,name,price}));
 const MAGNET_PRICES=[25,50,125,250,1000],EXTRA_LIFE_PRICES=[50,100,200,350,1000],FAST_FALL_PRICE=500;
-const skinById=id=>SKINS.find(s=>s.id===id)||SKINS[0];
-function loadProgress(){const p=read('dropline_progression_v1',{})||{},owned=[...new Set(['classic',...(Array.isArray(p.ownedSkins)?p.ownedSkins.filter(x=>SKINS.some(s=>s.id===x)):[])])];return {wallet:Math.max(0,Math.floor(Number(p.wallet)||0)),magnetLevel:clamp(Math.floor(Number(p.magnetLevel??p.levels?.magnet)||0),0,5),extraLifeLevel:clamp(Math.floor(Number(p.extraLifeLevel)||0),0,5),fastFallUnlocked:p.fastFallUnlocked===true,ownedSkins:owned,equippedSkin:owned.includes(p.equippedSkin)?p.equippedSkin:'classic',pendingSkinOffers:Array.isArray(p.pendingSkinOffers)?[...new Set(p.pendingSkinOffers.filter(x=>SKINS.some(s=>s.id===x)&&!owned.includes(x)))].slice(0,3):[]}}
+// Only approved artwork is sold. Keep previously bought legacy skins available
+// to their owners, and keep their IDs renderable in historical rankings/replays.
+const legacyById=new Map(LEGACY_SKINS.map(s=>[s.id,s]));
+const SKINS=[LEGACY_SKINS[0],...DropballSkinCatalog.skins.map(s=>({...s,price:legacyById.get(s.id)?.price??s.price}))];
+const activeSkinIds=new Set(SKINS.map(s=>s.id));
+const allSkinsById=new Map([...LEGACY_SKINS,...SKINS].map(s=>[s.id,s]));
+const skinById=id=>allSkinsById.get(id)||SKINS[0];
+const collectionSkins=()=>[...SKINS,...LEGACY_SKINS.filter(s=>!activeSkinIds.has(s.id)&&prog.ownedSkins.includes(s.id))];
+function loadProgress(){const p=read('dropline_progression_v1',{})||{},owned=[...new Set(['classic',...(Array.isArray(p.ownedSkins)?p.ownedSkins.filter(x=>allSkinsById.has(x)):[])])];return {wallet:Math.max(0,Math.floor(Number(p.wallet)||0)),magnetLevel:clamp(Math.floor(Number(p.magnetLevel??p.levels?.magnet)||0),0,5),extraLifeLevel:clamp(Math.floor(Number(p.extraLifeLevel)||0),0,5),fastFallUnlocked:p.fastFallUnlocked===true,ownedSkins:owned,equippedSkin:owned.includes(p.equippedSkin)?p.equippedSkin:'classic',pendingSkinOffers:Array.isArray(p.pendingSkinOffers)?[...new Set(p.pendingSkinOffers.filter(x=>activeSkinIds.has(x)&&!owned.includes(x)))].slice(0,3):[]}}
 let prog=loadProgress(),best=Math.max(0,Number(read('dropline_best',0))||0),phase='start',G,runCoins=0,runBest=best,lastResult=null,rankPeriod='all',justRevealedSkinId=null;
 const save=()=>write('dropline_progression_v1',prog);
-function drawSkinArt(c,id,r){const u=r/10,C=(x,y,a,f)=>{c.fillStyle=f;c.beginPath();c.arc(x,y,a,0,TAU);c.fill()},D=(x,y,a,f)=>C(x*u,y*u,a*u,f),ellipse=(x,y,a,b,rot,f)=>{c.fillStyle=f;c.beginPath();c.ellipse(x*u,y*u,a*u,b*u,rot,0,TAU);c.fill()},line=(pts,color,width=1.6)=>{c.strokeStyle=color;c.lineWidth=width*u;c.beginPath();pts.forEach(([x,y],i)=>i?c.lineTo(x*u,y*u):c.moveTo(x*u,y*u));c.stroke()},arc=(x,y,a,s,e,color,width=1.6)=>{c.strokeStyle=color;c.lineWidth=width*u;c.beginPath();c.arc(x*u,y*u,a*u,s,e);c.stroke()},poly=(pts,f)=>{c.fillStyle=f;c.beginPath();pts.forEach(([x,y],i)=>i?c.lineTo(x*u,y*u):c.moveTo(x*u,y*u));c.closePath();c.fill()};const B='#000000',F='#FFFFFF',Y='#FFCF27',RED='#E8212E',BLUE='#53B5F9',GREEN='#75F94C',PINK='#E432B7';
+function drawSkinArt(c,id,r){if(DropballSkinCatalog.draw(c,id,r))return;const u=r/10,C=(x,y,a,f)=>{c.fillStyle=f;c.beginPath();c.arc(x,y,a,0,TAU);c.fill()},D=(x,y,a,f)=>C(x*u,y*u,a*u,f),ellipse=(x,y,a,b,rot,f)=>{c.fillStyle=f;c.beginPath();c.ellipse(x*u,y*u,a*u,b*u,rot,0,TAU);c.fill()},line=(pts,color,width=1.6)=>{c.strokeStyle=color;c.lineWidth=width*u;c.beginPath();pts.forEach(([x,y],i)=>i?c.lineTo(x*u,y*u):c.moveTo(x*u,y*u));c.stroke()},arc=(x,y,a,s,e,color,width=1.6)=>{c.strokeStyle=color;c.lineWidth=width*u;c.beginPath();c.arc(x*u,y*u,a*u,s,e);c.stroke()},poly=(pts,f)=>{c.fillStyle=f;c.beginPath();pts.forEach(([x,y],i)=>i?c.lineTo(x*u,y*u):c.moveTo(x*u,y*u));c.closePath();c.fill()};const B='#000000',F='#FFFFFF',Y='#FFCF27',RED='#E8212E',BLUE='#53B5F9',GREEN='#75F94C',PINK='#E432B7';
 c.save();c.beginPath();c.arc(0,0,r,0,TAU);c.clip();
 switch(id){
 case'outline':C(0,0,r,F);arc(0,0,6.2,0,TAU,B,2.4);D(-3.5,-3.5,2.8,F);break;
@@ -596,12 +679,12 @@ function start(){
   sfx.resume();reset();
   lastTime=performance.now();acc=STEP/2;
   for(const id of ['pause','pilot-footer','entry','ready-nav','game-credit','over','collection','ranking'])$(id).hidden=true;
+  sfx.tone(230,.07,'triangle',.1,360);
   if(reducedMotion.matches){beginRun();return}
   phase='opening';
   const from=hopTime/HOP_MS;
   opening={ms:0,from,cycles:(from<.38?1:2)-from};
   $('intro').classList.add('fading');
-  sfx.tone(230,.07,'triangle',.1,360);
 }
 function beginRun(){
   phase='playing';
@@ -1114,7 +1197,7 @@ function renderShop(){
   }
   if(!shop.children.length){
     const t=document.createElement('div');t.className='shop-complete';
-    t.textContent=prog.ownedSkins.length===SKINS.length?'COLLECTION COMPLETE':'NEW OFFERS NEXT RUN';
+    t.textContent=SKINS.every(s=>prog.ownedSkins.includes(s.id))?'COLLECTION COMPLETE':'NEW OFFERS NEXT RUN';
     shop.append(t);
   }
   $('upgrades').replaceChildren();
@@ -1147,9 +1230,9 @@ function syncShopBalance(){
     button.disabled=!button.dataset.cost||prog.wallet<Number(button.dataset.cost);
   }
   $('over-wallet-value').textContent=prog.wallet;$('wallet-value').textContent=prog.wallet;
-  $('collection-button').textContent='COLLECTION · '+String(prog.ownedSkins.length).padStart(2,'0')+' / '+SKINS.length;
+  $('collection-button').textContent='COLLECTION · '+String(prog.ownedSkins.length).padStart(2,'0')+' / '+collectionSkins().length;
 }
-function renderCollection(){const grid=$('collection-grid');grid.replaceChildren();$('collection-count').textContent=String(prog.ownedSkins.length).padStart(2,'0')+' / '+SKINS.length;for(const s of SKINS){const b=document.createElement('button'),owned=prog.ownedSkins.includes(s.id);b.type='button';b.className='collection-item'+(!owned?' locked':prog.equippedSkin===s.id?' equipped':'');b.disabled=!owned;if(owned){const label=document.createElement('span');label.textContent=prog.equippedSkin===s.id?'EQUIPPED':s.name;const art=preview(s.id,32);if(s.id===justRevealedSkinId&&!$('collection').hidden){art.classList.add('reveal-skin');justRevealedSkinId=null}b.append(art,label);b.onclick=()=>{prog.equippedSkin=s.id;save();sfx.resume();sfx.purchase();analytics('skin_equip',{skin:s.id});draw();renderCollection()}}else{b.innerHTML='<b>?</b>';b.setAttribute('aria-label','Locked skin')}grid.append(b)}}
+function renderCollection(){const grid=$('collection-grid');grid.replaceChildren();$('collection-count').textContent=String(prog.ownedSkins.length).padStart(2,'0')+' / '+collectionSkins().length;for(const s of collectionSkins()){const b=document.createElement('button'),owned=prog.ownedSkins.includes(s.id);b.type='button';b.className='collection-item'+(!owned?' locked':prog.equippedSkin===s.id?' equipped':'');b.disabled=!owned;if(owned){const label=document.createElement('span');label.textContent=prog.equippedSkin===s.id?'EQUIPPED':s.name;const art=preview(s.id,32);if(s.id===justRevealedSkinId&&!$('collection').hidden){art.classList.add('reveal-skin');justRevealedSkinId=null}b.append(art,label);b.onclick=()=>{prog.equippedSkin=s.id;save();sfx.resume();sfx.purchase();analytics('skin_equip',{skin:s.id});draw();renderCollection()}}else{b.innerHTML='<b>?</b>';b.setAttribute('aria-label','Locked skin')}grid.append(b)}}
 function openCollection(){analytics('collection_open');sfx.resume();$('collection').hidden=false;renderCollection()}
 function records(){const a=read('dropball_local_records_v1',[]);return Array.isArray(a)?a.filter(x=>Number.isFinite(x.score)&&Number.isFinite(x.at)):[]}
 function addRecord(score){write('dropball_local_records_v1',[{score,at:Date.now()},...records()].slice(0,500))}
@@ -1296,18 +1379,33 @@ function pointX(e){return (e.clientX-canvas.getBoundingClientRect().left)/canvas
 function activateSmash(){
   if(smashEnabled()&&!G.smashLockout)G.smash=true;
 }
+let startPointer=null;
 function pressBoard(e){
+if(phase==='start'&&(e.pointerType==='touch'||e.pointerType==='pen')){
+  // Wait for the first trusted release on mobile. The game animation and its
+  // first sound now start together rather than before Safari enables audio.
+  startPointer=e.pointerId;
+  try{e.currentTarget.setPointerCapture(e.pointerId)}catch{}
+  return;
+}
 if(phase==='start')start();
 if(phase!=='playing'&&phase!=='opening')return;
 e.preventDefault();sfx.resume();const x=pointX(e);G.pointers.set(e.pointerId,{lastX:x});if(G.pointers.size>=2)activateSmash();if(G.steerPointer===null)G.steerPointer=e.pointerId;try{canvas.setPointerCapture(e.pointerId)}catch{}}
 canvas.addEventListener('pointerdown',pressBoard);
 $('start').addEventListener('pointerdown',pressBoard);
+function startOnRelease(e){
+  if(e.pointerId!==startPointer)return;
+  startPointer=null;
+  if(e.type==='pointerup'&&phase==='start')start();
+}
+for(const type of ['pointerup','pointercancel','lostpointercapture'])$('start').addEventListener(type,startOnRelease);
+canvas.addEventListener('click',()=>{if(phase==='start')start()});
 canvas.addEventListener('pointermove',e=>{const p=G.pointers.get(e.pointerId);if(!p||(phase!=='playing'&&phase!=='opening'))return;const x=pointX(e);if(G.steerPointer===e.pointerId)G.beltOffset+=x-p.lastX;p.lastX=x;e.preventDefault()});
-function release(e){G.pointers.delete(e.pointerId);if(G.steerPointer===e.pointerId)G.steerPointer=G.pointers.keys().next().value??null}for(const t of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(t,release);
+function release(e){startOnRelease(e);G.pointers.delete(e.pointerId);if(G.steerPointer===e.pointerId)G.steerPointer=G.pointers.keys().next().value??null}for(const t of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(t,release);
 window.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','a','d',' '].includes(e.key))return;if(!$('pilot-form').hidden||$('about-game').open)return;if(e.target instanceof HTMLButtonElement&&e.key===' '&&phase!=='playing')return;if(!$('collection').hidden||!$('ranking').hidden)return;if(phase==='start')start();if(phase==='playing'||phase==='opening'){e.preventDefault();keySet.add(e.key);if(e.key===' ')activateSmash()}});
-function clearInput(){keySet.clear();G.pointers.clear();G.steerPointer=null;G.smashLockout=false}
+function clearInput(){startPointer=null;keySet.clear();G.pointers.clear();G.steerPointer=null;G.smashLockout=false}
 function pauseGame(){clearInput();if(phase!=='playing'&&phase!=='opening')return;phase='paused';$('pause').hidden=false;sfx.suspend();acc=0}
-function resumeGame(){if(phase!=='paused'||document.hidden)return;clearInput();phase=opening?'opening':'playing';$('pause').hidden=true;lastTime=performance.now();acc=STEP/2;sfx.resume()}
+function resumeGame(){if(phase!=='paused'||document.hidden)return;clearInput();phase=opening?'opening':'playing';$('pause').hidden=true;lastTime=performance.now();acc=STEP/2;sfx.unlock()}
 window.addEventListener('keyup',e=>keySet.delete(e.key));window.addEventListener('blur',pauseGame);window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.repeat){if(!$('pilot-form').hidden)$('pilot-form').hidden=true;else if(!$('ranking').hidden)closeRanking();else if(!$('collection').hidden)$('collection').hidden=true;else if(phase==='playing'||phase==='opening')pauseGame();else if(phase==='paused')resumeGame()}});$('pause').onclick=resumeGame;
 $('start').onclick=start;$('retry').onclick=returnHome;$('ready-collection').onclick=openCollection;$('collection-button').onclick=openCollection;$('close-collection').onclick=()=>$('collection').hidden=true;
 for(const id of ['ready-ranking','over-ranking','result-rank'])$(id).onclick=()=>{
@@ -1321,6 +1419,7 @@ document.querySelectorAll('[data-period]').forEach(b=>b.onclick=()=>{
 });
 $('share-score').onclick=share;
 $('collection').addEventListener('click',e=>{if(e.target===$('collection'))$('collection').hidden=true});$('ranking').addEventListener('click',e=>{if(e.target===$('ranking'))closeRanking()});
+window.addEventListener('pageshow',()=>{if(!document.hidden&&phase!=='paused'&&sfx.ctx)sfx.resume()});
 document.addEventListener('visibilitychange',()=>{clearInput();if(document.hidden){if(phase==='playing'||phase==='opening')pauseGame();else sfx.suspend()}else if(sfx.ctx&&phase!=='paused')sfx.resume();lastTime=performance.now();acc=0});
 
 // Round elapsed time to the nearest physics tick. A few microseconds of
