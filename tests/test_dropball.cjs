@@ -356,6 +356,16 @@ function device(search='',saved=[]){
  assert.equal(hitSound('G.score'),10);assert.equal(hitSound('G.livesLeft'),0);
  assert.deepEqual(cues.map(c=>c[0]),['tone','tone','noise']);
  assert(cues.slice(0,2).every(c=>c[5]<c[1]));
+ // Home pose is continuous at the contact loop, and the canvas entrance
+ // starts from the exact same position, height and squash as the idle ball.
+ const hopper=device().test;
+ hopper('reducedMotion.matches=false');
+ assert(hopper(`(()=>{const a=menuHopPose(HOP_MS-.001),b=menuHopPose(0);
+  return a.height===b.height&&Math.abs(a.scale.x-b.scale.x)<1e-5&&Math.abs(a.scale.y-b.scale.y)<1e-5})()`));
+ for(const ms of [0,16,70,132,280,410,539,559]){
+   assert(hopper(`(()=>{phase='start';opening=null;hopTime=${ms};const idle=launchPose(0);
+    start();const entry=launchPose(0);return JSON.stringify(idle)===JSON.stringify(entry)})()`));
+ }
  // Prewarm exactly once per strip during home, preserve each bitmap across
  // reset and sample the launch independently of the 60Hz physics updates.
  const introCache=device().test;

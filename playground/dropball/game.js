@@ -703,6 +703,8 @@ const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const HOP_MS=560,LAND_MS=550,SPLIT_MS=LAND_MS+45,RELEASE_MS=650;
 const FLOOR_Y=199,RELEASE_Y=START_Y-START_CAMERA+CAMERA_LINE+R;
 let hopTime=HOP_MS*.30,opening=null;
+const homeOrb=$('home-orb');
+let homeOrbAnimation=null,homeOrbArt='',homeBackdropDirty=true,homeHadPeers=false;
 const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
 function floorShift(index,ms){
   // Alternating entrances with a short settle just beyond the resting position.
@@ -726,15 +728,72 @@ function drawGate(y,ms){
   }
   ctx.restore();
 }
-function drawLaunch(ms=opening?.ms??0){
-  const lift=smooth((ms-90)/(LAND_MS-90));
-  const floor=FLOOR_Y+(RELEASE_Y-FLOOR_Y)*lift;
-  // Finish the arc already on screen, whatever point in the hop was tapped.
+// A continuous contact pose across the loop boundary. The short grounded
+// interval gives the squash a readable impact without snapping to a new pose.
+function menuHopPose(ms){
+  const t=wrap(ms,HOP_MS),flight=clamp((t-22)/(HOP_MS-44),0,1);
+  const scale=t>=HOP_MS-22?{x:1+.44*smooth((t-HOP_MS+22)/22),y:1-.35*smooth((t-HOP_MS+22)/22)}:reboundScale(t);
+  return {height:4*flight*(1-flight)*32,scale};
+}
+function launchPose(ms=opening?.ms??0){
+  const lift=smooth((ms-90)/(LAND_MS-90)),floor=FLOOR_Y+(RELEASE_Y-FLOOR_Y)*lift;
+  const radius=R+(1-lift)*2.6,landed=ms>=LAND_MS;
   const beat=opening?opening.from+opening.cycles*Math.min(1,ms/LAND_MS):hopTime/HOP_MS;
-  const t=beat%1,landed=ms>=LAND_MS;
-  const height=reducedMotion.matches||landed?0:4*t*(1-t)*(32-5*lift);
-  const radius=R+(1-lift)*2.6;
-  const scale=reboundScale(landed?(ms-LAND_MS)*REBOUND_MS/(RELEASE_MS-LAND_MS):t*HOP_MS);
+  const hop=menuHopPose(beat*HOP_MS);
+  const height=reducedMotion.matches||landed?0:hop.height*(1-5*lift/32);
+  const scale=reducedMotion.matches?{x:1,y:1}:landed?reboundScale((ms-LAND_MS)*REBOUND_MS/(RELEASE_MS-LAND_MS)):hop.scale;
+  return {floor,radius,height,scale};
+}
+function stopHomeOrb(){
+  if(homeOrbAnimation){
+    homeBackdropDirty=true;
+    const t=homeOrbAnimation.currentTime;
+    if(Number.isFinite(t))hopTime=wrap(t,HOP_MS);
+    homeOrbAnimation.cancel();homeOrbAnimation=null;
+  }
+  if(homeOrb)homeOrb.hidden=true;
+}
+function syncHomeOrb(){
+  // A tiny, pre-rendered skin moves in the compositor, independent of the
+  // canvas game loop (and main-thread network/rendering work).
+  if(phase!=='start'||reducedMotion.matches||!homeOrb?.animate||!homeOrb.getContext){
+    if(homeOrbAnimation)stopHomeOrb();
+    return false;
+  }
+  const radius=R+2.6,pad=3,diameter=2*(radius+pad),stageScale=318.975/W;
+  const pixels=Math.max(1,Math.ceil(diameter*canvas.width/W));
+  const key=prog.equippedSkin+':'+pixels;
+  if(homeOrbArt!==key){
+    homeOrb.width=homeOrb.height=pixels;
+    homeOrb.style.width=homeOrb.style.height=(diameter*stageScale)+'px';
+    homeOrb.style.left=((CX-radius-pad)*stageScale)+'px';
+    homeOrb.style.top=((FLOOR_Y-2*radius-pad)*stageScale)+'px';
+    const art=homeOrb.getContext('2d');
+    if(!art)return false;
+    const d=pixels/diameter;
+    art.setTransform(d,0,0,d,pixels/2,pixels/2);
+    drawSkinArt(art,prog.equippedSkin,radius);
+    homeOrbArt=key;
+  }
+  if(!homeOrbAnimation){
+    try{
+      // Sample the same continuous motion curve at sub-display-frame
+      // intervals. Only transform is animated; no layout or canvas repaint.
+      const frames=Array.from({length:141},(_,i)=>{
+        const {height,scale}=menuHopPose(i*HOP_MS/140);
+        const y=(radius-height-radius*scale.y)*stageScale;
+        return {offset:i/140,transform:'translate3d(0,'+y+'px,0) scale('+scale.x+','+scale.y+')'};
+      });
+      homeOrbAnimation=homeOrb.animate(frames,{duration:HOP_MS,iterations:Infinity,easing:'linear'});
+      homeOrbAnimation.currentTime=hopTime;homeBackdropDirty=true;
+    }catch{stopHomeOrb();return false;}
+  }
+  if(homeOrb.hidden)homeOrb.hidden=false;
+  return true;
+}
+function drawLaunch(ms=opening?.ms??0){
+  // Finish from the exact same position and deformation as the menu sprite.
+  const {floor,radius,height,scale}=launchPose(ms);
   drawGate(floor,ms);
   ctx.save();ctx.translate(CX,floor-height-radius*scale.y);
   ctx.scale(scale.x,scale.y);
@@ -779,6 +838,7 @@ function returnHome(){
 function start(){
   if(phase!=='start'||!$('ranking').hidden||!$('collection').hidden||
      !$('pilot-form').hidden||$('about-game').open)return;
+  stopHomeOrb(); // sample the compositor's presentation time before hiding it
   $('rank-record').hidden=true;
   $('coin-doobers').replaceChildren();
   stage.classList.remove('near-roof');
@@ -791,6 +851,7 @@ function start(){
   const from=hopTime/HOP_MS;
   opening={ms:0,from,cycles:(from<.38?1:2)-from,soundCount:G.rows.filter(row=>row.y-ceilingY()<=H+35).length};
   $('intro').classList.add('fading');
+  draw(); // hand off from the compositor to the canvas without a blank frame
 }
 function beginRun(){
   phase='playing';
@@ -1313,7 +1374,10 @@ function draw(render=null){
   if(shakeX||shakeY){ctx.fillStyle='#fff';ctx.fillRect(-shakeX,-shakeY,W,H);}
   drawGrid(fade,shakeX,shakeY);
 if(phase==='start'){
-  drawPeers();drawLaunch();ctx.restore();return;
+  drawPeers();
+  if(syncHomeOrb())drawGate(FLOOR_Y,0);else drawLaunch();
+  homeBackdropDirty=false;homeHadPeers=!!(replays?.active.length||peers?.store.peers.size||peerTracks.size);
+  ctx.restore();return;
 }
 if(opening){
   drawLaunchFloors(ms,cy,belt);drawPeers();drawLaunch(ms);ctx.restore();return;
@@ -1612,7 +1676,7 @@ function scoreCard(result){
  x.font='32px sans-serif';x.fillText('danielsantalla.com/playground/dropball/',540,996);
  c.toBlob(blob=>{if(blob&&typeof File==='function')result.card=new File([blob],'dropball.png',{type:'image/png'});});
 }
-function resize(){const sc=(frame.getBoundingClientRect().width||318.975)/318.975;stage.style.transform='scale('+sc+')';const touch=matchMedia('(pointer:coarse)').matches;const d=Math.min(devicePixelRatio||1,touch?1.75:2,900/Math.max(1,frame.clientWidth)),bw=Math.max(1,Math.round(frame.clientWidth*d)),bh=Math.max(1,Math.round(frame.clientHeight*d));if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh}}
+function resize(){const sc=(frame.getBoundingClientRect().width||318.975)/318.975;stage.style.transform='scale('+sc+')';const touch=matchMedia('(pointer:coarse)').matches;const d=Math.min(devicePixelRatio||1,touch?1.75:2,900/Math.max(1,frame.clientWidth)),bw=Math.max(1,Math.round(frame.clientWidth*d)),bh=Math.max(1,Math.round(frame.clientHeight*d));if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh;homeBackdropDirty=true}}
 function pointX(e){return (e.clientX-canvas.getBoundingClientRect().left)/canvas.getBoundingClientRect().width*W}
 function activateSmash(){
   if(smashEnabled()&&!G.smashLockout)G.smash=true;
@@ -1655,7 +1719,7 @@ document.querySelectorAll('[data-period]').forEach(b=>b.onclick=()=>{
 $('share-score').onclick=share;
 $('collection').addEventListener('click',e=>{if(e.target===$('collection'))$('collection').hidden=true});$('ranking').addEventListener('click',e=>{if(e.target===$('ranking'))closeRanking()});
 window.addEventListener('pageshow',()=>{if(!document.hidden&&phase!=='paused'&&phase!=='start'&&sfx.ctx)sfx.resume()});
-document.addEventListener('visibilitychange',()=>{clearInput();if(document.hidden){if(phase==='playing'||phase==='opening')pauseGame();else sfx.suspend()}else if(sfx.ctx&&phase!=='paused'&&phase!=='start')sfx.resume();lastTime=performance.now();acc=0});
+document.addEventListener('visibilitychange',()=>{if(homeOrbAnimation){if(document.hidden)homeOrbAnimation.pause();else homeOrbAnimation.play();}clearInput();if(document.hidden){if(phase==='playing'||phase==='opening')pauseGame();else sfx.suspend()}else if(sfx.ctx&&phase!=='paused'&&phase!=='start')sfx.resume();lastTime=performance.now();acc=0});
 
 // Round elapsed time to the nearest physics tick. A few microseconds of
 // display-clock jitter shouldn't alternate a skipped frame and a double step.
@@ -1685,8 +1749,15 @@ function loop(now){
     networkFrame(now,dt);tickPurchaseImpacts(now);
     if(phase==='start')warmLaunchTextures();
     if(phase==='playing'||phase==='dying'||phase==='opening')draw(interpolatedPose(acc/STEP));
-    else if(phase==='start'&&!reducedMotion.matches){hopTime=(hopTime+dt)%HOP_MS;draw();}
-    else if(phase==='start'&&(!loop.lastHome||now-loop.lastHome>=(replays?.active.length||peers?.store.peers.size?33:250))){loop.lastHome=now;draw();}
+    else if(phase==='start'){
+      if(!homeOrbAnimation&&!reducedMotion.matches)hopTime=(hopTime+dt)%HOP_MS;
+      const composed=syncHomeOrb(),hasPeers=!!(replays?.active.length||peers?.store.peers.size||peerTracks.size);
+      // With a composited orb, a home scene with no ghosts is completely
+      // static. Only repaint the full canvas for a resize or ghost activity.
+      if(homeBackdropDirty||hasPeers||homeHadPeers||(!composed&&(!reducedMotion.matches||now-(loop.lastHome??0)>=250))){
+        loop.lastHome=now;draw();
+      }
+    }
   }
   requestAnimationFrame(loop);
 }
