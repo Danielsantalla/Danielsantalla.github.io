@@ -113,7 +113,7 @@ function device(search=''){
  for(const mode of ['smash','charged']){
    contact(mode,false);
    assert(r('G.rows[0].removed&&G.score===1&&G.frags.length>=6&&G.frags.length<=10'));
-   assert(r('G.shake===2&&G.impact===90&&ballScale().x===1.22&&G.trail.length>0'));
+   assert(r('G.shake===2*U&&G.impact===90&&ballScale().x===1.22&&G.trail.length>0'));
    r('G.rows.forEach(row=>{row.segments=[];row.spikes=[]});for(let i=0;i<6;i++)update();draw()');
    assert(r('G.trail.length<=14&&G.trail.length>0&&ballScale().x===.9&&ballScale().y===1.2'));
  }
@@ -133,6 +133,41 @@ function device(search=''){
    const stage=device('?mode=daily&course=v1&day='+day);
    assert(stage.test("G.rows.every(r=>!r.coins.length&&validateRow(r,(r.index+1)%7===0))"));
  }
+ // Replay contact order from the 30 Hz Pocket reference at 60 Hz. Only
+ // steer the floors. The game determines all impacts and camera positions.
+ const motion=device().test;
+ motion('start()');
+ const landings=[4,6,7,16,16,17,20,21,22,33,33,33];
+ const hits=[],breaks=[];
+ const keyframes=new Map([[20,303.5],[26,346.5],[33,384],[40,390],[43,385.5],
+   [44,362],[50,324],[64,374.5],[82,365.5],[90,315],[109,389.5],[110,386],
+   [112,389],[115,413.5],[117,396.5],[124,327.5],[172,381.5],[208,364.5],
+   [235,389],[237,385],[241,413],[243,403],[248,375],[261,350.5]]);
+ for(let tick=1;tick<=512;tick++){
+   const frame=(tick+37)/2;
+   motion(`for(const row of G.rows){
+     row.phase=0;row.spikes=[];row.coins=[];
+     const solid=row.index===${landings[hits.length]??-1}||row.index===15||row.index===27;
+     row.segments=[{x0:0,x1:solid?CX+20:CX-45,dangerous:row.index===4},
+                   {x0:CX+45,x1:shaftW,dangerous:false}];
+   }
+   update()`);
+   if(motion('G.impact===IMPACT_MS')){
+     if(motion('G.ballVy<0'))hits.push(frame);
+     else breaks.push(frame);
+   }
+   if(keyframes.has(frame)){
+     const y=motion('toScreen(G.ballY)*420/W+127.5');
+     assert(Math.abs(y-keyframes.get(frame))<2,'reference frame '+frame+' at '+y);
+   }
+   if(frame===109)assert(motion('!G.trail.length&&ballScale().y===1'));
+   if(frame===114)assert(motion('G.ballVy>2*physics.airBrakeClamp&&G.trail.length===14&&ballScale().y===1.2'));
+   if(frame===117)assert(motion('G.trail.length>0&&!fastFall()&&ballScale().y===.78'));
+   if(frame===125)assert(motion('!G.trail.length'));
+ }
+ assert.deepEqual(hits,[43,64,82,117,130.5,148.5,172,190,208,247.5,261,274.5]);
+ assert.deepEqual(breaks,[115,236.5]);
+ assert.equal(motion('G.score'),33);
  // Check both directions of the animated cover, including the loop boundary.
  const attr=()=>({setAttribute(k,v){this[k]=String(v)}});
  const floors=Array.from({length:4},attr),orb=attr(),fx=attr();
@@ -152,5 +187,5 @@ function device(search=''){
    if(i%800===0)assert(Math.abs(y+16*sy-ty)<.001);
    if(y+16*sy>=ty&&i%800>100&&y-16*sy<=ty+14)assert(Math.abs(tx+sign*170-x)+16*sx<59);
  }
- console.log('PASS · collision modes, effects, gallery loop, skins, controls, records, quota, ghosts, 90 daily starts');
+ console.log('PASS · reference motion, collision modes, effects, gallery loop, skins, controls, records, quota, ghosts, 90 daily starts');
 })().catch(e=>{console.error(e);process.exitCode=1});
