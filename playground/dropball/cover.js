@@ -23,8 +23,10 @@
     }
     const fall=(spacing+300)*t*t-300*t;
     const contact=ease((t-.965)/.035);
-    const squash=1-clamp(t*beat/90)+contact,stretch=clamp((t-.68)/.28)*(1-contact);
-    const sx=1+.22*squash-.1*stretch,sy=1-.22*squash+.2*stretch;
+    const ms=t*beat,release=ease((ms-22)/70),returning=ease((ms-92)/65),settle=ease((ms-157)/53);
+    const squash=1-release+contact,stretch=clamp((t-.68)/.28)*(1-contact);
+    const sx=1+.44*squash-.21*(release-returning)+.05*(returning-settle)-.1*stretch;
+    const sy=1-.35*squash+.29*(release-returning)-.04*(returning-settle)+.2*stretch;
     const y=floorY+fall-radius*sy;
     ball.setAttribute('transform','translate(300 '+y+') scale('+sx+' '+sy+')');
     impact.setAttribute('transform','translate(300 '+floorY+')');

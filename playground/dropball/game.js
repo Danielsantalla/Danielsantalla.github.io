@@ -5,7 +5,7 @@
 const $=id=>document.getElementById(id),canvas=$('canvas'),ctx=canvas.getContext('2d'),stage=$('stage'),frame=$('frame');
 // Fill the stage with the existing course width so saved ghost coordinates still wrap.
 const TAU=Math.PI*2,W=307.5,H=W*16/9,STEP=1000/60,shaftW=W,CX=W/2;
-const R=.025*W,rowH=.03*W,spacing=.16*W,IMPACT_MS=90;
+const R=.025*W,rowH=.03*W,spacing=.16*W,IMPACT_MS=90,REBOUND_MS=210;
 // Keep floor/ghost coordinates unchanged. The capture's 420 px playfield
 // contains 360.8 Pocket units. Scale motion, particles and line work together.
 const U=W/(440*.82),CAMERA_LINE=W*.5225,FIRST_ROW=240;
@@ -98,7 +98,7 @@ const labelBest=()=>fair?(target===null?'DAILY BEST '+fmt(dailyBest):'BEAT '+fmt
 const guideSeen=()=>read('dropball_coached_v1',false)||best>5;
 function snapshot(){
   return {seed:courseSeed,phase:phase==='start'||opening?'ready':phase==='dying'?'crashed':phase,
-    beltX:wrap(G.beltOffset,shaftW),ballY:G.ballY,power:Number(fastFall()),skin:prog.equippedSkin,
+    beltX:wrap(G.beltOffset,shaftW),ballY:G.ballY,power:Number(fastFall()),charge:G.charge,skin:prog.equippedSkin,
     score:G.score,cameraY:ceilingY(),H};
 }
 function networkFrame(now,dt){
@@ -122,32 +122,68 @@ function peerPositions(visible){
     if(!track){
       const lane=lanes.find(offset=>!taken.has(offset));
       taken.add(lane);
-      track={lane,depth:pos.y,y:toScreen(pos.y)};
+      track={lane,depth:pos.y,y:toScreen(pos.y),trail:[],frags:[],lastFloor:0};
       peerTracks.set(id,track);
     }
     // Retain downward progress when the local camera overtakes the remote run.
     const advance=Math.max(0,pos.y-track.depth);
     track.depth+=advance;
     track.y=Math.max(track.y+advance*.25,toScreen(pos.y));
-    return {peer,pos,x:CX+W*track.lane,y:track.y};
+    return {peer,pos,x:CX+W*track.lane,y:track.y,track};
   });
 }
-function drawPeers(){
-  if(!peers||!['start','opening','playing','dying'].includes(phase))return;
-  const now=performance.now(),g=snapshot();
-  const visible=combineVisiblePilots(peers.store.visible(g.cameraY,H,now,courseSeed),replays.visible(g,now));
-  for(const {peer,pos,x,y} of peerPositions(visible)){
-    if(y>H+40)continue;
-    ctx.save();ctx.translate(x,y);ctx.globalAlpha=(peer.launchAlpha??1)*.43;
-    if(peer.phase==='dead'){
-      const t=clamp((now-peer.fx.start)/550,0,1);ctx.globalAlpha*=1-t;
-      ctx.strokeStyle='#111';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,8+t*22,0,TAU);ctx.stroke();
-    }else{
-      ctx.fillStyle='#111';ctx.font='bold 10px sans-serif';ctx.textAlign='center';
-      ctx.fillText(peer.name,0,-14,62);
-      if(pos.a>.5)ctx.scale(.9,1.2);
-      drawSkinArt(ctx,skinById(peer.skin).id,R);
+// Each remote run owns its own particles and timers in projected screen space.
+function updatePeerBall(b,peer,pos,x,y,now){
+  const fx=peer.fx,age=fx?now-fx.start:Infinity;
+  const fatal=fx?.type==='death'&&age>=0;
+  const event=fx&&(fx.seq??fx.time);
+  const newHit=fx&&age>=0&&age<1200&&event!==b.event;
+  const bounceAge=pos.bounceAge??Infinity;
+  const floor=Math.max(0,Math.floor((pos.y-FIRST_ROW-rowH-R)/spacing)+1);
+  if(newHit||bounceAge<REBOUND_MS)b.lastFloor=floor;
+  const elapsed=Math.max(0,now-(b.runTime??now));
+  b.ballY=y;b.runTime=now;
+  // Older recordings carry a fast-fall flag but no charge meter.
+  b.charge=pos.charge??(pos.a>.5?5:clamp(floor-b.lastFloor,0,4));
+  b.smash=pos.a>.5&&b.charge!==5;
+  if((newHit&&age<STEP)||fatal){b.smash=false;b.charge=0;}
+  const fast=fastFall(b);
+  b.ballVy=fast?1:0;
+  b.squash=fast||fatal||age<bounceAge?0:Math.max(0,REBOUND_MS-bounceAge);
+  b.impact=b.squash?Math.max(0,IMPACT_MS-bounceAge):0;
+  if(fast){
+    ageTrail(b,elapsed);
+    if(now-(b.emittedAt??-Infinity)>=STEP-.1){
+      emitTrail(b,x,y);b.emittedAt=now;
     }
+  }else{b.trail.length=0;b.emittedAt=null;}
+  if(newHit){
+    b.event=event;b.damageFx={...makeImpactFx(x,y),t:0};
+    if(fatal){spawnSplash(b,x);b.fragTime=0;}
+  }
+  if(b.damageFx&&age>=0){
+    b.damageFx.t=age/1000;
+    if(age>=DAMAGE_DURATION*1000)b.damageFx=null;
+  }
+  b.invuln=!fatal&&age>=0?Math.max(0,1200-age):0;
+  b.hidden=fatal&&age>=120;
+  while(b.frags.length&&b.fragTime+STEP<=age){stepFragments(b);b.fragTime+=STEP;}
+  return fatal;
+}
+function drawPeers(now=performance.now()){
+  if(!peers||!['start','opening','playing','dying'].includes(phase))return;
+  const g=snapshot();
+  const visible=combineVisiblePilots(peers.store.visible(g.cameraY,H,now,courseSeed),replays.visible(g,now));
+  for(const {peer,pos,x,y,track} of peerPositions(visible)){
+    if(y>H+70)continue;
+    const fatal=updatePeerBall(track,peer,pos,x,y,now);
+    ctx.save();ctx.globalAlpha=(peer.launchAlpha??1)*.43;
+    if(!fatal){
+      ctx.fillStyle='#111';ctx.font='bold 10px sans-serif';ctx.textAlign='center';
+      ctx.fillText(peer.name,x,y-(fastFall(track)?60:22),62);
+    }
+    drawFragments(track,0);
+    drawBall(track,x,0,skinById(peer.skin).id,fatal);
     ctx.restore();
   }
 }
@@ -361,12 +397,11 @@ function drawLaunch(){
   const beat=opening?opening.from+opening.cycles*Math.min(1,ms/LAND_MS):hopTime/HOP_MS;
   const t=beat%1,landed=ms>=LAND_MS;
   const height=reducedMotion.matches||landed?0:4*t*(1-t)*(32-5*lift);
-  const squash=reducedMotion.matches?0:landed?Math.sin(Math.PI*clamp((ms-LAND_MS)/90,0,1)):
-    Math.max(0,1-t*HOP_MS/80,1-(1-t)*HOP_MS/32);
-  const radius=R+(1-lift)*2.6,sy=1-.23*squash;
+  const radius=R+(1-lift)*2.6;
+  const scale=reboundScale(landed?(ms-LAND_MS)*REBOUND_MS/(RELEASE_MS-LAND_MS):t*HOP_MS);
   drawGate(floor,ms);
-  ctx.save();ctx.translate(CX,floor-height-radius*sy);
-  ctx.scale(1+.23*squash,sy);
+  ctx.save();ctx.translate(CX,floor-height-radius*scale.y);
+  ctx.scale(scale.x,scale.y);
   drawSkinArt(ctx,prog.equippedSkin,radius);
   ctx.restore();
 }
@@ -459,12 +494,18 @@ function stopFastFall(){
   G.smash=false;G.charge=0;G.consecutive=0;G.trail.length=0;
 }
 function impact(){
-  G.squash=IMPACT_MS;G.impact=IMPACT_MS;
+  G.squash=REBOUND_MS;G.impact=IMPACT_MS;
 }
 function bounce(row,st){
   const wasFast=fastFall();
   stopFastFall();
   G.ballVy=st.bounceVel;impact();
+  // Sample the contact itself between the regular 10 Hz position updates.
+  if(peers){
+    const contact={...snapshot(),ballY:row.y-R,bounce:true};
+    peers.publish(contact,performance.now());
+    replays.capture(contact,0,true);
+  }
   sfx.bounce();if(wasFast)haptic('light');
   updateHud();
   return row.y-R;
@@ -501,10 +542,10 @@ function spawnFragmentsForRow(row){
       life:rand(380,450),maxLife:450,dangerous:p.dangerous});
   }
 }
-function spawnSplash(){
+function spawnSplash(b=G,x=CX){
   for(let i=0;i<10;i++){
     const a=rand(0,TAU),speed=rand(1.2,3)*U;
-    G.frags.push({x:CX+Math.cos(a)*4,y:G.ballY+Math.sin(a)*4,
+    b.frags.push({x:x+Math.cos(a)*4,y:b.ballY+Math.sin(a)*4,
       vx:Math.cos(a)*speed,vy:Math.sin(a)*speed-1.2*U,rot:rand(0,TAU),vr:rand(-.2,.2),
       w:rand(5,12)*U,h:rand(4,9)*U,life:450,maxLife:450,dangerous:i%3!==0});
   }
@@ -546,9 +587,21 @@ function hurt(reason,row){
   G.pointers.clear();keySet.clear();return true;
 }
 function hitsSpike(row,px){return row.spikes.some(s=>{for(const d of [-R*.65,0,R*.65]){const x=wrap(px+d,shaftW);if(x>=s.x0&&x<s.x1)return true}return false})}
+function stepFragments(b){
+  for(const f of b.frags){f.x+=f.vx;f.y+=f.vy;f.vy+=.15*U;f.rot+=f.vr;f.life-=STEP}
+  b.frags=b.frags.filter(f=>f.life>0);
+}
+function ageTrail(b,dt){
+  for(const t of b.trail)t.life-=dt;
+  b.trail=b.trail.filter(t=>t.life>0);
+}
+function emitTrail(b,x,y){
+  b.trail.push({x,y:y-R-8*U,life:b.charge===5?260:200});
+  if(b.charge===5)b.trail.push({x,y:y-R-20*U,life:260});
+  if(b.trail.length>14)b.trail.splice(0,b.trail.length-14);
+}
 function updateParticles(){
-for(const f of G.frags){f.x+=f.vx;f.y+=f.vy;f.vy+=.15*U;f.rot+=f.vr;f.life-=STEP}G.frags=G.frags.filter(f=>f.life>0);
-for(const t of G.trail)t.life-=STEP;G.trail=G.trail.filter(t=>t.life>0);
+stepFragments(G);ageTrail(G,STEP);
 for(const c of G.collecting){c.elapsed+=STEP;if(c.elapsed>=120&&c.elapsed-STEP<120&&phase==='playing')coinFly(CX,toScreen(G.ballY))}G.collecting=G.collecting.filter(c=>c.elapsed<120);
 G.shake=Math.max(0,G.shake-STEP*U*(phase==='playing'?.02:.015));G.impact=Math.max(0,G.impact-STEP)
 }
@@ -613,24 +666,24 @@ if(prev+R<=row.y&&next+R>=row.y){
 }}
 G.ballY=next;checkCoins(prev,next);for(const row of G.rows)if(!row.removed&&prev-R<=row.y+rowH&&G.ballY-R>row.y+rowH)breakRow(row,null);
 if(!stepCamera(st))return;
-if(fastFall()&&G.ballVy>0){
-  G.trail.push({x:CX,y:G.ballY-R-8*U,life:isOverdrive()?260:200});
-  if(isOverdrive())G.trail.push({x:CX,y:G.ballY-R-20*U,life:260});
-  if(G.trail.length>14)G.trail.splice(0,G.trail.length-14);
-}else if(G.trail.length)G.trail.shift();
+if(fastFall()&&G.ballVy>0)emitTrail(G,CX,G.ballY);
+else if(G.trail.length)G.trail.shift();
 G.rows=G.rows.filter(r=>r.y>ceilingY()-100);ensureRows()
 }
 function isOverdrive(){return G.charge===5}
-function fastFall(){return G.smash||isOverdrive()}
-function ballScale(){
-  if(G.squash>0){
-    const t=G.squash/IMPACT_MS;
-    return {x:1+.22*t,y:1-.22*t};
-  }
-  return fastFall()?{x:.9,y:1.2}:{x:1,y:1};
+function fastFall(b=G){return b.smash||b.charge===5}
+// Hold the contact pose for a frame, stretch on takeoff, then settle.
+function reboundScale(ms){
+  if(reducedMotion.matches||ms>=REBOUND_MS)return {x:1,y:1};
+  const release=smooth((ms-22)/70),returning=smooth((ms-92)/65),settle=smooth((ms-157)/(REBOUND_MS-157));
+  return {x:1+.44*(1-release)-.21*(release-returning)+.05*(returning-settle),
+          y:1-.35*(1-release)+.29*(release-returning)-.04*(returning-settle)};
 }
-function drawCharge(){
-  const remaining=G.charge;
+function ballScale(b=G){
+  if(b.squash>0)return reboundScale(REBOUND_MS-b.squash);
+  return fastFall(b)?{x:.9,y:1.2}:{x:1,y:1};
+}
+function drawCharge(remaining){
   const radius=R+7*U;
   ctx.lineWidth=2*U;
   for(let i=0;i<5;i++){
@@ -671,13 +724,13 @@ function makeImpactFx(x,y){
 function drawImpactBurst(ctx,fx,cameraY,progress,color,detailColor,dpr){
   const p=clamp(progress,0,1);
   if(p>=1)return;
-  const travel=easeOutCubic(p),fade=1-p,sy=fx.y-cameraY;
+  const alpha=ctx.globalAlpha,travel=easeOutCubic(p),fade=1-p,sy=fx.y-cameraY;
   ctx.save();
   const ringPattern=screenDitherPattern(ctx,dpr,detailColor);
-  if(ringPattern){ctx.save();ctx.strokeStyle=ringPattern;ctx.globalAlpha=.44*Math.pow(fade,1.4);ctx.lineWidth=2.2*(1-p*.45);ctx.beginPath();ctx.arc(fx.x-1.5,sy+2,9+travel*53,0,Math.PI*2);ctx.stroke();ctx.restore();}
+  if(ringPattern){ctx.save();ctx.strokeStyle=ringPattern;ctx.globalAlpha=alpha*.44*Math.pow(fade,1.4);ctx.lineWidth=2.2*(1-p*.45);ctx.beginPath();ctx.arc(fx.x-1.5,sy+2,9+travel*53,0,Math.PI*2);ctx.stroke();ctx.restore();}
   ctx.strokeStyle=color;
   ctx.lineWidth=1.55*(1-p*0.45);
-  ctx.globalAlpha=0.62*Math.pow(fade,1.4);
+  ctx.globalAlpha=alpha*0.62*Math.pow(fade,1.4);
   ctx.beginPath();
   ctx.arc(fx.x,sy,9+travel*53,0,Math.PI*2);
   ctx.stroke();
@@ -688,7 +741,7 @@ function drawImpactBurst(ctx,fx,cameraY,progress,color,detailColor,dpr){
     ctx.save();
     ctx.translate(fx.x+Math.cos(s.angle)*d,sy+Math.sin(s.angle)*d);
     ctx.rotate(s.rotation+s.spin*p);
-    ctx.globalAlpha=s.alpha*Math.pow(fade,1.1);
+    ctx.globalAlpha=alpha*s.alpha*Math.pow(fade,1.1);
     ctx.fillStyle=color;
     ctx.strokeStyle=detailColor;
     ctx.lineWidth=1.05;
@@ -717,24 +770,32 @@ function drawImpactBurst(ctx,fx,cameraY,progress,color,detailColor,dpr){
   }
 }
 
-function drawBall(){
-  const age=G.damageFx?.t??Infinity;
-  const fatal=phase==='dying';
-  if(G.damageFx&&!reducedMotion.matches){
-    drawImpactBurst(ctx,G.damageFx,ceilingY(),age/(fatal?IMPACT_DURATION:DAMAGE_RING_DURATION),
+function drawFragments(b,cameraY){
+  for(const f of b.frags){
+    ctx.save();ctx.globalAlpha*=clamp(f.life/100,0,1);ctx.translate(f.x,f.y-cameraY);ctx.rotate(f.rot);
+    ctx.fillStyle=f.yellow?'#FFCF27':f.dangerous?'#000':'#fff';
+    ctx.fillRect(-f.w/2,-f.h/2,f.w,f.h);ctx.strokeStyle='#000';ctx.lineWidth=(f.yellow?1:2)*U;
+    ctx.strokeRect(-f.w/2,-f.h/2,f.w,f.h);ctx.restore();
+  }
+}
+function drawBall(b=G,x=CX,cameraY=ceilingY(),skin=prog.equippedSkin,fatal=phase==='dying'){
+  const alpha=ctx.globalAlpha;
+  const age=b.damageFx?.t??Infinity;
+  if(b.damageFx&&!reducedMotion.matches){
+    drawImpactBurst(ctx,b.damageFx,cameraY,age/(fatal?IMPACT_DURATION:DAMAGE_RING_DURATION),
       fatal?'#111111':'#E03438',fatal?'#444444':'#C32B31',canvas.width/W);
   }
-  if(G.hidden)return;
+  if(b.hidden)return;
   ctx.save();
-  for(const t of G.trail){
-    ctx.globalAlpha=.7*clamp(t.life/260,0,1);ctx.fillStyle='#000';
-    ctx.fillRect(t.x-1.5*U,toScreen(t.y)-6*U,3*U,12*U);
+  for(const t of b.trail){
+    ctx.globalAlpha=alpha*.7*clamp(t.life/260,0,1);ctx.fillStyle='#000';
+    ctx.fillRect(t.x-1.5*U,t.y-cameraY-6*U,3*U,12*U);
   }
-  ctx.globalAlpha=1;
-  const scale=ballScale();
-  ctx.translate(CX,toScreen(G.ballY));
-  if(fastFall()&&G.ballVy>0){
-    const anim=(G.runTime/18)%16;
+  ctx.globalAlpha=alpha;
+  const scale=ballScale(b);
+  ctx.translate(x,b.ballY-cameraY);
+  if(fastFall(b)&&b.ballVy>0){
+    const anim=(b.runTime/18)%16;
     ctx.strokeStyle='#000';ctx.lineWidth=1.5*U;ctx.beginPath();
     for(let i=0;i<2;i++){
       const x=(i?1:-1)*(R+11*U),y=-R-(18+(i*7+anim)%16)*U;
@@ -742,28 +803,30 @@ function drawBall(){
     }
     ctx.stroke();
   }
-  if(G.impact>0){
-    ctx.globalAlpha=G.impact/IMPACT_MS;ctx.beginPath();
+  if(b.impact>0){
+    ctx.globalAlpha=alpha*b.impact/IMPACT_MS;ctx.beginPath();
     for(const x of [-12,0,12]){ctx.moveTo(x*U,R+4*U);ctx.lineTo(x*U,R+10*U);}
-    ctx.strokeStyle='#000';ctx.lineWidth=2*U;ctx.stroke();ctx.globalAlpha=1;
+    ctx.strokeStyle='#000';ctx.lineWidth=2*U;ctx.stroke();ctx.globalAlpha=alpha;
   }
-  if(G.invuln>0&&age>=.30)ctx.globalAlpha=reducedMotion.matches ? .65 : .75+.25*Math.cos(G.invuln*.022);
+  if(b.invuln>0&&age>=.30)ctx.globalAlpha*=reducedMotion.matches ? .65 : .75+.25*Math.cos(b.invuln*.022);
   ctx.save();
   const jiggle=damageJiggle(reducedMotion.matches||fatal?Infinity:age);
-  ctx.rotate(jiggle.rotation);ctx.translate(jiggle.x,jiggle.y);
+  // Pin the bottom of the deformed ball to the physical contact point.
+  if(b.squash>0)ctx.translate(0,R*(1-scale.y));
+  ctx.translate(b===G?jiggle.x:0,jiggle.y);ctx.rotate(jiggle.rotation);
   ctx.scale(scale.x*jiggle.sx,scale.y*jiggle.sy);
-  if(isOverdrive()){
+  if(b.charge===5){
     ctx.strokeStyle='#fff';ctx.lineWidth=3*U;ctx.beginPath();ctx.arc(0,0,R+4*U,0,TAU);ctx.stroke();
     ctx.strokeStyle='#000';ctx.lineWidth=1.5*U;ctx.beginPath();ctx.arc(0,0,R+6*U,0,TAU);ctx.stroke();
   }
-  drawSkinArt(ctx,prog.equippedSkin,R);
+  drawSkinArt(ctx,skin,R);
   if(!fatal&&age<.30){
     // Keep the selected skin legible under its red damage tint.
-    ctx.globalAlpha=.78;ctx.fillStyle='#E03438';
+    ctx.globalAlpha=alpha*.78;ctx.fillStyle='#E03438';
     ctx.beginPath();ctx.arc(0,0,R-.6,0,TAU);ctx.fill();
   }
   ctx.restore();
-  if(phase==='playing'||phase==='paused')drawCharge();
+  if(!fatal&&(b!==G||phase==='playing'||phase==='paused'))drawCharge(b.charge);
   ctx.restore();
 }
 function draw(){ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);ctx.save();const shakeX=G.shake?rand(-G.shake,G.shake):0,shakeY=G.shake?rand(-G.shake,G.shake):0;ctx.translate(shakeX,shakeY);const cy=ceilingY();
@@ -794,7 +857,7 @@ if(opening)ctx.restore();
 }
 if(opening){drawPeers();drawLaunch();ctx.restore();return}
 if(G.gateExit&&G.runTime<145)drawGate(START_Y+R-cy,RELEASE_MS+G.runTime);
-for(const f of G.frags){ctx.save();ctx.globalAlpha=clamp(f.life/100,0,1);ctx.translate(f.x,toScreen(f.y));ctx.rotate(f.rot);ctx.fillStyle=f.yellow?'#FFCF27':f.dangerous?'#000':'#fff';ctx.fillRect(-f.w/2,-f.h/2,f.w,f.h);ctx.strokeStyle='#000';ctx.lineWidth=(f.yellow?1:2)*U;ctx.strokeRect(-f.w/2,-f.h/2,f.w,f.h);ctx.restore()}
+drawFragments(G,cy);
 
 for(const c of G.collecting){const t=clamp(c.elapsed/120,0,1),delta=wrap(shaftW/2-c.shaftX+shaftW/2,shaftW)-shaftW/2,x=wrap(c.shaftX+delta*t,shaftW),y=toScreen(c.y+(G.ballY-c.y)*t);ctx.save();ctx.globalAlpha=1-t;ctx.fillStyle='#FFCF27';ctx.strokeStyle='#111';ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,5*(1-.3*t),0,TAU);ctx.fill();ctx.stroke();ctx.restore()}
 ctx.restore();drawPeers();ctx.save();ctx.translate(shakeX,shakeY);drawBall();

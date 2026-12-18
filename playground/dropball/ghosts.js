@@ -42,7 +42,7 @@ function ghostPacket(p){
  if(!['idle','fly','dead','leave'].includes(p.phase)||!['none','hit','death'].includes(p.fx))return null;
  if(![p.x,p.y,p.a,p.score].every(Number.isFinite)||p.x<0||p.x>375||p.y<0||p.y>1e8||p.a<0||p.a>8||!Number.isSafeInteger(p.score)||p.score<0||p.score>1e7||typeof p.skin!=='string'||p.skin.length>24)return null;
  if(!DROPBALL_REPLAY_SEEDS.includes(p.seed))return null;
- return {v:1,seed:p.seed,id:p.id,pilot_id:validReplayPilotId(p.pilot_id)?p.pilot_id.toLowerCase():null,seq:p.seq,run:p.run,phase:p.phase,fx:p.fx,x:p.x,y:p.y,a:p.a,skin:p.skin,score:p.score,name:cleanPilotName(p.name)};
+ return {v:1,seed:p.seed,id:p.id,pilot_id:validReplayPilotId(p.pilot_id)?p.pilot_id.toLowerCase():null,seq:p.seq,run:p.run,phase:p.phase,fx:p.fx,x:p.x,y:p.y,a:p.a,charge:Number.isInteger(p.charge)&&p.charge>=0&&p.charge<=5?p.charge:undefined,bounce:p.bounce===true,skin:p.skin,score:p.score,name:cleanPilotName(p.name)};
 }
 class GhostPeers{
  constructor(id,pilotId=null){this.id=id;this.pilotId=pilotId;this.peers=new Map();}
@@ -54,17 +54,22 @@ class GhostPeers{
   const reset=!peer||peer.run!==p.run||peer.phase==='idle'||now-peer.last>900;
   if(reset){peer={id:p.id,run:p.run,samples:[],last:now,seq:-1,phase:p.phase,fx:null};this.peers.set(p.id,peer);}
   peer.seed=p.seed;peer.pilot_id=p.pilot_id;peer.seq=p.seq;peer.last=now;peer.phase=p.phase;peer.skin=p.skin;peer.score=p.score;peer.name=p.name;
-  peer.samples.push({x:p.x,y:p.y,a:p.a,t:now});if(peer.samples.length>8)peer.samples.shift();
-  if(p.fx!=='none')peer.fx={type:p.fx,x:p.x,y:p.y,start:now,seq:p.seq};
+  const last=peer.samples.at(-1),prev=peer.samples.at(-2);
+  // Legacy clients have no contact flag. Recover their peak before projection.
+  if(last&&prev&&last.y>prev.y&&last.y>p.y&&!last.fx)last.bounceAt=last.t;
+  peer.samples.push({x:p.x,y:p.y,a:p.a,charge:p.charge,t:now,fx:p.fx!=='none',
+    bounceAt:p.bounce?now:last?.bounceAt});if(peer.samples.length>8)peer.samples.shift();
+  if(p.fx!=='none')peer.fx={type:p.fx,x:p.x,y:p.y,start:now+GHOST_DELAY,seq:p.seq};
   return true;
  }
  prune(now){for(const [id,p] of this.peers)if(now-p.last>GHOST_TTL)this.peers.delete(id);}
  sample(peer,now){
   const q=peer.samples;if(!q.length)return null;
-  const t=now-GHOST_DELAY;let a=q[0],b=q[0];for(let i=1;i<q.length;i++){b=q[i];if(b.t>=t)break;a=b;}
+  const t=now-GHOST_DELAY;let a=q[0],b=q[0];for(let i=1;i<q.length;i++){b=q[i];if(b.t>t)break;a=b;}
   if(t>=q[q.length-1].t)a=b=q[q.length-1];
   const f=a===b?0:ghostClamp((t-a.t)/Math.max(1,b.t-a.t),0,1);
-  return {x:beltMix(a.x,b.x,f),y:a.y+(b.y-a.y)*f,a:a.a+(b.a-a.a)*f};
+  return {x:beltMix(a.x,b.x,f),y:a.y+(b.y-a.y)*f,a:a.a,charge:a.charge,
+    bounceAge:a.bounceAt==null||a.bounceAt>t?undefined:t-a.bounceAt};
  }
  visible(cameraY,height,now,seed){
   this.prune(now);const list=[];
@@ -107,7 +112,7 @@ class DropballGhostWorld{
  nextRun(){this.run++;this.lastSend=-Infinity;}
  publish(g,now,fx='none',forcedPhase){
   const phase=forcedPhase||(['playing','starting'].includes(g.phase)?'fly':g.phase==='crashed'?'dead':'idle');
-  const packet={v:1,seed:g.seed,id:this.id,pilot_id:this.pilotId,seq:++this.seq,run:this.run,phase,fx,x:ghostClamp(g.beltX,0,375),y:ghostClamp(g.ballY,0,1e8),a:g.power,skin:g.skin||'classic',score:g.score,name:this.name||'Player'};
+  const packet={v:1,seed:g.seed,id:this.id,pilot_id:this.pilotId,seq:++this.seq,run:this.run,phase,fx,x:ghostClamp(g.beltX,0,375),y:ghostClamp(g.ballY,0,1e8),a:g.power,charge:g.charge,bounce:g.bounce===true,skin:g.skin||'classic',score:g.score,name:this.name||'Player'};
   this.lastPacket=packet;this.lastSend=now;
   if(this.local){try{this.local.postMessage(packet);}catch{}}
   if(this.connected&&this.ws?.bufferedAmount<16000)this.wire('realtime:'+this.config.topic,'broadcast',{type:'broadcast',event:'pilot',payload:packet},this.joinRef);
@@ -234,10 +239,12 @@ class DropballReplayWorld{
    if(!this.isOther(a.r))continue;
    const t=this.ambientClock-a.delay,fs=a.r.frames,end=fs.at(-1)[0];if(t<0||t>end+550)continue;
    while(a.index+1<fs.length&&fs[a.index+1][0]<=t){
-    a.index++;const f=fs[a.index];if(f[4]){a.fx={type:f[4]===2?'death':'hit',x:f[1],y:f[2],time:f[0]};}
+    a.index++;const f=fs[a.index];
+    if(!f[4]&&f[2]>fs[a.index-1][2]&&f[2]>fs[a.index+1]?.[2])a.bounceAt=f[0];
+    if(f[4]){a.fx={type:f[4]===2?'death':'hit',x:f[1],y:f[2],time:f[0]};}
    }
    const p=fs[a.index],q=fs[Math.min(a.index+1,fs.length-1)],k=p===q?0:ghostClamp((t-p[0])/(q[0]-p[0]),0,1);
-   const pos={x:beltMix(p[1],q[1],k),y:p[2]+(q[2]-p[2])*k,a:p[3]+(q[3]-p[3])*k};
+   const pos={x:beltMix(p[1],q[1],k),y:p[2]+(q[2]-p[2])*k,a:p[3],bounceAge:a.bounceAt==null?undefined:t-a.bounceAt};
    if(pos.y<g.cameraY-70||pos.y>g.cameraY+g.H+70)continue;
    const fx=a.fx?{...a.fx,start:now-(t-a.fx.time)}:null;
    result.push({pos,peer:{id:a.r.id,pilot_id:a.r.pilot_id,phase:t>=end?'dead':'fly',skin:a.r.skin,name:a.r.pilot_name,last:now,fx,replay:true,launchAlpha:ghostClamp(t/220,0,1)}});

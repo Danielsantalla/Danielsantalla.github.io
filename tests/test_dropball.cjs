@@ -119,7 +119,7 @@ function device(search=''){
  assert.equal(r('replays.active.length'),1);
  assert.equal(r('combineVisiblePilots(replays.visible(snapshot(),0),replays.visible(snapshot(),0)).length'),1);
  assert(Math.abs(r('beltMix(307,1,.5)')-307.75)<.001);
- r('start();prog.fastFallUnlocked=true;keySet.add(" ");update();draw()');
+ r('start();reducedMotion.matches=false;prog.fastFallUnlocked=true;keySet.add(" ");update();draw()');
  assert(r('G.smash'));r('clearInput()');
  // Force a collision in one physics step without mocking collision handling.
  const contact=(mode,black,setup='')=>{
@@ -137,7 +137,8 @@ function device(search=''){
      assert(r("phase==='playing'&&!G.rows[0].removed&&G.score===0&&G.ballVy<0"));
      assert.equal(r('G.livesLeft'),lives);
      assert(r('!G.smash&&!isOverdrive()&&!G.charge&&!G.consecutive&&!G.damageFx&&!G.trail.length'));
-     assert(r('ballScale().x===1.22&&ballScale().y===.78&&G.impact===90'));
+     assert(r('ballScale().x===1.44&&ballScale().y===.65&&G.impact===90'));
+     assert(r('peers.lastPacket.bounce&&peers.lastPacket.y===240-R&&!peers.lastPacket.charge'));
      if(mode==='smash'){
        r('update()');assert(r('G.ballVy<0&&!G.smash'));
        r('keySet.clear();update();keySet.add(" ");update()');assert(r('G.smash'));
@@ -148,8 +149,10 @@ function device(search=''){
  assert(r('G.ballVy<0&&!isOverdrive()&&!G.rows[0].removed'));
  contact('charged',false,'G.rows[0].segments=[{x0:0,x1:CX+2,dangerous:false},{x0:CX+2,x1:shaftW,dangerous:true}];');
  assert(r('G.ballVy<0&&!isOverdrive()&&!G.rows[0].removed'));
- contact('normal',false);assert(r('G.ballVy<0&&!G.charge&&!G.shake&&G.squash===90'));
- r('for(let i=0;i<6;i++)update()');assert(r('!G.impact&&!G.squash&&ballScale().x===1&&ballScale().y===1'));
+ contact('normal',false);assert(r('G.ballVy<0&&!G.charge&&!G.shake&&G.squash===REBOUND_MS'));
+ r('for(let i=0;i<6;i++)update()');assert(r('!G.impact&&ballScale().x<.82&&ballScale().y>1.25'));
+ r('for(let i=0;i<3;i++)update()');assert(r('ballScale().x>1&&ballScale().y<1'));
+ r('for(let i=0;i<4;i++)update()');assert(r('!G.impact&&!G.squash&&ballScale().x===1&&ballScale().y===1'));
  for(const mode of ['smash','charged']){
    contact(mode,false);
    assert(r('G.rows[0].removed&&G.score===1&&G.frags.length>=6&&G.frags.length<=10'));
@@ -177,6 +180,41 @@ function device(search=''){
    const previous=firstPeers.find(a=>a.peer.id===peer.id);
    assert(x===previous.x&&x!==r('CX')&&y>=previous.y);
  }
+ // Live packets and existing five-field replays share the same visual timeline.
+ const view=device().test;
+ view('start();reducedMotion.matches=false;G.cameraY=CAMERA_LINE;replays.active=[]');
+ const send=(t,packet)=>view('peers.store.receive({...'+JSON.stringify({
+    v:1,run:1,id:'remote-01',seq:t,phase:'fly',fx:'none',x:100,y:210,a:0,
+    name:'Bo',skin:'classic',score:0,...packet
+ })+',seed:courseSeed},'+t+')');
+ const show=t=>view('drawPeers('+t+'+GHOST_DELAY);peerTracks.get("remote-01:1")');
+ send(100,{a:1,charge:5});send(200,{y:230,bounce:true,charge:0});send(300,{y:195});
+ const peer=show(110);
+ assert(peer.trail.length&&peer.charge===5);
+ assert(show(199).trail.length);
+ assert.equal(show(200).squash,210);
+ assert(!peer.trail.length&&peer.impact===90);
+ assert(show(292).squash===118&&view('ballScale(peerTracks.get("remote-01:1")).y===1.29'));
+ assert(!show(420).squash);
+ send(500,{y:260,fx:'hit'});
+ assert(!show(499).damageFx);
+ assert(show(500).damageFx.shapes.length===8&&peer.invuln===1200);
+ assert(show(600).damageFx.t===.1&&!peer.frags.length);
+ send(800,{y:300,phase:'dead',fx:'death'});
+ assert(!show(799).frags.length);
+ assert(show(800).frags.length===10&&!peer.hidden&&!peer.invuln);
+ const burst=peer.damageFx;
+ assert(show(905).damageFx===burst&&peer.frags.length===10&&!peer.hidden&&peer.frags[0].life<400);
+ assert(show(921).hidden&&peer.frags.length>0);
+ assert(!show(1300).frags.length&&peer.hidden);
+ assert(!show(1501));
+ assert(view('!G.damageFx&&!G.frags.length&&!G.shake&&ctx.globalAlpha===1'));
+ const frames=[[0,0,110,0,0],[100,0,220,0,0],[200,0,180,0,0],[300,0,210,1,0],[400,0,275,0,2]];
+ view('replays.active=[{index:0,delay:0,r:{id:"recorded",pilot_id:"11111111-1111-4111-8111-111111111111",pilot_name:"Test",skin:"classic",frames:'+JSON.stringify(frames)+'}}]');
+ const play=t=>view('replays.ambientClock='+t+';drawPeers('+t+');peerTracks.get("recorded:replay")');
+ assert(play(100).squash===210&&play(192).squash===118);
+ assert(play(320).trail.length>0&&play(400).frags.length===10);
+ assert(play(530).hidden&&!play(900).frags.length&&!play(960));
  r('prog.extraLifeLevel=1;reducedMotion.matches=false');
  contact('smash',false,'G.ballY-=12;G.rows[0].spikes=[{x0:CX-10,x1:CX+10,count:2}];G.charge=4');
  assert(r('G.livesLeft===0&&!fastFall()&&!G.trail.length&&G.charge===0&&G.smashLockout'));
@@ -249,7 +287,7 @@ function device(search=''){
  // Black stops replace expired charge in the rest of the course. With no
  // mid-air braking, the first and second long drops land 1 and 4 frames earlier.
  const motion=device().test;
- motion('start()');
+ motion('start();reducedMotion.matches=false');
  const landings=[4,6,7,16,16,17,20,21,22,33,33,33];
  const hits=[],breaks=[];
  const keyframes=new Map([[20,303.5],[26,346.5],[33,384],[40,390],[43,385.5],
@@ -274,7 +312,7 @@ function device(search=''){
    }
    if(frame===109)assert(motion('!G.trail.length&&ballScale().y===1'));
    if(frame===114)assert(motion('G.ballVy>2*physics.airBrakeClamp&&G.trail.length===14&&ballScale().y===1.2'));
-   if(frame===116)assert(motion('!G.trail.length&&!fastFall()&&ballScale().y===.78'));
+   if(frame===116)assert(motion('!G.trail.length&&!fastFall()&&ballScale().y===.65'));
    if(frame===125)assert(motion('!G.trail.length'));
  }
  assert.deepEqual(hits,[43,64,82,116,129.5,147.5,171,189,207,243,256.5,270]);
@@ -296,7 +334,8 @@ function device(search=''){
    if(i)assert(Math.abs(prevY-y)<5);
    prevY=y;
    const [tx,ty,sign]=pos(floors[1]);
-   if(i%800===0)assert(Math.abs(y+16*sy-ty)<.001);
+   if(i%800===0)assert(Math.abs(y+16*sy-ty)<.001&&sx>1.4&&sy<.7);
+   if(i%800===92)assert(sx<.8&&sy>1.28);
    if(y+16*sy>=ty&&i%800>100&&y-16*sy<=ty+14)assert(Math.abs(tx+sign*170-x)+16*sx<59);
  }
  console.log('PASS · home, launch, reference motion, collision modes, effects, gallery loop, skins, controls, records, quota, ghosts, 90 daily starts');
