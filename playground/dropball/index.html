@@ -10,7 +10,7 @@
 <link rel="canonical" href="https://danielsantalla.com/playground/dropball/">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./style.css?v=10">
+<link rel="stylesheet" href="./style.css?v=11">
 <meta property="og:title" content="Dropball · How far can you fall?">
 <meta property="og:description" content="Slide the platforms and dodge the spikes. Play the daily challenge or chase a new best.">
 <meta property="og:image" content="https://danielsantalla.com/playground/dropball/social.png">
@@ -24,6 +24,8 @@
 <div id="stage">
 <canvas id="canvas" aria-label="Drag the platforms to guide the falling ball">
 </canvas>
+<canvas id="launch-gate-left" aria-hidden="true" hidden></canvas>
+<canvas id="launch-gate-right" aria-hidden="true" hidden></canvas>
 <canvas id="home-orb" aria-hidden="true" hidden></canvas>
 <div id="hud">
 <div class="hud-row">
@@ -251,7 +253,7 @@
 </script>
 <script src="./approved-skins.js?v=1" defer>
 </script>
-<script src="./game.js?v=22" defer>
+<script src="./game.js?v=23" defer>
 </script>
 </body>
 </html>

@@ -703,8 +703,8 @@ const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const HOP_MS=560,LAND_MS=550,SPLIT_MS=LAND_MS+45,RELEASE_MS=650;
 const FLOOR_Y=199,RELEASE_Y=START_Y-START_CAMERA+CAMERA_LINE+R;
 let hopTime=HOP_MS*.30,opening=null;
-const homeOrb=$('home-orb');
-let homeOrbAnimation=null,homeOrbArt='',homeBackdropDirty=true,homeHadPeers=false;
+const homeOrb=$('home-orb'),launchGateHalves=[$('launch-gate-left'),$('launch-gate-right')];
+let homeOrbAnimation=null,homeOrbArt='',homeBackdropDirty=true,homeHadPeers=false,launchGateArt='',openingVisuals=null;
 const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
 function floorShift(index,ms){
   // Alternating entrances with a short settle just beyond the resting position.
@@ -714,19 +714,38 @@ function floorShift(index,ms){
 function gateGap(ms){
   return (CX+3)*smooth((ms-SPLIT_MS)/200);
 }
+function paintGateHalf(c){
+  c.fillStyle='#111';c.fillRect(0,0,49,7);
+  c.fillStyle='#fff';c.fillRect(0,1.6,47.4,3.8);
+  c.strokeStyle='#111';c.lineWidth=1.2;c.beginPath();
+  for(let x=2;x<46;x+=5){c.moveTo(x,5.5);c.lineTo(x+3,2.5)}
+  c.stroke();
+}
 function drawGate(y,ms){
   const gap=gateGap(ms);
   if(gap>=CX)return;
   ctx.save();ctx.translate(CX,y);
   for(const sign of [-1,1]){
     ctx.save();ctx.scale(sign,1);ctx.translate(gap,0);
-    ctx.fillStyle='#111';ctx.fillRect(0,0,49,7);
-    ctx.fillStyle='#fff';ctx.fillRect(0,1.6,47.4,3.8);
-    ctx.strokeStyle='#111';ctx.lineWidth=1.2;ctx.beginPath();
-    for(let x=2;x<46;x+=5){ctx.moveTo(x,5.5);ctx.lineTo(x+3,2.5)}
-    ctx.stroke();ctx.restore();
+    paintGateHalf(ctx);ctx.restore();
   }
   ctx.restore();
+}
+function prepareLaunchGateArt(){
+  if(launchGateHalves.some(e=>!e?.animate||!e.getContext))return false;
+  const stageScale=318.975/W,sx=canvas.width/W,sy=canvas.height/H;
+  const width=Math.max(1,Math.ceil(49*sx)),height=Math.max(1,Math.ceil(7*sy)),key=width+':'+height;
+  if(launchGateArt===key)return true;
+  for(let i=0;i<2;i++){
+    const e=launchGateHalves[i];
+    e.width=width;e.height=height;
+    e.style.width=49*stageScale+'px';e.style.height=7*stageScale+'px';
+    e.style.left=(CX-(i===0?49:0))*stageScale+'px';e.style.top=FLOOR_Y*stageScale+'px';
+    const c=e.getContext('2d');if(!c)return false;
+    c.setTransform((i===0?-1:1)*width/49,0,0,height/7,i===0?width:0,0);
+    paintGateHalf(c);
+  }
+  launchGateArt=key;return true;
 }
 // A continuous contact pose across the loop boundary. The short grounded
 // interval gives the squash a readable impact without snapping to a new pose.
@@ -753,13 +772,8 @@ function stopHomeOrb(){
   }
   if(homeOrb)homeOrb.hidden=true;
 }
-function syncHomeOrb(){
-  // A tiny, pre-rendered skin moves in the compositor, independent of the
-  // canvas game loop (and main-thread network/rendering work).
-  if(phase!=='start'||reducedMotion.matches||!homeOrb?.animate||!homeOrb.getContext){
-    if(homeOrbAnimation)stopHomeOrb();
-    return false;
-  }
+function prepareHomeOrbArt(){
+  if(!homeOrb?.animate||!homeOrb.getContext)return false;
   const radius=R+2.6,pad=3,diameter=2*(radius+pad),stageScale=318.975/W;
   const pixels=Math.max(1,Math.ceil(diameter*canvas.width/W));
   const key=prog.equippedSkin+':'+pixels;
@@ -775,6 +789,18 @@ function syncHomeOrb(){
     drawSkinArt(art,prog.equippedSkin,radius);
     homeOrbArt=key;
   }
+  return true;
+}
+function syncHomeOrb(){
+  // A tiny, pre-rendered skin moves in the compositor, independent of the
+  // canvas game loop (and main-thread network/rendering work).
+  if(phase!=='start'||reducedMotion.matches||!prepareHomeOrbArt()){
+    if(homeOrbAnimation)stopHomeOrb();
+    return false;
+  }
+  const radius=R+2.6,stageScale=318.975/W;
+  // Cache the two platform sprites while the user is still on the menu.
+  prepareLaunchGateArt();
   if(!homeOrbAnimation){
     try{
       // Sample the same continuous motion curve at sub-display-frame
@@ -791,6 +817,50 @@ function syncHomeOrb(){
   if(homeOrb.hidden)homeOrb.hidden=false;
   return true;
 }
+// The ball and both halves of its platform share a single native animation
+// clock. The exact same launch curve is used by the canvas fallback.
+function launchTransforms(ms){
+  const p=launchPose(ms),stageScale=318.975/W,radius=R+2.6;
+  const y=(p.floor-p.height-p.radius*p.scale.y-(FLOOR_Y-radius))*stageScale;
+  const scaleX=p.scale.x*p.radius/radius,scaleY=p.scale.y*p.radius/radius;
+  return {orb:'translate3d(0,'+y+'px,0) scale('+scaleX+','+scaleY+')',
+    gateY:(p.floor-FLOOR_Y)*stageScale,gateX:gateGap(ms)*stageScale};
+}
+function startOpeningVisuals(){
+  if(reducedMotion.matches||!prepareHomeOrbArt()||!prepareLaunchGateArt())return;
+  const animations=[];
+  try{
+    const times=[...new Set([0,90,LAND_MS,SPLIT_MS,RELEASE_MS,
+      ...Array.from({length:163},(_,i)=>i*RELEASE_MS/162)])].sort((a,b)=>a-b);
+    const poses=times.map(ms=>({offset:ms/RELEASE_MS,...launchTransforms(ms)}));
+    const options={duration:RELEASE_MS,easing:'linear',fill:'both'};
+    animations.push(homeOrb.animate(poses.map(p=>({offset:p.offset,transform:p.orb})),options));
+    for(let i=0;i<2;i++){
+      const sign=i===0?-1:1;
+      animations.push(launchGateHalves[i].animate(poses.map(p=>({offset:p.offset,
+        transform:'translate3d('+sign*p.gateX+'px,'+p.gateY+'px,0)'})),options));
+    }
+    const now=document.timeline?.currentTime;
+    if(Number.isFinite(now))for(const a of animations)a.startTime=now;
+    openingVisuals={clock:animations[0],animations};
+    homeOrb.hidden=false;for(const e of launchGateHalves)e.hidden=false;
+  }catch{
+    for(const a of animations)a.cancel();
+    homeOrb.hidden=true;for(const e of launchGateHalves)e.hidden=true;
+    openingVisuals=null;
+  }
+}
+function stopOpeningVisuals(){
+  if(!openingVisuals)return;
+  for(const a of openingVisuals.animations)a.cancel();
+  openingVisuals=null;homeOrb.hidden=true;for(const e of launchGateHalves)e.hidden=true;
+}
+function pauseOpeningVisuals(){
+  if(!openingVisuals)return;
+  const t=openingVisuals.clock.currentTime;
+  for(const a of openingVisuals.animations){a.pause();if(Number.isFinite(t))a.currentTime=t;}
+}
+function resumeOpeningVisuals(){if(openingVisuals)for(const a of openingVisuals.animations)a.play();}
 function drawLaunch(ms=opening?.ms??0){
   // Finish from the exact same position and deformation as the menu sprite.
   const {floor,radius,height,scale}=launchPose(ms);
@@ -800,9 +870,10 @@ function drawLaunch(ms=opening?.ms??0){
   drawSkinArt(ctx,prog.equippedSkin,radius);
   ctx.restore();
 }
-function updateOpening(){
+function updateOpening(){advanceOpeningTo(opening.ms+STEP);}
+function advanceOpeningTo(ms){
   const prev=opening.ms;
-  opening.ms=Math.min(RELEASE_MS,prev+STEP);
+  opening.ms=clamp(ms,prev,RELEASE_MS);
   const count=opening.soundCount;
   for(let i=0;i<count;i++){
     const at=24+i*39+215;
@@ -813,6 +884,7 @@ function updateOpening(){
     sfx.tone(480,.11,'sine',.13,155);haptic('light');
   }
   if(opening.ms>=RELEASE_MS){
+    stopOpeningVisuals();
     opening=null;
     G.gateExit=true;
     beginRun();
@@ -851,7 +923,8 @@ function start(){
   const from=hopTime/HOP_MS;
   opening={ms:0,from,cycles:(from<.38?1:2)-from,soundCount:G.rows.filter(row=>row.y-ceilingY()<=H+35).length};
   $('intro').classList.add('fading');
-  draw(); // hand off from the compositor to the canvas without a blank frame
+  startOpeningVisuals(); // keep both the platform and ball on the compositor
+  draw(); // clear the menu platform without leaving a duplicate frame
 }
 function beginRun(){
   phase='playing';
@@ -1383,7 +1456,7 @@ if(phase==='start'){
   ctx.restore();return;
 }
 if(opening){
-  drawLaunchFloors(ms,cy,belt);drawPeers();drawLaunch(ms);ctx.restore();return;
+  drawLaunchFloors(ms,cy,belt);drawPeers();if(!openingVisuals)drawLaunch(ms);ctx.restore();return;
 }
 for(const row of G.rows){if(row.removed)continue;const sy=row.y-cy;if(sy<-30||sy>H+35)continue;
 const off=rowOffset(row,belt);drawFloor(row,off,sy,shakeX,shakeY);
@@ -1777,7 +1850,7 @@ function scoreCard(result){
  x.font='32px sans-serif';x.fillText('danielsantalla.com/playground/dropball/',540,996);
  c.toBlob(blob=>{if(blob&&typeof File==='function')result.card=new File([blob],'dropball.png',{type:'image/png'});});
 }
-function resize(){const sc=(frame.getBoundingClientRect().width||318.975)/318.975;stage.style.transform='scale('+sc+')';const touch=matchMedia('(pointer:coarse)').matches;const d=Math.min(devicePixelRatio||1,touch?1.75:2,900/Math.max(1,frame.clientWidth)),bw=Math.max(1,Math.round(frame.clientWidth*d)),bh=Math.max(1,Math.round(frame.clientHeight*d));if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh;homeBackdropDirty=true}}
+function resize(){const sc=(frame.getBoundingClientRect().width||318.975)/318.975;stage.style.transform='scale('+sc+')';const touch=matchMedia('(pointer:coarse)').matches;const d=Math.min(devicePixelRatio||1,touch?1.75:2,900/Math.max(1,frame.clientWidth)),bw=Math.max(1,Math.round(frame.clientWidth*d)),bh=Math.max(1,Math.round(frame.clientHeight*d));if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh;homeBackdropDirty=true;if(openingVisuals){prepareHomeOrbArt();prepareLaunchGateArt();}}}
 function pointX(e){return (e.clientX-canvas.getBoundingClientRect().left)/canvas.getBoundingClientRect().width*W}
 function activateSmash(){
   if(smashEnabled()&&!G.smashLockout)G.smash=true;
@@ -1804,8 +1877,8 @@ canvas.addEventListener('pointermove',e=>{const p=G.pointers.get(e.pointerId);if
 function release(e){G.pointers.delete(e.pointerId);if(G.steerPointer===e.pointerId)G.steerPointer=G.pointers.keys().next().value??null}for(const t of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(t,release);
 window.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','a','d',' '].includes(e.key))return;if(!$('pilot-form').hidden||$('about-game').open)return;if(e.target instanceof HTMLButtonElement&&e.key===' '&&phase!=='playing')return;if(!$('collection').hidden||!$('ranking').hidden)return;if(phase==='start')start();if(phase==='playing'||phase==='opening'){e.preventDefault();keySet.add(e.key);if(e.key===' ')activateSmash()}});
 function clearInput(){keySet.clear();G.pointers.clear();G.steerPointer=null;G.smashLockout=false}
-function pauseGame(){clearInput();if(phase!=='playing'&&phase!=='opening')return;phase='paused';$('pause').hidden=false;sfx.suspend();acc=0}
-function resumeGame(){if(phase!=='paused'||document.hidden)return;clearInput();phase=opening?'opening':'playing';$('pause').hidden=true;lastTime=performance.now();acc=STEP/2;sfx.unlock()}
+function pauseGame(){clearInput();if(phase!=='playing'&&phase!=='opening')return;pauseOpeningVisuals();phase='paused';$('pause').hidden=false;sfx.suspend();acc=0}
+function resumeGame(){if(phase!=='paused'||document.hidden)return;clearInput();phase=opening?'opening':'playing';resumeOpeningVisuals();$('pause').hidden=true;lastTime=performance.now();acc=STEP/2;sfx.unlock()}
 window.addEventListener('keyup',e=>keySet.delete(e.key));window.addEventListener('blur',pauseGame);window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.repeat){if(!$('pilot-form').hidden)$('pilot-form').hidden=true;else if(!$('ranking').hidden)closeRanking();else if(!$('collection').hidden)$('collection').hidden=true;else if(phase==='playing'||phase==='opening')pauseGame();else if(phase==='paused')resumeGame()}});$('pause').onclick=resumeGame;
 $('start').onclick=launchFromClick;$('retry').onclick=returnHome;$('ready-collection').onclick=openCollection;$('collection-button').onclick=openCollection;$('close-collection').onclick=()=>$('collection').hidden=true;
 for(const id of ['ready-ranking','over-ranking','result-rank'])$(id).onclick=()=>{
@@ -1831,7 +1904,7 @@ function captureRenderPose(){
 function interpolatedPose(fraction){
   // Launch has no physics to extrapolate: sample its easing at the actual
   // presentation time, even at 90/120 Hz, instead of repeating 60 Hz poses.
-  if(phase==='opening'&&opening)return {openingMs:Math.min(RELEASE_MS,opening.ms+clamp(fraction,0,1)*STEP)};
+  if(phase==='opening'&&opening)return {openingMs:openingVisuals?opening.ms:Math.min(RELEASE_MS,opening.ms+clamp(fraction,0,1)*STEP)};
   if(!renderPrevious||renderPrevious.game!==G||renderPrevious.phase!=='playing'||phase!=='playing')return null;
   const a=clamp(fraction,0,1),p=renderPrevious;
   return {ballY:G.squash===REBOUND_MS?G.ballY:p.ballY+(G.ballY-p.ballY)*a,
@@ -1841,7 +1914,13 @@ function interpolatedPose(fraction){
 function loop(now){
   sfx.pump(now);
   const dt=Math.max(0,Math.min(120,now-lastTime));lastTime=now;
-  if(!document.hidden&&(phase==='playing'||phase==='dying'||phase==='opening')){
+  if(!document.hidden&&phase==='opening'&&openingVisuals){
+    // Gate, ball, obstacle entrance, sound cues and physics handoff all use
+    // the compositor clock instead of trying to catch up a capped JS dt.
+    const ms=openingVisuals.clock.currentTime;
+    if(Number.isFinite(ms))advanceOpeningTo(ms);
+    acc=0;renderPrevious=null;
+  }else if(!document.hidden&&(phase==='playing'||phase==='dying'||phase==='opening')){
     acc+=dt;let n=0;
     while(acc>=STEP&&n++<8){renderPrevious=captureRenderPose();update();acc-=STEP;}
     if(acc>=STEP)acc=0;

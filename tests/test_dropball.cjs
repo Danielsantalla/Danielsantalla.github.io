@@ -389,6 +389,18 @@ function device(search='',saved=[]){
    assert(hopper(`(()=>{phase='start';opening=null;hopTime=${ms};const idle=launchPose(0);
     start();const entry=launchPose(0);return JSON.stringify(idle)===JSON.stringify(entry)})()`));
  }
+ // The compositor and canvas sample exactly the same lift/split curve.
+ // Jumping across animation times (e.g. a throttled frame) must still land,
+ // play each cue only once and start the run at the same physical contact.
+ const launchClock=device().test;
+ launchClock("reducedMotion.matches=false;start();window.launchCues=[];sfx.tone=(...a)=>launchCues.push(a);sfx.bounce=()=>launchCues.push(['bounce'])");
+ assert(launchClock('launchTransforms(0).gateY===0&&launchTransforms(90).gateY===0'));
+ assert(launchClock('launchTransforms(300).gateY<0&&launchTransforms(550).gateY<launchTransforms(300).gateY'));
+ assert(launchClock('launchTransforms(SPLIT_MS).gateX===0&&launchTransforms(RELEASE_MS).gateX>0'));
+ launchClock('advanceOpeningTo(340);advanceOpeningTo(550);advanceOpeningTo(550)');
+ assert(launchClock("phase==='opening'&&G.runTime===0&&launchCues.filter(a=>a[0]==='bounce').length===1"));
+ launchClock('advanceOpeningTo(650)');
+ assert(launchClock("phase==='playing'&&G.runTime===0&&G.gateExit&&Math.abs(toScreen(G.ballY)+R-RELEASE_Y)<.001&&launchCues.filter(a=>a[0]===480).length===1"));
  // Prewarm exactly once per strip during home, preserve each bitmap across
  // reset and sample the launch independently of the 60Hz physics updates.
  const introCache=device().test;
