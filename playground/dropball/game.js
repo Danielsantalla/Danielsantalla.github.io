@@ -220,8 +220,8 @@ rankLand(){this.tone(784,.10,'triangle',.18);this.tone(1047,.13,'triangle',.16,u
 warnPulse(){this.tone(980,.05,'triangle',.10)}
 coin(){this.tone(1320,.07,'triangle',.20);this.tone(1760,.09,'triangle',.20,undefined,.06)}
 purchase(){this.tone(660,.08,'triangle',.18);this.tone(880,.08,'triangle',.18,undefined,.07);this.tone(1320,.12,'triangle',.18,undefined,.14)}
-shield(){this.tone(523,.09,'triangle',.20);this.tone(659,.09,'triangle',.20,undefined,.08);this.tone(784,.14,'triangle',.20,undefined,.16)}
-damage(){this.tone(220,.18,'sine',.5,55);this.noiseBurst(.08,900,.35)}
+// A dry, falling impact rather than the rising reward/shield arpeggio.
+damage(){this.tone(165,.16,'triangle',.31,48);this.tone(88,.12,'sine',.28,37);this.noiseBurst(.095,1300,.44)}
 }
 const sfx=new SfxEngine();
 for(const type of ['pointerdown','pointerup','touchend','keydown','click']){
@@ -694,7 +694,7 @@ const row=buildRow(y,idx,spec);if(!validateRow(row,isRest)){ok=false;break}row.c
 if(ok&&rows.length===size)return rows}
 const rows=[];for(let i=0;i<4;i++){const idx=firstIdx+i,gx0=courseRand(10,Math.max(11,shaftW-150));const row=buildRow(firstY+i*spacing,idx,{gaps:[{x0:gx0,x1:gx0+140}],forceWhite:[],forceBlack:[],blackProb:0,phase:courseRand(0,shaftW),dir:1});row.coins=fair?[]:generateCoinsForRow(row);rows.push(row)}return rows}
 function ensureRows(){let last=G.rows.length?G.rows[G.rows.length-1].y:FIRST_ROW-spacing;while(last<G.ballY+750){const group=generateGroup(last+spacing,G.nextRowIndex);for(const r of group){r.id=G.nextRowId++;for(const coin of r.coins)coin.rowId=r.id;G.rows.push(r);G.nextRowIndex++}last=G.rows[G.rows.length-1].y}}
-function reset(){if(G)for(const row of G.rows)releaseFloorTexture(row);seed=courseSeed;nextCoinId=1;G={ballY:START_Y,ballVy:0,cameraY:START_CAMERA,rows:[],nextRowId:0,nextRowIndex:0,score:0,consecutive:0,squash:0,impact:0,shake:0,frags:[],trail:[],collecting:[],pointers:new Map(),steerPointer:null,beltOffset:0,runTime:0,deathElapsed:0,deathReason:null,livesLeft:lives(),damageFx:null,invuln:0,warning:0,smash:false,smashLockout:false,charge:0,hidden:false};ensureRows();$('hearts').dataset.lifeState='';runCoins=0;runBest=best;lastResult=null;updateHud()}
+function reset(keepLaunchTextures=false){const previous=G?.rows??[];seed=courseSeed;nextCoinId=1;G={ballY:START_Y,ballVy:0,cameraY:START_CAMERA,rows:[],nextRowId:0,nextRowIndex:0,score:0,consecutive:0,squash:0,impact:0,shake:0,frags:[],trail:[],collecting:[],pointers:new Map(),steerPointer:null,beltOffset:0,runTime:0,deathElapsed:0,deathReason:null,livesLeft:lives(),damageFx:null,invuln:0,warning:0,smash:false,smashLockout:false,charge:0,hidden:false};ensureRows();if(keepLaunchTextures)reuseLaunchTextures(previous);else for(const row of previous)releaseFloorTexture(row);$('hearts').dataset.lifeState='';runCoins=0;runBest=best;lastResult=null;updateHud()}
 const keySet=new Set();
 function analytics(event,props={}){if(location.hostname!=='danielsantalla.com')return;try{window.SiteAnalytics?.capture(event,{game:'dropball',mode:challenge.kind,...(fair?{course_day:Date.parse(challenge.day)/86400000,target_score:target}:{}),...props})}catch{}}
 function showToast(t){$('ui-toast').textContent=t;$('ui-toast').hidden=false;clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>$('ui-toast').hidden=true,1700)}
@@ -726,8 +726,8 @@ function drawGate(y,ms){
   }
   ctx.restore();
 }
-function drawLaunch(){
-  const ms=opening?.ms??0, lift=smooth((ms-90)/(LAND_MS-90));
+function drawLaunch(ms=opening?.ms??0){
+  const lift=smooth((ms-90)/(LAND_MS-90));
   const floor=FLOOR_Y+(RELEASE_Y-FLOOR_Y)*lift;
   // Finish the arc already on screen, whatever point in the hop was tapped.
   const beat=opening?opening.from+opening.cycles*Math.min(1,ms/LAND_MS):hopTime/HOP_MS;
@@ -744,7 +744,7 @@ function drawLaunch(){
 function updateOpening(){
   const prev=opening.ms;
   opening.ms=Math.min(RELEASE_MS,prev+STEP);
-  const count=G.rows.filter(row=>row.y-ceilingY()<=H+35).length;
+  const count=opening.soundCount;
   for(let i=0;i<count;i++){
     const at=24+i*39+215;
     if(prev<at&&opening.ms>=at)sfx.tone(320+i*42,.042,'triangle',.065);
@@ -782,14 +782,14 @@ function start(){
   $('rank-record').hidden=true;
   $('coin-doobers').replaceChildren();
   stage.classList.remove('near-roof');
-  sfx.resume();reset();
+  sfx.resume();reset(true);
   lastTime=performance.now();acc=STEP/2;
   for(const id of ['pause','pilot-footer','entry','ready-nav','game-credit','over','collection','ranking'])$(id).hidden=true;
   sfx.tone(230,.07,'triangle',.1,360,0,1200);
   if(reducedMotion.matches){beginRun();return}
   phase='opening';
   const from=hopTime/HOP_MS;
-  opening={ms:0,from,cycles:(from<.38?1:2)-from};
+  opening={ms:0,from,cycles:(from<.38?1:2)-from,soundCount:G.rows.filter(row=>row.y-ceilingY()<=H+35).length};
   $('intro').classList.add('fading');
 }
 function beginRun(){
@@ -877,7 +877,7 @@ function rowScore(row,charge=true){
       sfx.overdrive();haptic('medium');
     }
   }
-  if(G.score%10===0){sfx.milestone();haptic('medium')}else sfx.tick();
+  if(charge){if(G.score%10===0){sfx.milestone();haptic('medium')}else sfx.tick();}
   if(G.score>3)$('steer-coach').hidden=true;
   updateHud();pulse($('score'));
 }
@@ -931,7 +931,7 @@ function hurt(reason,row){
     G.ballVy=3*U;
     if(!protectedHit){
       peers?.publish(snapshot(),performance.now(),'hit');replays?.capture(snapshot(),1,true);
-      sfx.damage();sfx.shield();haptic('medium');
+      sfx.damage();haptic('medium');
     }
     updateHud();return false;
   }
@@ -1185,11 +1185,38 @@ function drawBall(b=G,x=CX,cameraY=ceilingY(),skin=prog.equippedSkin,fatal=phase
     ctx.beginPath();ctx.arc(0,0,R-.6,0,TAU);ctx.fill();
   }
   ctx.restore();
-  if(!fatal&&(b!==G||phase==='playing'||phase==='paused'))drawCharge(b.charge);
+  // The full Overdrive ring replaces the segmented charge meter for all balls.
+  if(!fatal&&b.charge!==5&&(b!==G||phase==='playing'||phase==='paused'))drawCharge(b.charge);
   ctx.restore();
 }
 const floorTextureCache=new WeakMap();
 function releaseFloorTexture(row){floorTextureCache.get(row)?.canvas.close?.();floorTextureCache.delete(row);}
+function validFloorTexture(row,cached=floorTextureCache.get(row)){
+  return cached&&cached.w===canvas.width&&cached.h===canvas.height&&cached.segments===row.segments&&cached.spikes===row.spikes;
+}
+function warmLaunchTextures(){
+  // At most one small strip per menu frame, not a series of canvas uploads
+  // in the middle of the staggered entrance. Resizes invalidate by dimensions.
+  const cy=ceilingY();
+  for(const row of G.rows){
+    if(row.y-cy>H+35)break;
+    if(!row.removed&&!validFloorTexture(row)){floorTexture(row);break;}
+  }
+}
+function reuseLaunchTextures(previous){
+  // The seeded opening is regenerated at start. Transfer only identical art
+  // from the home scene so all physics, coins & state still reset normally.
+  const fresh=new Map(G.rows.map(row=>[row.index,row]));
+  for(const row of previous){
+    const cached=floorTextureCache.get(row),next=fresh.get(row.index);
+    if(next&&validFloorTexture(row,cached)&&
+      JSON.stringify(next.segments)===JSON.stringify(row.segments)&&
+      JSON.stringify(next.spikes)===JSON.stringify(row.spikes)){
+      floorTextureCache.delete(row);
+      floorTextureCache.set(next,{...cached,segments:next.segments,spikes:next.spikes});
+    }else releaseFloorTexture(row);
+  }
+}
 let gridTextures=null;
 function texture(width,height){
   const w=Math.max(1,Math.ceil(width)),h=Math.max(1,Math.ceil(height));
@@ -1221,7 +1248,7 @@ function drawGrid(fade,shakeX,shakeY){
 const FLOOR_PAD=14,FLOOR_TEX_H=FLOOR_PAD+rowH+2;
 function floorTexture(row){
   const w=canvas.width,h=canvas.height,d=h/H,cached=floorTextureCache.get(row);
-  if(cached&&cached.w===w&&cached.h===h&&cached.segments===row.segments&&cached.spikes===row.spikes)return cached.canvas;
+  if(validFloorTexture(row,cached))return cached.canvas;
   cached?.canvas.close?.();
   const c=texture(w,FLOOR_TEX_H*d),x=c.getContext('2d');x.setTransform(w/W,0,0,d,0,FLOOR_PAD*d);
   for(const seg of row.segments){
@@ -1254,31 +1281,50 @@ function drawFloor(row,off,sy,shakeX,shakeY,shift=0){
   if(x<w&&x+w>0)ctx.drawImage(c,x,y);
   ctx.restore();
 }
+// Draw only the two visible, wrapped portions of a moving strip. Source
+// and destination sizes match exactly, so no clip paths, resampling or
+// per-row transform stack is needed during the entrance.
+function blitLaunchPart(c,source,x,y,width,w){
+  const skip=Math.max(0,-x),size=Math.min(width-skip,w-Math.max(0,x));
+  if(size>0)ctx.drawImage(c,source+skip,0,size,c.height,x+skip,y,size,c.height);
+}
+function drawLaunchFloors(ms,cy,belt){
+  const w=canvas.width,h=canvas.height,sx=w/W,sy=h/H;
+  ctx.save();ctx.setTransform(1,0,0,1,0,0);
+  for(const row of G.rows){
+    const y=row.y-cy;if(row.removed||y<-30||y>H+35)continue;
+    const left=Math.round(floorShift(row.index,ms)*sx);
+    if(left>=w||left<=-w)continue;
+    const c=floorTexture(row),off=Math.round(rowOffset(row,belt)*sx)%w,top=Math.round((y-FLOOR_PAD)*sy);
+    if(off)blitLaunchPart(c,w-off,left,top,off,w);
+    blitLaunchPart(c,0,left+off,top,w-off,w);
+  }
+  ctx.restore();
+}
 function draw(render=null){
-  ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);ctx.save();
+  ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);ctx.save();
   const shakeX=G.shake?rand(-G.shake,G.shake):0,shakeY=G.shake?rand(-G.shake,G.shake):0;
   ctx.translate(shakeX,shakeY);
   const cy=render?.cameraY??ceilingY(),belt=render?.beltOffset??G.beltOffset,ballY=render?.ballY??G.ballY;
-  const fade=opening?smooth(opening.ms/420):phase==='start'?0:1;
+  const ms=render?.openingMs??opening?.ms??0;
+  const fade=opening?smooth(ms/420):phase==='start'?0:1;
+  // The opaque grid covers the whole viewport at rest. Only clear when
+  // shake can expose edges of the image.
+  if(shakeX||shakeY){ctx.fillStyle='#fff';ctx.fillRect(-shakeX,-shakeY,W,H);}
   drawGrid(fade,shakeX,shakeY);
 if(phase==='start'){
   drawPeers();drawLaunch();ctx.restore();return;
 }
-for(const row of G.rows){if(row.removed)continue;const sy=row.y-cy;if(sy<-30||sy>H+35)continue;
-let dx=0;
 if(opening){
-  dx=floorShift(row.index,opening.ms);
-  if(Math.abs(dx)>=W+1)continue;
-  ctx.save();ctx.translate(dx,0);ctx.beginPath();ctx.rect(0,sy-FLOOR_PAD,W,FLOOR_TEX_H);ctx.clip();
+  drawLaunchFloors(ms,cy,belt);drawPeers();drawLaunch(ms);ctx.restore();return;
 }
-const off=rowOffset(row,belt);drawFloor(row,off,sy,shakeX,shakeY,dx);
+for(const row of G.rows){if(row.removed)continue;const sy=row.y-cy;if(sy<-30||sy>H+35)continue;
+const off=rowOffset(row,belt);drawFloor(row,off,sy,shakeX,shakeY);
 for(const coin of row.coins){if(coin.collected)continue;
   const x=wrap(coin.patternX+off+coin.ox,shaftW),y=row.y+coin.yOffset+coin.oy-cy;
   ctx.beginPath();ctx.arc(x,y,5,0,TAU);ctx.fillStyle='#FFCF27';ctx.fill();ctx.strokeStyle='#EAB308';ctx.lineWidth=1;ctx.stroke();
 }
-if(opening)ctx.restore();
 }
-if(opening){drawPeers();drawLaunch();ctx.restore();return}
 if(G.gateExit&&G.runTime<145)drawGate(START_Y+R-cy,RELEASE_MS+G.runTime);
 drawFragments(G,cy);
 
@@ -1618,6 +1664,9 @@ function captureRenderPose(){
   return {game:G,phase,ballY:G.ballY,cameraY:ceilingY(),beltOffset:G.beltOffset};
 }
 function interpolatedPose(fraction){
+  // Launch has no physics to extrapolate: sample its easing at the actual
+  // presentation time, even at 90/120 Hz, instead of repeating 60 Hz poses.
+  if(phase==='opening'&&opening)return {openingMs:Math.min(RELEASE_MS,opening.ms+clamp(fraction,0,1)*STEP)};
   if(!renderPrevious||renderPrevious.game!==G||renderPrevious.phase!=='playing'||phase!=='playing')return null;
   const a=clamp(fraction,0,1),p=renderPrevious;
   return {ballY:G.squash===REBOUND_MS?G.ballY:p.ballY+(G.ballY-p.ballY)*a,
@@ -1634,6 +1683,7 @@ function loop(now){
   }else{acc=0;renderPrevious=null;}
   if(!document.hidden&&phase!=='paused'){
     networkFrame(now,dt);tickPurchaseImpacts(now);
+    if(phase==='start')warmLaunchTextures();
     if(phase==='playing'||phase==='dying'||phase==='opening')draw(interpolatedPose(acc/STEP));
     else if(phase==='start'&&!reducedMotion.matches){hopTime=(hopTime+dt)%HOP_MS;draw();}
     else if(phase==='start'&&(!loop.lastHome||now-loop.lastHome>=(replays?.active.length||peers?.store.peers.size?33:250))){loop.lastHome=now;draw();}

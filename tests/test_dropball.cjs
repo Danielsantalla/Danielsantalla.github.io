@@ -337,7 +337,37 @@ function device(search='',saved=[]){
  assert(terminal('Math.abs(interpolatedPose(.5).ballY-(G.ballY-5))<.001'));
  assert(terminal('floorTexture(G.rows[0])===floorTexture(G.rows[0])'));
  terminal('draw(interpolatedPose(.5))');
-  // Preserve the full sampled rebound and lane when the belt or player order changes.
+  // Normal and peer balls must use exactly one charge indicator. The solid
+ // Overdrive ring replaces all five segments until the charge is lost.
+ const meter=device().test;
+ assert.deepEqual(Array.from(meter(`(()=>{start();let meters=[];const old=drawCharge;
+  drawCharge=n=>meters.push(n);G.charge=4;drawBall();
+  G.charge=5;drawBall();drawBall({...G},CX+25,ceilingY(),'classic',false);
+  G.charge=0;drawBall();drawBall({...G,charge:3},CX+25,ceilingY(),'classic',false);
+  drawCharge=old;return meters})()`)),[4,0,3]);
+ // A damaged floor may award its point but not a positive tick, fanfare
+ // or shield chord. The impact tones both slide downward.
+ const hitSound=device().test;
+ const cues=JSON.parse(hitSound(`(()=>{prog.extraLifeLevel=1;start();G.score=9;const cues=[];
+  sfx.tone=(...a)=>cues.push(['tone',...a]);sfx.noiseBurst=(...a)=>cues.push(['noise',...a]);
+  sfx.tick=()=>cues.push(['tick']);sfx.milestone=()=>cues.push(['milestone']);
+  sfx.charge=()=>cues.push(['charge']);sfx.overdrive=()=>cues.push(['overdrive']);
+  hurt('spikes',G.rows[0]);return JSON.stringify(cues)})()`));
+ assert.equal(hitSound('G.score'),10);assert.equal(hitSound('G.livesLeft'),0);
+ assert.deepEqual(cues.map(c=>c[0]),['tone','tone','noise']);
+ assert(cues.slice(0,2).every(c=>c[5]<c[1]));
+ // Prewarm exactly once per strip during home, preserve each bitmap across
+ // reset and sample the launch independently of the 60Hz physics updates.
+ const introCache=device().test;
+ assert(introCache(`(()=>{reducedMotion.matches=false;
+  const visible=G.rows.filter(r=>r.y-ceilingY()<=H+35);
+  for(let i=0;i<visible.length;i++)warmLaunchTextures();
+  const art=visible.map(r=>floorTextureCache.get(r)?.canvas);
+  if(art.some(x=>!x))return false;
+  start();return art.every((x,i)=>floorTextureCache.get(G.rows[i])?.canvas===x)})()`));
+ introCache('update();draw(interpolatedPose(.5))');
+ assert(introCache('interpolatedPose(.5).openingMs===opening.ms+STEP/2&&interpolatedPose(.9).openingMs>interpolatedPose(.1).openingMs&&G.runTime===0'));
+ // Preserve the full sampled rebound and lane when the belt or player order changes.
  r('peerTracks.clear();G.cameraY=150;G.beltOffset=42');
  const firstPeers=r('peerPositions([1,2,3,4].map(id=>({peer:{id},pos:{x:0,y:190}})))');
  assert.equal(new Set(firstPeers.map(a=>a.x)).size,4);
