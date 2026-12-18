@@ -318,11 +318,26 @@ function device(search='',saved=[]){
    if(mode==='smash')r('keySet.add(" ");update();keySet.clear();update();pauseGame();resumeGame()');
    else r('for(let i=0;i<90&&!isOverdrive();i++)update()');
    assert(r('fastFall()'));
-   assert(r('(()=>{for(let tick=0;tick<175;tick++){let last=G.ballVy;update();if(!fastFall()||G.ballVy<last||!G.trail.length||G.impact||ballScale().y!==1.2)return false}return G.score>75&&isOverdrive()&&G.charge===5})()'));
+   assert(r('(()=>{for(let tick=0;tick<210;tick++){let last=G.ballVy;update();if(!fastFall()||G.ballVy<last||!G.trail.length||G.impact||ballScale().y!==1.2)return false}return G.score>75&&isOverdrive()&&G.charge===5&&G.ballVy===physics.fastFallClamp})()'));
    r('draw();for(let tick=0;tick<100&&fastFall();tick++)update()');
    assert(r('G.score===100&&!fastFall()&&G.ballVy<0&&!G.trail.length&&G.livesLeft===lives()'));
  }
- // Preserve the full sampled rebound and lane when the belt or player order changes.
+ // The speed reaches a finite plateau, stays there on gaps / white
+ // floors, and doesn't jump again when manual SMASH charges Overdrive.
+ const terminal=device().test;
+ terminal("prog.fastFallUnlocked=true;start();G.rows=Array.from({length:140},(_,i)=>({index:i,y:FIRST_ROW+i*spacing,phase:0,dir:1,drift:1,spikes:[],coins:[],segments:i%2?[{x0:0,x1:shaftW,dangerous:false}]:[]}));G.smash=true;G.ballVy=0");
+ const speeds=JSON.parse(terminal('JSON.stringify(Array.from({length:90},()=>{update();return G.ballVy}))'));
+ const cap=terminal('physics.fastFallClamp'),accel=terminal('physics.smashGravity');
+ assert(speeds.every((v,i)=>v<=cap&&(!i||v-speeds[i-1]<=accel+1e-8)));
+ assert(speeds.slice(-50).every(v=>v===cap));
+ assert(terminal('G.smash&&isOverdrive()&&G.trail.length>0'));
+ // Cached tiles are reused, remain independent of horizontal offset, and
+ // render interpolation is presentation-only (no change to the physics state).
+ terminal('draw();renderPrevious=captureRenderPose();G.ballY+=10;G.cameraY+=6');
+ assert(terminal('Math.abs(interpolatedPose(.5).ballY-(G.ballY-5))<.001'));
+ assert(terminal('floorTexture(G.rows[0])===floorTexture(G.rows[0])'));
+ terminal('draw(interpolatedPose(.5))');
+  // Preserve the full sampled rebound and lane when the belt or player order changes.
  r('peerTracks.clear();G.cameraY=150;G.beltOffset=42');
  const firstPeers=r('peerPositions([1,2,3,4].map(id=>({peer:{id},pos:{x:0,y:190}})))');
  assert.equal(new Set(firstPeers.map(a=>a.x)).size,4);
@@ -443,7 +458,7 @@ function device(search='',saved=[]){
  // The backend limit must cover a continuous Overdrive in either mode.
  const schema=fs.readFileSync('supabase/dropball/schema.sql','utf8');
  const rate=Number(schema.match(/pts>ceil\(elapsed\*(\d+)\)/)?.[1]);
- assert(rate===Math.ceil(d('60*physics.overdriveClamp/spacing')));
+ assert(rate>=Math.ceil(d('60*physics.fastFallClamp/spacing')));
  // Drive real input, including the finger staying down through the release.
  for(const query of ['', '?mode=daily&course=v1&day=2026-12-12']){
    const {test:x,events,get,requests}=device(query);
@@ -501,14 +516,15 @@ function device(search='',saved=[]){
  }
  // Check the original 30 Hz Pocket trace until its four-floor cutoff.
  // Black stops replace expired charge in the rest of the course. With no
- // mid-air braking, the first and second long drops land 1 and 4 frames earlier.
+ // mid-air braking, the normal-fall reference remains intact. Frame 109
+ // onward follows the eased, capped fast-fall trajectory.
  const motion=device().test;
  motion('start();reducedMotion.matches=false');
  const landings=[4,6,7,16,16,17,20,21,22,33,33,33];
  const hits=[],breaks=[];
  const keyframes=new Map([[20,303.5],[26,346.5],[33,384],[40,390],[43,385.5],
-   [44,362],[50,324],[64,374.5],[82,365.5],[90,315],[109,389.5],[110,386],
-   [112,389],[115,413.5]]);
+   [44,362],[50,324],[64,374.5],[82,365.5],[90,315],[109,389.5],[110,390.5],
+   [112,397.9],[115,413.1]]);
  for(let tick=1;tick<=512;tick++){
    const frame=(tick+37)/2;
    motion(`for(const row of G.rows){
@@ -527,12 +543,13 @@ function device(search='',saved=[]){
      assert(Math.abs(y-keyframes.get(frame))<2,'reference frame '+frame+' at '+y);
    }
    if(frame===109)assert(motion('!G.trail.length&&ballScale().y===1'));
-   if(frame===114)assert(motion('G.ballVy>2*physics.airBrakeClamp&&G.trail.length===14&&ballScale().y===1.2'));
-   if(frame===116)assert(motion('!G.trail.length&&!fastFall()&&ballScale().y===.65'));
+   if(frame===114)assert(motion('G.ballVy>physics.airBrakeClamp&&G.ballVy<physics.fastFallClamp&&G.trail.length===14&&ballScale().y===1.2'));
+   if(frame===116)assert(motion('G.ballVy===physics.fastFallClamp&&fastFall()&&G.trail.length===14'));
+   if(frame===116.5)assert(motion('!G.trail.length&&!fastFall()&&ballScale().y===.65'));
    if(frame===125)assert(motion('!G.trail.length'));
  }
- assert.deepEqual(hits,[43,64,82,116,129.5,147.5,171,189,207,243,256.5,270]);
- assert.deepEqual(breaks,[115,235.5]);
+ assert.deepEqual(hits,[43,64,82,116.5,130,148,171.5,189.5,207.5,244,257.5,271]);
+ assert.deepEqual(breaks,[115,236]);
  assert.equal(motion('G.score'),33);
  // Check both directions of the animated cover, including the loop boundary.
  const attr=()=>({setAttribute(k,v){this[k]=String(v)}});

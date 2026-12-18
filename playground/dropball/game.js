@@ -2,7 +2,7 @@
 /* DROPBALL development port. Original supplied constants, sound, economy and skin art.
    Motion calibrated against the 30 fps Pocket capture, simulated at 60 Hz. */
 (()=>{
-const $=id=>document.getElementById(id),canvas=$('canvas'),ctx=canvas.getContext('2d'),stage=$('stage'),frame=$('frame');
+const $=id=>document.getElementById(id),canvas=$('canvas'),ctx=canvas.getContext('2d',{alpha:false}),stage=$('stage'),frame=$('frame');
 // Fill the stage with the existing course width so saved ghost coordinates still wrap.
 const TAU=Math.PI*2,W=307.5,H=W*16/9,STEP=1000/60,shaftW=W,CX=W/2;
 const R=.025*W,rowH=.03*W,spacing=.16*W,IMPACT_MS=90,REBOUND_MS=210;
@@ -14,7 +14,7 @@ const rand=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch{$('save-warning').hidden=false;return false}};
 const haptic=style=>{try{navigator.vibrate?.(style==='medium'?25:10)}catch{}};
 const physics=Object.freeze({gravity:.38*U,smashGravity:1.35*U,
-  bounceVel:-5.2*U,airBrakeClamp:11*U,overdriveClamp:28*U,smashClamp:21*U,slowFactor:1});
+  bounceVel:-5.2*U,airBrakeClamp:11*U,fastFallClamp:24*U,slowFactor:1});
 class SfxEngine{
 constructor(){
   this.ctx=null;this.master=null;this.noiseBuf=null;
@@ -378,6 +378,7 @@ function updatePeerBall(b,peer,pos,x,y,now){
 }
 function drawPeers(now=performance.now()){
   if(!peers||!['start','opening','playing','dying'].includes(phase))return;
+  if(!peers.store.peers.size&&!replays.active.length&&!peerTracks.size)return;
   const g=snapshot();
   const visible=combineVisiblePilots(peers.store.visible(g.cameraY,H,now,courseSeed),replays.visible(g,now));
   for(const {peer,pos,x,y,track} of peerPositions(visible)){
@@ -693,7 +694,7 @@ const row=buildRow(y,idx,spec);if(!validateRow(row,isRest)){ok=false;break}row.c
 if(ok&&rows.length===size)return rows}
 const rows=[];for(let i=0;i<4;i++){const idx=firstIdx+i,gx0=courseRand(10,Math.max(11,shaftW-150));const row=buildRow(firstY+i*spacing,idx,{gaps:[{x0:gx0,x1:gx0+140}],forceWhite:[],forceBlack:[],blackProb:0,phase:courseRand(0,shaftW),dir:1});row.coins=fair?[]:generateCoinsForRow(row);rows.push(row)}return rows}
 function ensureRows(){let last=G.rows.length?G.rows[G.rows.length-1].y:FIRST_ROW-spacing;while(last<G.ballY+750){const group=generateGroup(last+spacing,G.nextRowIndex);for(const r of group){r.id=G.nextRowId++;for(const coin of r.coins)coin.rowId=r.id;G.rows.push(r);G.nextRowIndex++}last=G.rows[G.rows.length-1].y}}
-function reset(){seed=courseSeed;nextCoinId=1;G={ballY:START_Y,ballVy:0,cameraY:START_CAMERA,rows:[],nextRowId:0,nextRowIndex:0,score:0,consecutive:0,squash:0,impact:0,shake:0,frags:[],trail:[],collecting:[],pointers:new Map(),steerPointer:null,beltOffset:0,runTime:0,deathElapsed:0,deathReason:null,livesLeft:lives(),damageFx:null,invuln:0,warning:0,smash:false,smashLockout:false,charge:0,hidden:false};ensureRows();$('hearts').dataset.lifeState='';runCoins=0;runBest=best;lastResult=null;updateHud()}
+function reset(){if(G)for(const row of G.rows)releaseFloorTexture(row);seed=courseSeed;nextCoinId=1;G={ballY:START_Y,ballVy:0,cameraY:START_CAMERA,rows:[],nextRowId:0,nextRowIndex:0,score:0,consecutive:0,squash:0,impact:0,shake:0,frags:[],trail:[],collecting:[],pointers:new Map(),steerPointer:null,beltOffset:0,runTime:0,deathElapsed:0,deathReason:null,livesLeft:lives(),damageFx:null,invuln:0,warning:0,smash:false,smashLockout:false,charge:0,hidden:false};ensureRows();$('hearts').dataset.lifeState='';runCoins=0;runBest=best;lastResult=null;updateHud()}
 const keySet=new Set();
 function analytics(event,props={}){if(location.hostname!=='danielsantalla.com')return;try{window.SiteAnalytics?.capture(event,{game:'dropball',mode:challenge.kind,...(fair?{course_day:Date.parse(challenge.day)/86400000,target_score:target}:{}),...props})}catch{}}
 function showToast(t){$('ui-toast').textContent=t;$('ui-toast').hidden=false;clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>$('ui-toast').hidden=true,1700)}
@@ -809,7 +810,14 @@ function coinScreenPos(row,coin){const off=rowOffset(row,G.beltOffset),sx=wrap(c
 const toScreen=y=>y-G.cameraY+CAMERA_LINE;
 const ceilingY=()=>G.cameraY-CAMERA_LINE;
 function frag(x,y,n,color,life=300){for(let i=0;i<n;i++)G.frags.push({x,y,vx:rand(-2.5,2.5),vy:rand(-3.4,.3),rot:rand(0,TAU),vr:rand(-.2,.2),w:rand(3,7),h:rand(3,7),life,maxLife:life,color})}
-function pulse(el,cls='pulse'){el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls)}
+const pulseAnimations=new WeakMap();
+function pulse(el,cls='pulse'){
+  if(reducedMotion.matches)return;
+  if(!el.animate){el.classList.remove(cls);el.classList.add(cls);return;}
+  pulseAnimations.get(el)?.cancel();
+  const a=cls==='purchase-pop'?{scale:1.12,time:250,at:.5}:{scale:1.18,time:300,at:.4};
+  pulseAnimations.set(el,el.animate([{transform:'scale(1)'},{transform:'scale('+a.scale+')',offset:a.at},{transform:'scale(1)'}],{duration:a.time,easing:'ease-out'}));
+}
 function coinFly(x,y){
   const b=document.createElement('i'),scale=318.975/W,target=$('wallet');
   const sr=stage.getBoundingClientRect(),tr=target.querySelector('.coin-icon').getBoundingClientRect(),sc=sr.width/318.975;
@@ -822,12 +830,23 @@ for(let i=0;i<5;i++)G.frags.push({x:pos.x,y:pos.y,vx:rand(-2,2)*U,vy:rand(-2.4,-
 sfx.coin();haptic('light');prog.wallet++;runCoins++;save();updateHud()
 }
 function checkCoins(prevY,newY){const radius=30*(1+.20*prog.magnetLevel),ballShaft=shaftW/2;for(const row of G.rows){if(row.removed)continue;for(const coin of row.coins){if(coin.collected)continue;let pos=coinScreenPos(row,coin),delta=wrap(ballShaft-pos.shaftX+shaftW/2,shaftW)-shaftW/2,lo=Math.min(prevY,newY),hi=Math.max(prevY,newY),dySeg=pos.y<lo?lo-pos.y:pos.y>hi?pos.y-hi:0,dist=Math.hypot(delta,dySeg);if(dist<=radius*2){coin.ox+=delta*.18;coin.oy+=(G.ballY-pos.y)*.18;pos=coinScreenPos(row,coin);delta=wrap(ballShaft-pos.shaftX+shaftW/2,shaftW)-shaftW/2;dySeg=pos.y<lo?lo-pos.y:pos.y>hi?pos.y-hi:0;dist=Math.hypot(delta,dySeg)}if(dist<=radius)collectCoin(row,coin,pos)}}}
-function updateHud(){$('score').textContent=fmt(G.score);$('best').textContent=labelBest();$('wallet-value').textContent=prog.wallet;renderLives();$('charge').classList.toggle('power',isOverdrive());[...$('charge').children].forEach((i,n)=>i.classList.toggle('on',G.charge>n));}
+function hudText(id,value){
+  const el=$(id),text=String(value);if(el.textContent!==text)el.textContent=text;
+}
+function updateHud(){
+  hudText('score',fmt(G.score));hudText('best',labelBest());hudText('wallet-value',prog.wallet);
+  renderLives();
+  const el=$('charge'),key=String(G.charge);
+  if(el.dataset.charge!==key){
+    el.dataset.charge=key;el.classList.toggle('power',isOverdrive());
+    for(let n=0;n<el.children.length;n++)el.children[n].classList.toggle('on',G.charge>n);
+  }
+}
 const HEART='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.6C6.2 15.7 2.6 12.5 2.6 8.8C2.6 5.6 5.1 3.1 8.1 3.1C9.8 3.1 11.3 3.9 12 5.3C12.7 3.9 14.2 3.1 15.9 3.1C18.9 3.1 21.4 5.6 21.4 8.8C21.4 12.5 17.8 15.7 12 20.6Z" fill="#E8212E"/></svg>';
 function renderLives(){const el=$('hearts'),key=lives()+':'+G.livesLeft;if(el.dataset.lifeState===key)return;const previous=(el.dataset.lifeState||'').split(':').map(Number),lost=previous[0]===lives()&&previous[1]>G.livesLeft?G.livesLeft:-1;el.dataset.lifeState=key;const empty=HEART.replace('fill="#E8212E"','fill="#D9D9D9"');el.innerHTML=Array.from({length:lives()},(_,i)=>'<span class="life-slot">'+(i<G.livesLeft?HEART:empty)+(i===lost?HEART.replace('<svg ','<svg class="life-ghost" '):'')+'</span>').join('');el.setAttribute('aria-label',G.livesLeft+' extra lives remaining');}
 function stopFastFall(){
   if(G.smash||G.pointers.size>=2||keySet.has(' '))G.smashLockout=true;
-  G.smash=false;G.charge=0;G.consecutive=0;G.trail.length=0;
+  G.smash=false;G.charge=0;G.consecutive=0;G.fastAge=0;G.trail.length=0;
 }
 function impact(){
   G.squash=REBOUND_MS;G.impact=IMPACT_MS;
@@ -888,10 +907,10 @@ function spawnSplash(b=G,x=CX){
 }
 function breakRow(row,seg){
   if(row.removed)return;
-  spawnFragmentsForRow(row);row.removed=true;
+  spawnFragmentsForRow(row);row.removed=true;releaseFloorTexture(row);
   // Clearing a gap awards the floor without a physical hit.
   // A white floor shatters without triggering the bounce pose.
-  if(seg){G.shake=2*U;G.ballVy=Math.max(G.ballVy,5*U);}
+  if(seg)G.shake=2*U;
   sfx.breakSfx(Math.min(320,140+30*G.consecutive));haptic('medium');rowScore(row);
 }
 function hurt(reason,row){
@@ -907,7 +926,7 @@ function hurt(reason,row){
       G.livesLeft--;G.invuln=1200;
       G.damageFx={...makeImpactFx(CX,hitY),t:0};
     }
-    if(row&&!row.removed){spawnFragmentsForRow(row);row.removed=true;rowScore(row,false)}
+    if(row&&!row.removed){spawnFragmentsForRow(row);row.removed=true;releaseFloorTexture(row);rowScore(row,false)}
     if(reason==='ceiling')G.ballY=ceilingY()+56;
     G.ballVy=3*U;
     if(!protectedHit){
@@ -924,12 +943,12 @@ function hurt(reason,row){
 }
 function hitsSpike(row,px){return row.spikes.some(s=>{for(const d of [-R*.65,0,R*.65]){const x=wrap(px+d,shaftW);if(x>=s.x0&&x<s.x1)return true}return false})}
 function stepFragments(b){
-  for(const f of b.frags){f.x+=f.vx;f.y+=f.vy;f.vy+=.15*U;f.rot+=f.vr;f.life-=STEP}
-  b.frags=b.frags.filter(f=>f.life>0);
+  let n=0;for(const f of b.frags){f.x+=f.vx;f.y+=f.vy;f.vy+=.15*U;f.rot+=f.vr;f.life-=STEP;if(f.life>0)b.frags[n++]=f;}
+  b.frags.length=n;
 }
 function ageTrail(b,dt){
-  for(const t of b.trail)t.life-=dt;
-  b.trail=b.trail.filter(t=>t.life>0);
+  let n=0;for(const t of b.trail){t.life-=dt;if(t.life>0)b.trail[n++]=t;}
+  b.trail.length=n;
 }
 function emitTrail(b,x,y){
   b.trail.push({x,y:y-R-8*U,life:b.charge===5?260:200});
@@ -945,8 +964,9 @@ const CAMERA_POINTS=[[0,.05],[30,.10],[60,.16],[120,.25],[240,.30]];
 function cameraFraction(seconds){for(let i=1;i<CAMERA_POINTS.length;i++){const [b,v]=CAMERA_POINTS[i],[a,u]=CAMERA_POINTS[i-1];if(seconds<=b)return u+(v-u)*clamp((seconds-a)/(b-a),0,1)}return CAMERA_POINTS[CAMERA_POINTS.length-1][1]}
 function stepCamera(st){
 G.cameraY+=cameraFraction(G.runTime/1000)*st.slowFactor*(CAMERA_LINE/.30)*(STEP/1000);
-// Anticipate the first accelerated step after the fifth pickup.
-const target=G.ballY+(G.smash||G.ballVy>st.airBrakeClamp?18*U:0);if(target>G.cameraY)G.cameraY+=(target-G.cameraY)*.22;
+// Continuous look-ahead: no sudden camera target jump when Overdrive engages.
+const speedFrac=clamp((G.ballVy-st.airBrakeClamp)/(st.fastFallClamp-st.airBrakeClamp),0,1);
+const target=G.ballY+18*U*smooth(speedFrac);if(target>G.cameraY)G.cameraY+=(target-G.cameraY)*.22;
 const dist=G.ballY-R-ceilingY();if(dist<=0&&hurt('ceiling',null))return false;
 if(dist<102)stage.classList.add('near-roof');
 else if(dist>139)stage.classList.remove('near-roof');
@@ -975,11 +995,13 @@ const held=G.pointers.size>=2||keySet.has(' ');
 if(!held)G.smashLockout=false;
 if(held)activateSmash();
 if(fastFall()){G.impact=0;G.squash=0;}
-// Charged drops accelerate too. The camera catches up a few ticks later.
-if(G.smash)G.ballVy=Math.max(G.ballVy,2*U);
-const limit=isOverdrive()?st.overdriveClamp:G.smash?st.smashClamp:st.airBrakeClamp;
+// Both fast-fall modes share one terminal speed. No velocity bonus when
+// SMASH becomes charged, no speed resets from white platform destruction.
+const fallingFast=fastFall(),limit=fallingFast?st.fastFallClamp:st.airBrakeClamp;
 const prev=G.ballY;
-G.ballVy=Math.min(limit,G.ballVy+(fastFall()?st.smashGravity:st.gravity));
+G.fastAge=fallingFast?(G.fastAge||0)+STEP:0;
+const accel=fallingFast?st.smashGravity*(.65+.35*smooth(G.fastAge/75)):st.gravity;
+G.ballVy=Math.min(limit,G.ballVy+accel);
 let next=prev+G.ballVy;
 if(G.ballVy>=0){for(const row of G.rows){if(row.removed||row.y<prev-R-16||row.y>next+R+16)continue;const px=wrap(shaftW/2-rowOffset(row,G.beltOffset),shaftW);
 if(prev+R<=row.y&&next+R>=row.y-12&&hitsSpike(row,px)&&(G.invuln<=0||fastFall())){
@@ -1004,7 +1026,7 @@ G.ballY=next;checkCoins(prev,next);for(const row of G.rows)if(!row.removed&&prev
 if(!stepCamera(st))return;
 if(fastFall()&&G.ballVy>0)emitTrail(G,CX,G.ballY);
 else if(G.trail.length)G.trail.shift();
-G.rows=G.rows.filter(r=>r.y>ceilingY()-100);ensureRows()
+const cutoff=ceilingY()-100;let expired=0;while(expired<G.rows.length&&G.rows[expired].y<=cutoff)expired++;if(expired){for(let i=0;i<expired;i++)releaseFloorTexture(G.rows[i]);G.rows.splice(0,expired);}ensureRows()
 }
 function isOverdrive(){return G.charge===5}
 function fastFall(b=G){return b.smash||b.charge===5}
@@ -1108,13 +1130,14 @@ function drawImpactBurst(ctx,fx,cameraY,progress,color,detailColor,dpr){
 
 function drawFragments(b,cameraY){
   for(const f of b.frags){
+    if(f.y-cameraY<-35||f.y-cameraY>H+35||f.x<-35||f.x>W+35)continue;
     ctx.save();ctx.globalAlpha*=clamp(f.life/100,0,1);ctx.translate(f.x,f.y-cameraY);ctx.rotate(f.rot);
     ctx.fillStyle=f.yellow?'#FFCF27':f.dangerous?'#000':'#fff';
     ctx.fillRect(-f.w/2,-f.h/2,f.w,f.h);ctx.strokeStyle='#000';ctx.lineWidth=(f.yellow?1:2)*U;
     ctx.strokeRect(-f.w/2,-f.h/2,f.w,f.h);ctx.restore();
   }
 }
-function drawBall(b=G,x=CX,cameraY=ceilingY(),skin=prog.equippedSkin,fatal=phase==='dying'){
+function drawBall(b=G,x=CX,cameraY=ceilingY(),skin=prog.equippedSkin,fatal=phase==='dying',visualY=b.ballY){
   const alpha=ctx.globalAlpha;
   const age=b.damageFx?.t??Infinity;
   if(b.damageFx&&!reducedMotion.matches){
@@ -1129,7 +1152,7 @@ function drawBall(b=G,x=CX,cameraY=ceilingY(),skin=prog.equippedSkin,fatal=phase
   }
   ctx.globalAlpha=alpha;
   const scale=ballScale(b);
-  ctx.translate(x,b.ballY-cameraY);
+  ctx.translate(x,visualY-cameraY);
   if(fastFall(b)&&b.ballVy>0){
     const anim=(b.runTime/18)%16;
     ctx.strokeStyle='#000';ctx.lineWidth=1.5*U;ctx.beginPath();
@@ -1165,39 +1188,103 @@ function drawBall(b=G,x=CX,cameraY=ceilingY(),skin=prog.equippedSkin,fatal=phase
   if(!fatal&&(b!==G||phase==='playing'||phase==='paused'))drawCharge(b.charge);
   ctx.restore();
 }
-function draw(){ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);ctx.save();const shakeX=G.shake?rand(-G.shake,G.shake):0,shakeY=G.shake?rand(-G.shake,G.shake):0;ctx.translate(shakeX,shakeY);const cy=ceilingY();
-// A fixed, centred dot grid extends to the edges of the canvas.
-const fade=opening?smooth(opening.ms/420):phase==='start'?0:1;
-const dot=1.45-.70*fade,pitch=W*24/318.975;
-ctx.fillStyle='rgba(0,0,0,.09)';ctx.beginPath();
-for(let gx=CX-6*pitch;gx<W;gx+=pitch){
-  for(let gy=H/2-11.5*pitch;gy<H;gy+=pitch){ctx.moveTo(gx+dot,gy);ctx.arc(gx,gy,dot,0,TAU);}
+const floorTextureCache=new WeakMap();
+function releaseFloorTexture(row){floorTextureCache.get(row)?.canvas.close?.();floorTextureCache.delete(row);}
+let gridTextures=null;
+function texture(width,height){
+  const w=Math.max(1,Math.ceil(width)),h=Math.max(1,Math.ceil(height));
+  if(typeof OffscreenCanvas==='function')return new OffscreenCanvas(w,h);
+  const c=document.createElement('canvas');c.width=w;c.height=h;return c;
 }
-ctx.fill();
+function freezeTexture(c){try{return c.transferToImageBitmap?.()??c;}catch{return c;}}
+function gridTexture(dot,w,h){
+  const c=texture(w,h),x=c.getContext('2d',{alpha:false});x.setTransform(w/W,0,0,h/H,0,0);
+  x.fillStyle='#fff';x.fillRect(0,0,W,H);
+  const pitch=W*24/318.975;x.fillStyle='rgba(0,0,0,.09)';x.beginPath();
+  for(let gx=CX-6*pitch;gx<W;gx+=pitch)for(let gy=H/2-11.5*pitch;gy<H;gy+=pitch){x.moveTo(gx+dot,gy);x.arc(gx,gy,dot,0,TAU);}
+  x.fill();return freezeTexture(c);
+}
+function drawGrid(fade,shakeX,shakeY){
+  const w=canvas.width,h=canvas.height;
+  if(!gridTextures||gridTextures.w!==w||gridTextures.h!==h){
+    gridTextures?.home.close?.();gridTextures?.game.close?.();
+    gridTextures={w,h,home:gridTexture(1.45,w,h),game:gridTexture(.75,w,h)};
+  }
+  // Copy at device-pixel resolution. Avoid resampling a full-screen bitmap
+  // (particularly expensive on iOS and low-powered GPUs).
+  ctx.save();ctx.setTransform(1,0,0,1,0,0);
+  const dx=Math.round(shakeX*w/W),dy=Math.round(shakeY*h/H);
+  if(fade<1)ctx.drawImage(gridTextures.home,dx,dy);
+  if(fade>0){ctx.globalAlpha=fade;ctx.drawImage(gridTextures.game,dx,dy);}
+  ctx.restore();
+}
+const FLOOR_PAD=14,FLOOR_TEX_H=FLOOR_PAD+rowH+2;
+function floorTexture(row){
+  const w=canvas.width,h=canvas.height,d=h/H,cached=floorTextureCache.get(row);
+  if(cached&&cached.w===w&&cached.h===h&&cached.segments===row.segments&&cached.spikes===row.spikes)return cached.canvas;
+  cached?.canvas.close?.();
+  const c=texture(w,FLOOR_TEX_H*d),x=c.getContext('2d');x.setTransform(w/W,0,0,d,0,FLOOR_PAD*d);
+  for(const seg of row.segments){
+    const start=seg.x0,span=seg.x1-start;if(span<=0)continue;
+    x.fillStyle=seg.dangerous?'#000':'#fff';x.fillRect(start,0,span,rowH);
+    x.save();x.beginPath();x.rect(start+1,1,Math.max(0,span-2),rowH-2);x.clip();
+    x.strokeStyle=seg.dangerous?'#fff':'#000';x.lineWidth=1.5*U;x.beginPath();
+    const pitch=(seg.dangerous?17:6)*U;
+    for(let a=start-6;a<start+span+6;a+=pitch){
+      if(seg.dangerous){x.moveTo(a,rowH*.64);x.lineTo(a+6*U,rowH*.38);}
+      else{x.moveTo(a,rowH-U);x.lineTo(a+4*U,rowH-5*U);}
+    }
+    x.stroke();x.restore();x.strokeStyle='#000';x.lineWidth=2*U;x.strokeRect(start,0,span,rowH);
+  }
+  x.fillStyle='#E8212E';x.strokeStyle='#111';x.lineWidth=1;
+  x.beginPath();
+  for(const sp of row.spikes){const width=(sp.x1-sp.x0)/sp.count;
+    for(let i=0;i<sp.count;i++){const bx=sp.x0+i*width;x.moveTo(bx,0);x.lineTo(bx+width/2,-12);x.lineTo(bx+width,0);x.closePath();}
+  }
+  x.fill();x.stroke();
+  const bitmap=freezeTexture(c);
+  floorTextureCache.set(row,{w,h,canvas:bitmap,segments:row.segments,spikes:row.spikes});
+  return bitmap;
+}
+function drawFloor(row,off,sy,shakeX,shakeY,shift=0){
+  const c=floorTexture(row),w=canvas.width,h=canvas.height;
+  const x=Math.round((off+shakeX+shift)*w/W),y=Math.round((sy-FLOOR_PAD+shakeY)*h/H);
+  ctx.save();ctx.setTransform(1,0,0,1,0,0);
+  if(x-w< w&&x>0)ctx.drawImage(c,x-w,y);
+  if(x<w&&x+w>0)ctx.drawImage(c,x,y);
+  ctx.restore();
+}
+function draw(render=null){
+  ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);ctx.save();
+  const shakeX=G.shake?rand(-G.shake,G.shake):0,shakeY=G.shake?rand(-G.shake,G.shake):0;
+  ctx.translate(shakeX,shakeY);
+  const cy=render?.cameraY??ceilingY(),belt=render?.beltOffset??G.beltOffset,ballY=render?.ballY??G.ballY;
+  const fade=opening?smooth(opening.ms/420):phase==='start'?0:1;
+  drawGrid(fade,shakeX,shakeY);
 if(phase==='start'){
   drawPeers();drawLaunch();ctx.restore();return;
 }
 for(const row of G.rows){if(row.removed)continue;const sy=row.y-cy;if(sy<-30||sy>H+35)continue;
+let dx=0;
 if(opening){
-  const dx=floorShift(row.index,opening.ms);
+  dx=floorShift(row.index,opening.ms);
   if(Math.abs(dx)>=W+1)continue;
-  ctx.save();ctx.translate(dx,0);
+  ctx.save();ctx.translate(dx,0);ctx.beginPath();ctx.rect(0,sy-FLOOR_PAD,W,FLOOR_TEX_H);ctx.clip();
 }
-const off=rowOffset(row,G.beltOffset);for(const seg of row.segments){for(const p of worldPieces(seg,off)){const x=p.x0,w=p.x1-p.x0;// Pocket reference: dense black hatching on white floors, sparse white slashes on black floors.
-ctx.fillStyle=seg.dangerous?'#000':'#fff';ctx.fillRect(x,sy,w,rowH);ctx.save();ctx.beginPath();ctx.rect(x+1,sy+1,Math.max(0,w-2),rowH-2);ctx.clip();ctx.strokeStyle=seg.dangerous?'#fff':'#000';ctx.lineWidth=1.5*U;ctx.beginPath();
-const patternStep=(seg.dangerous?17:6)*U;const hatchStart=x-wrap(p.x0-off-seg.x0,patternStep);
-for(let a=hatchStart-6;a<x+w+6;a+=patternStep){if(seg.dangerous){ctx.moveTo(a,sy+rowH*.64);ctx.lineTo(a+6*U,sy+rowH*.38)}else{ctx.moveTo(a,sy+rowH-U);ctx.lineTo(a+4*U,sy+rowH-5*U)}}ctx.stroke();ctx.restore();ctx.strokeStyle='#000';ctx.lineWidth=2*U;ctx.strokeRect(x,sy,w,rowH);}}
-for(const sp of row.spikes){const width=(sp.x1-sp.x0)/sp.count;for(let i=0;i<sp.count;i++){const bx=wrap(sp.x0+i*width+off,shaftW);for(const x of [bx,bx-shaftW]){ctx.beginPath();ctx.moveTo(x,sy);ctx.lineTo(x+width/2,sy-12);ctx.lineTo(x+width,sy);ctx.closePath();ctx.fillStyle='#E8212E';ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=1;ctx.stroke()}}}
-for(const coin of row.coins){if(coin.collected)continue;const p=coinScreenPos(row,coin);ctx.beginPath();ctx.arc(p.x,p.y-cy,5,0,TAU);ctx.fillStyle='#FFCF27';ctx.fill();ctx.strokeStyle='#EAB308';ctx.lineWidth=1;ctx.stroke()}
+const off=rowOffset(row,belt);drawFloor(row,off,sy,shakeX,shakeY,dx);
+for(const coin of row.coins){if(coin.collected)continue;
+  const x=wrap(coin.patternX+off+coin.ox,shaftW),y=row.y+coin.yOffset+coin.oy-cy;
+  ctx.beginPath();ctx.arc(x,y,5,0,TAU);ctx.fillStyle='#FFCF27';ctx.fill();ctx.strokeStyle='#EAB308';ctx.lineWidth=1;ctx.stroke();
+}
 if(opening)ctx.restore();
 }
 if(opening){drawPeers();drawLaunch();ctx.restore();return}
 if(G.gateExit&&G.runTime<145)drawGate(START_Y+R-cy,RELEASE_MS+G.runTime);
 drawFragments(G,cy);
 
-for(const c of G.collecting){const t=clamp(c.elapsed/120,0,1),delta=wrap(shaftW/2-c.shaftX+shaftW/2,shaftW)-shaftW/2,x=wrap(c.shaftX+delta*t,shaftW),y=toScreen(c.y+(G.ballY-c.y)*t);ctx.save();ctx.globalAlpha=1-t;ctx.fillStyle='#FFCF27';ctx.strokeStyle='#111';ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,5*(1-.3*t),0,TAU);ctx.fill();ctx.stroke();ctx.restore()}
-ctx.restore();drawPeers();ctx.save();ctx.translate(shakeX,shakeY);drawBall();
-if(phase==='playing'||phase==='dying'){const dist=G.ballY-R-ceilingY();ctx.fillStyle='#111';ctx.fillRect(0,0,shaftW,6);if(dist<110){ctx.fillStyle='rgba(232,33,46,'+(.55*(1-clamp(dist/110,0,1)))+')';ctx.fillRect(0,6,shaftW,30)}}ctx.restore()}
+for(const c of G.collecting){const t=clamp(c.elapsed/120,0,1),delta=wrap(shaftW/2-c.shaftX+shaftW/2,shaftW)-shaftW/2,x=wrap(c.shaftX+delta*t,shaftW),y=c.y+(ballY-c.y)*t-cy;ctx.save();ctx.globalAlpha=1-t;ctx.fillStyle='#FFCF27';ctx.strokeStyle='#111';ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,5*(1-.3*t),0,TAU);ctx.fill();ctx.stroke();ctx.restore()}
+ctx.restore();drawPeers();ctx.save();ctx.translate(shakeX,shakeY);drawBall(G,CX,cy,prog.equippedSkin,phase==='dying',ballY);
+if(phase==='playing'||phase==='dying'){const dist=ballY-R-cy;ctx.fillStyle='#111';ctx.fillRect(0,0,shaftW,6);if(dist<110){ctx.fillStyle='rgba(232,33,46,'+(.55*(1-clamp(dist/110,0,1)))+')';ctx.fillRect(0,6,shaftW,30)}}ctx.restore()}
 
 function generateOffers(){let a=SKINS.filter(s=>!prog.ownedSkins.includes(s.id));for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}prog.pendingSkinOffers=a.slice(0,3).map(s=>s.id);save()}
 function animateEarnings(result){
@@ -1479,7 +1566,7 @@ function scoreCard(result){
  x.font='32px sans-serif';x.fillText('danielsantalla.com/playground/dropball/',540,996);
  c.toBlob(blob=>{if(blob&&typeof File==='function')result.card=new File([blob],'dropball.png',{type:'image/png'});});
 }
-function resize(){const sc=(frame.getBoundingClientRect().width||318.975)/318.975;stage.style.transform='scale('+sc+')';const d=Math.min(devicePixelRatio||1,2,900/Math.max(1,frame.clientWidth)),bw=Math.max(1,Math.round(frame.clientWidth*d)),bh=Math.max(1,Math.round(frame.clientHeight*d));if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh}}
+function resize(){const sc=(frame.getBoundingClientRect().width||318.975)/318.975;stage.style.transform='scale('+sc+')';const touch=matchMedia('(pointer:coarse)').matches;const d=Math.min(devicePixelRatio||1,touch?1.75:2,900/Math.max(1,frame.clientWidth)),bw=Math.max(1,Math.round(frame.clientWidth*d)),bh=Math.max(1,Math.round(frame.clientHeight*d));if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh}}
 function pointX(e){return (e.clientX-canvas.getBoundingClientRect().left)/canvas.getBoundingClientRect().width*W}
 function activateSmash(){
   if(smashEnabled()&&!G.smashLockout)G.smash=true;
@@ -1526,16 +1613,32 @@ document.addEventListener('visibilitychange',()=>{clearInput();if(document.hidde
 
 // Round elapsed time to the nearest physics tick. A few microseconds of
 // display-clock jitter shouldn't alternate a skipped frame and a double step.
-let lastTime=performance.now(),acc=0;
-function loop(now){sfx.pump(now);const dt=Math.max(0,Math.min(120,now-lastTime));lastTime=now;if(!document.hidden&&(phase==='playing'||phase==='dying'||phase==='opening')){acc+=dt;let n=0;while(acc>=STEP&&n++<8){update();acc-=STEP}if(acc>=STEP)acc=0}else acc=0;if(!document.hidden&&phase!=='paused'){
-  networkFrame(now,dt);tickPurchaseImpacts(now);
-  if(phase==='playing'||phase==='dying'||phase==='opening')draw();
-  else if(phase==='start'&&!reducedMotion.matches){
-    hopTime=(hopTime+dt)%HOP_MS;draw();
+let lastTime=performance.now(),acc=0,renderPrevious=null;
+function captureRenderPose(){
+  return {game:G,phase,ballY:G.ballY,cameraY:ceilingY(),beltOffset:G.beltOffset};
+}
+function interpolatedPose(fraction){
+  if(!renderPrevious||renderPrevious.game!==G||renderPrevious.phase!=='playing'||phase!=='playing')return null;
+  const a=clamp(fraction,0,1),p=renderPrevious;
+  return {ballY:G.squash===REBOUND_MS?G.ballY:p.ballY+(G.ballY-p.ballY)*a,
+    cameraY:p.cameraY+(ceilingY()-p.cameraY)*a,
+    beltOffset:G.pointers.size||!keySet.size?G.beltOffset:p.beltOffset+(G.beltOffset-p.beltOffset)*a};
+}
+function loop(now){
+  sfx.pump(now);
+  const dt=Math.max(0,Math.min(120,now-lastTime));lastTime=now;
+  if(!document.hidden&&(phase==='playing'||phase==='dying'||phase==='opening')){
+    acc+=dt;let n=0;
+    while(acc>=STEP&&n++<8){renderPrevious=captureRenderPose();update();acc-=STEP;}
+    if(acc>=STEP)acc=0;
+  }else{acc=0;renderPrevious=null;}
+  if(!document.hidden&&phase!=='paused'){
+    networkFrame(now,dt);tickPurchaseImpacts(now);
+    if(phase==='playing'||phase==='dying'||phase==='opening')draw(interpolatedPose(acc/STEP));
+    else if(phase==='start'&&!reducedMotion.matches){hopTime=(hopTime+dt)%HOP_MS;draw();}
+    else if(phase==='start'&&(!loop.lastHome||now-loop.lastHome>=(replays?.active.length||peers?.store.peers.size?33:250))){loop.lastHome=now;draw();}
   }
-  else if(phase==='start'&&(!loop.lastHome||now-loop.lastHome>=(replays?.active.length||peers?.store.peers.size?33:250))){
-    loop.lastHome=now;draw();
-  }
-}requestAnimationFrame(loop)}
+  requestAnimationFrame(loop);
+}
 reset();resize();home();restoreRecord();window.addEventListener('resize',resize);if(window.ResizeObserver)new ResizeObserver(resize).observe(frame);requestAnimationFrame(loop);
 })();
