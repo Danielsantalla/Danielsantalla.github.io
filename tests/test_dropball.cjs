@@ -1,6 +1,6 @@
 const vm=require("node:vm"),fs=require("node:fs"),assert=require("node:assert/strict"),{createCanvas,Path2D}=require('@napi-rs/canvas');
 const src=f=>fs.readFileSync('playground/dropball/'+f,'utf8');
-function device(search='',saved=[]){
+function device(search='',saved=[],theme='light'){
  const nodes={},requests=[],events={},store=new Map(saved);
  class Node{
    constructor(id){
@@ -25,7 +25,7 @@ function device(search='',saved=[]){
  const canvas=()=>{let c=createCanvas(319,567);c.style={};c.toBlob=()=>{};c.classList={add(){}};c.getBoundingClientRect=()=>get('stage').getBoundingClientRect();c.addEventListener=(k,f)=>events['canvas'+k]=f;return c};
  nodes.canvas=canvas();nodes['purchase-impact']=canvas();get('over').scrollTop=0;get('charge').children=Array.from({length:5},()=>new Node());
  const env={console,Date,URL,URLSearchParams,Path2D,crypto,performance,AbortController,devicePixelRatio:1,matchMedia:()=>({matches:true}),document:{
- getElementById:get,querySelector:get,querySelectorAll:()=>[],createElement:tag=>tag==='canvas'?canvas():new Node(),hidden:false,addEventListener(k,f){events['doc'+k]=f}},
+ documentElement:{dataset:{theme}},getElementById:get,querySelector:get,querySelectorAll:()=>[],createElement:tag=>tag==='canvas'?canvas():new Node(),hidden:false,addEventListener(k,f){events['doc'+k]=f}},
  requestAnimationFrame(){},setTimeout(){},clearTimeout(){},setInterval(){},navigator:{clipboard:{writeText:async s=>{env.shareText=s}}},
  location:{hostname:'raw.githack.com',href:'https://raw.githack.com/test/index.html'+search,search},
  localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},fetch:async(url,opt)=>{assert(url.endsWith('/dropball-v1'));const body=JSON.parse(opt.body);requests.push(body);return {ok:true,json:async()=>body.action==='replays'?[]:body.action==='rank'?{top:[{name:'Test',score:10,rank:1,you:true}],me:{rank:1,you:true}}:{ok:true}}},addEventListener(){},HTMLButtonElement:Node};
@@ -365,6 +365,18 @@ function device(search='',saved=[]){
  assert(tiles.removed&&tiles.scored&&tiles.score===1&&tiles.allWhite&&tiles.fragments>=6);
  assert.equal(tiles.drift,tiles.expected);
  assert(materials('breakRow(G.rows[0],null);G.score===1'));
+ // Night rendering keeps the same material silhouettes and collision rules.
+ const night=device('',[],'dark').test;
+ assert(night('DARK&&PAPER==="#151515"&&FLOOR_INK==="#e8e8e8"'));
+ assert(night(`(()=>{start();const row=G.rows[0];
+  Object.assign(row,{phase:0,dir:1,spikes:[],coins:[],segments:[
+    {x0:10,x1:100,dangerous:false},{x0:210,x1:300,dangerous:true}]});
+  const sample=x=>{let c=floorTexture(row);return Array.from(c.getContext('2d').getImageData(Math.round(x*canvas.width/W),Math.round((FLOOR_PAD+2)*canvas.height/H),1,1).data)};
+  const white=sample(45),metal=sample(245);
+  G.frags=[];breakRow(row,null);const intact=sample(245),cleared=sample(45);
+  draw();return white[0]<70&&metal[0]>200&&intact.join(',')===metal.join(',')&&cleared[3]===0&&G.frags.every(f=>!f.dangerous)&&G.score===1;
+ })()`));
+ assert(night(`(()=>{const c=preview('classic',38),pixel=c.getContext('2d').getImageData(19,19,1,1).data;return pixel[0]>200&&pixel[3]>240})()`));
  // Metal-only rows pay their point without shattering or breaking audio.
  assert(materials(`(()=>{reset();const row=G.rows[0];row.segments=[{x0:0,x1:50,dangerous:true}];
    let breaks=0;sfx.breakSfx=()=>breaks++;breakRow(row,null);
