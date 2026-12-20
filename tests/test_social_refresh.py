@@ -24,7 +24,7 @@ class SocialTests(unittest.TestCase):
     def test_tutorials_load_current_social_script_version(self):
         version = hashlib.sha256((ROOT / 'tweet-metrics.js').read_bytes()).hexdigest()[:12]
         paths = list((ROOT / 'tutorials').rglob('index.html'))
-        self.assertEqual(len(paths), 10)
+        self.assertEqual(len(paths), 15)
         for path in paths:
             self.assertIn(f'<script src="/tweet-metrics.js?v={version}" defer></script>', path.read_text(),
                           f'{path.relative_to(ROOT)} must use the current script hash to avoid stale cached UI')
@@ -46,11 +46,12 @@ class SocialTests(unittest.TestCase):
 
     def test_mapping(self):
         ids = s.ids_from_config(json.loads((ROOT / 'data/social-sources.json').read_text()))
-        self.assertEqual(len(ids['youtube']), 7)
+        self.assertEqual(len(ids['youtube']), 12)
         self.assertEqual(len(ids['x']), 9)
         for row in json.loads((ROOT / 'data/social-sources.json').read_text())['tutorials']:
             html = (ROOT / row['path'].strip('/') / 'index.html').read_text()
-            self.assertIn(row['x_id'], html)
+            if 'x_id' in row:
+                self.assertIn(row['x_id'], html)
             if 'youtube_id' in row:
                 self.assertIn(row['youtube_id'], html)
 

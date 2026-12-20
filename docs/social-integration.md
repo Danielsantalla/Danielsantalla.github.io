@@ -1,6 +1,6 @@
 # Public social integration
 
-Production uses GitHub Pages with API credentials only in Actions secrets. No tokens or imported API content belong in Git. Public snapshots are generated in the deployment artifact. `data/social-sources.json` maps nine tutorials to X posts and seven YouTube videos.
+Production uses GitHub Pages with API credentials only in Actions secrets. No tokens or imported API content belong in Git. Public snapshots are generated in the deployment artifact. `data/social-sources.json` maps fourteen tutorials to nine X posts and twelve YouTube videos. Five new lessons are YouTube-only; the original nine X source IDs and one-time X import guard are unchanged.
 
 ## YouTube
 
