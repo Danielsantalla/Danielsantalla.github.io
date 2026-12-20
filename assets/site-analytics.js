@@ -110,11 +110,19 @@
     '$session_id', '$window_id', '$pageview_id', '$lib', '$lib_version', '$insert_id',
     '$time', '$process_person_profile', '$browser', '$os', '$device_type', '$host',
     'utm_source', 'utm_medium', 'utm_campaign', '$referring_domain', '$session_entry_referring_domain', '$is_identified']);
+  const vitalFields = new Set(['$web_vitals_FCP_value', '$web_vitals_LCP_value',
+    '$web_vitals_INP_value', '$web_vitals_CLS_value']);
   function beforeSend(event) {
     if (!permitted() || !event) return null;
-    if (event.event.startsWith('$') && !['$pageview', '$pageleave'].includes(event.event)) return null;
+    if (event.event.startsWith('$') && !['$pageview', '$pageleave', '$web_vitals'].includes(event.event)) return null;
     const props = event.properties;
     for (const key of Object.keys(props)) {
+      if (vitalFields.has(key)) {
+        if (event.event === '$web_vitals' && typeof props[key] === 'number' &&
+            Number.isFinite(props[key]) && props[key] >= 0) continue;
+        delete props[key];
+        continue;
+      }
       if (fields.has(key)) continue;
       if (['$current_url', '$session_entry_url', '$referrer', '$session_entry_referrer'].includes(key)) {
         try {
@@ -130,6 +138,8 @@
     for (const key of ['utm_source', 'utm_medium', 'utm_campaign']) {
       if (typeof props[key] !== 'string' || !label.test(props[key])) delete props[key];
     }
+    // Never forward empty / malformed metrics or their diagnostic objects (DOM selectors, URLs).
+    if (event.event === '$web_vitals' && ![...vitalFields].some(key => key in props)) return null;
     props.$pathname = path;
     delete event.$set;
     delete event.$set_once;
@@ -152,7 +162,8 @@
       return;
     }
     const script = document.createElement('script');
-    script.src = host.replace('.i.posthog.com', '-assets.i.posthog.com') + '/static/array.js';
+    const assetsHost = host.replace('.i.posthog.com', '-assets.i.posthog.com');
+    script.src = assetsHost + '/static/array.js';
     script.referrerPolicy = 'no-referrer';
     await new Promise((resolve, reject) => {
       script.onload = resolve;
@@ -167,10 +178,23 @@
       capture_pageview: false, capture_pageleave: true,
       save_referrer: true, save_campaign_params: false,
       autocapture: false, capture_heatmaps: false, capture_dead_clicks: false,
-      rageclick: false, capture_exceptions: false, capture_performance: false,
+      rageclick: false, capture_exceptions: false,
+      capture_performance: {web_vitals: true, network_timing: false,
+        web_vitals_allowed_metrics: ['FCP', 'LCP', 'INP', 'CLS']},
       disable_session_recording: true, disable_surveys: true, disable_conversations: true,
       disable_product_tours: true, disable_web_experiments: true,
-      disable_external_dependency_loading: true, advanced_disable_flags: true,
+      // The SDK needs its web-vitals extension. Allow only that script from its own asset host.
+      disable_external_dependency_loading: false, advanced_disable_flags: true,
+      strict_script_versioning: true,
+      prepare_external_dependency_script(extension) {
+        if (!permitted()) return null;
+        try {
+          const url = new URL(extension.src);
+          if (url.origin !== assetsHost || !/^\/static\/(?:[\w.-]+\/)?web-vitals\.js$/.test(url.pathname)) return null;
+          extension.referrerPolicy = 'no-referrer';
+          return extension;
+        } catch { return null; }
+      },
       before_send: beforeSend,
       loaded(ph) {
         if (!permitted() || ph.has_opted_out_capturing()) {
