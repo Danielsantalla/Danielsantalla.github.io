@@ -71,6 +71,24 @@ async function load({origin=host, saved, dnt, gpc, sdkOptOut, redirect=false, qa
     assert.equal(config.capture_pageview,false);
     assert.equal(config.autocapture,false);
     assert.equal(config.capture_heatmaps,false);
+    assert.equal(config.capture_performance.web_vitals,true);
+    assert.equal(config.capture_performance.network_timing,false);
+    assert.equal(config.advanced_disable_flags,true);
+    const vitalsScript = {src:'https://us-assets.i.posthog.com/static/1.459.0/web-vitals.js'};
+    assert.equal(config.prepare_external_dependency_script(vitalsScript),vitalsScript);
+    assert.equal(vitalsScript.referrerPolicy,'no-referrer');
+    assert.equal(config.prepare_external_dependency_script({src:'https://us-assets.i.posthog.com/static/recorder.js'}),null);
+    assert.equal(config.prepare_external_dependency_script({src:'https://example.com/static/web-vitals.js'}),null);
+    const vital = config.before_send({event:'$web_vitals',properties:{
+      $web_vitals_FCP_value:123, $web_vitals_LCP_value:432, $web_vitals_CLS_value:0,
+      $web_vitals_INP_value:'private', $web_vitals_LCP_event:{url:'private',target:'private'},
+      $current_url:host+'/?token=private'}});
+    assert.equal(vital.properties.$web_vitals_FCP_value,123);
+    assert.equal(vital.properties.$web_vitals_LCP_value,432);
+    assert.equal(vital.properties.$web_vitals_CLS_value,0);
+    assert.ok(!JSON.stringify(vital).includes('private'));
+    assert.equal(config.before_send({event:'$web_vitals',properties:{$web_vitals_LCP_value:NaN}}),null);
+    assert.equal(config.before_send({event:'$autocapture',properties:{}}),null);
     const events=['game_start','game_over','collection_open','leaderboard_open',
                   'play_again','skin_equip','skin_purchase','upgrade_purchase'];
     for(const event of events) assert.ok(game.includes("gameAnalytics('"+event+"'"));
@@ -84,6 +102,8 @@ async function load({origin=host, saved, dnt, gpc, sdkOptOut, redirect=false, qa
     assert.equal(store.get(pref),'no');
     api.capture('game_start');
     assert.equal(records.length,9);
+    assert.equal(config.before_send({event:'$web_vitals',properties:{$web_vitals_FCP_value:8}}),null);
+    assert.equal(config.prepare_external_dependency_script(vitalsScript),null);
   }
-  console.log('PASS: analytics privacy, duplicate loads, pageviews and eight Paper Plane events');
+  console.log('PASS: analytics privacy, duplicate loads, pageviews, numeric web vitals and eight Paper Plane events');
 })().catch(err=>{console.error(err);process.exitCode=1;});
