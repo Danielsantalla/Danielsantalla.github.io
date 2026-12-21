@@ -140,6 +140,11 @@
     }
     // Never forward empty / malformed metrics or their diagnostic objects (DOM selectors, URLs).
     if (event.event === '$web_vitals' && ![...vitalFields].some(key => key in props)) return null;
+    // Keep the real browser user agent for PostHog's bot classification.
+    // Read it from navigator, never from caller-supplied event data.
+    const ua = navigator.userAgent;
+    if (typeof ua === 'string' && ua.trim() && ua.length <= 1024 &&
+        !/[\x00-\x1f\x7f]/.test(ua)) props.$raw_user_agent = ua;
     props.$pathname = path;
     delete event.$set;
     delete event.$set_once;
