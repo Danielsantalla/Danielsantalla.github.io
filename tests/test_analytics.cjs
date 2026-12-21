@@ -6,8 +6,9 @@ const source = fs.readFileSync(__dirname + '/../assets/site-analytics.js', 'utf8
 const game = fs.readFileSync(__dirname + '/../playground/paper-plane/game.js', 'utf8');
 const pref = 'ds-analytics-consent-v1';
 const host = 'https://danielsantalla.com';
+const browserUA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 
-async function load({origin=host, saved, dnt, gpc, sdkOptOut, redirect=false, qa, search="?token=private"}={}) {
+async function load({origin=host, saved, dnt, gpc, sdkOptOut, redirect=false, qa, userAgent=browserUA, search="?token=private"}={}) {
   const store = new Map([[pref,saved],['__ph_opt_in_out_phc_test',sdkOptOut],['ds-analytics-test-v1',qa]]);
   const records = [];
   const requests = [];
@@ -24,7 +25,7 @@ async function load({origin=host, saved, dnt, gpc, sdkOptOut, redirect=false, qa
   };
   const context = vm.createContext({
     URL, URLSearchParams, location: new URL(origin+'/playground/paper-plane/'+search),
-    navigator: {doNotTrack:dnt, globalPrivacyControl:gpc},
+    navigator: {doNotTrack:dnt, globalPrivacyControl:gpc, userAgent},
     localStorage: {getItem:k=>store.get(k)??null, setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},history:{state:null,replaceState(){}},
     document: {
       cookie:'',
@@ -56,13 +57,25 @@ async function load({origin=host, saved, dnt, gpc, sdkOptOut, redirect=false, qa
   assert.equal((await load({search:'?analytics_test=1'})).requests.length,0);
   assert.equal((await load({qa:'1',search:'?analytics_test=0',saved:'no'})).requests.length,0);
   const active=await load({qa:'1',search:'?analytics_test=0&utm_source=twitter&utm_medium=social&utm_campaign=launch'});
+  assert.equal(active.records[0].properties.$raw_user_agent,browserUA);
   assert.equal(active.records[0].properties.utm_source,'twitter');
   assert.equal(active.records[0].properties.utm_medium,'social');
   assert.equal(active.records[0].properties.utm_campaign,'launch');
+  active.api.capture('game_start',{game:'dropball',mode:'classic',$raw_user_agent:'private'});
+  assert.equal(active.records.at(-1).properties.game,'dropball');
+  assert.equal(active.records.at(-1).properties.$raw_user_agent,browserUA);
   active.api.capture('challenge_start',{mode:'challenge',course_day:20803,target_score:84,playerName:'private'});
   assert.equal(active.records.at(-1).properties.mode,'challenge');
   assert.equal(active.records.at(-1).properties.target_score,84);
   assert.ok(!JSON.stringify(active.records).includes('private'));
+  // Missing or invalid UA must stay unknown rather than be marked human.
+  for (const userAgent of ['', ' ', 'x'.repeat(1025), 'test\nagent']) {
+    const sample = await load({userAgent});
+    assert.ok(sample.records.every(e => !('$raw_user_agent' in e.properties)));
+  }
+  const botUA = 'Mozilla/5.0 (compatible; ExampleBot/1.0)';
+  const bot = await load({userAgent:botUA});
+  assert.ok(bot.records.every(e => e.properties.$raw_user_agent === botUA));
   for(const saved of [null,'yes']){
     const {api,config,records,requests,store,click}=await load({saved});
     assert.equal(requests.length,2);
@@ -83,6 +96,7 @@ async function load({origin=host, saved, dnt, gpc, sdkOptOut, redirect=false, qa
       $web_vitals_FCP_value:123, $web_vitals_LCP_value:432, $web_vitals_CLS_value:0,
       $web_vitals_INP_value:'private', $web_vitals_LCP_event:{url:'private',target:'private'},
       $current_url:host+'/?token=private'}});
+    assert.equal(vital.properties.$raw_user_agent,browserUA);
     assert.equal(vital.properties.$web_vitals_FCP_value,123);
     assert.equal(vital.properties.$web_vitals_LCP_value,432);
     assert.equal(vital.properties.$web_vitals_CLS_value,0);
@@ -94,6 +108,10 @@ async function load({origin=host, saved, dnt, gpc, sdkOptOut, redirect=false, qa
     for(const event of events) assert.ok(game.includes("gameAnalytics('"+event+"'"));
     for(const event of events.slice(1)) api.capture(event,{game:'paper_plane',score:4,playerName:'private'});
     assert.deepEqual(records.map(e=>e.event),['$pageview',...events]);
+    assert.ok(records.every(e=>e.properties.$raw_user_agent === browserUA));
+    const leave = config.before_send({event:'$pageleave',properties:{$raw_user_agent:'private',$user_agent:'private'}});
+    assert.equal(leave.properties.$raw_user_agent,browserUA);
+    assert.ok(!('$user_agent' in leave.properties));
     assert.ok(!JSON.stringify(records).includes('private'));
     const event=config.before_send({event:'$pageview',properties:{
       $current_url:host+'/?token=private', $referrer:'https://example.com/private',gclid:'private'}});
@@ -105,5 +123,5 @@ async function load({origin=host, saved, dnt, gpc, sdkOptOut, redirect=false, qa
     assert.equal(config.before_send({event:'$web_vitals',properties:{$web_vitals_FCP_value:8}}),null);
     assert.equal(config.prepare_external_dependency_script(vitalsScript),null);
   }
-  console.log('PASS: analytics privacy, duplicate loads, pageviews, numeric web vitals and eight Paper Plane events');
+  console.log('PASS: analytics privacy, duplicate loads, pageviews, numeric web vitals, authentic user-agent classification and eight Paper Plane events');
 })().catch(err=>{console.error(err);process.exitCode=1;});
