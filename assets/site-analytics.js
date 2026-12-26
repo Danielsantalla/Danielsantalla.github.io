@@ -76,8 +76,13 @@
     for (const k of counters) {
       if (Number.isSafeInteger(data[k]) && data[k] >= 0) props[k] = data[k];
     }
-    if (sdk) sdk.capture(name, props);
+    if (sdk) send(name, props);
     else if (pending.length < 100) pending.push([name, props]);
+  }
+
+  // A capture failure must never interrupt a run or prevent the next queued event.
+  function send(name, props) {
+    try { sdk?.capture(name, props); } catch {}
   }
 
   window.SiteAnalytics = {capture, disable};
@@ -151,10 +156,29 @@
     return event;
   }
 
+  // Recover from a transient network failure once, using the same endpoint.
+  // No retries after opt-out, QA mode or GPC/DNT; never bypass blockers.
+  async function retryOnce(operation) {
+    if (!permitted()) return null;
+    try { return await operation(); } catch {
+      if (!permitted()) return null;
+      await new Promise(resolve => setTimeout(resolve, 750));
+      if (!permitted()) return null;
+      return await operation();
+    }
+  }
+
   async function start() {
-    const res = await fetch('/assets/site-analytics-config.json', {cache:'no-cache', credentials:'omit'});
-    if (!res.ok || !permitted()) return;
-    const {project_token: token, api_host: host} = await res.json();
+    const config = await retryOnce(async () => {
+      const res = await fetch('/assets/site-analytics-config.json', {cache:'no-cache', credentials:'omit'});
+      if (!res.ok) {
+        if (res.status >= 500) throw new Error('Temporary analytics config failure');
+        return null;
+      }
+      return res.json();
+    });
+    if (!config || !permitted()) return;
+    const {project_token: token, api_host: host} = config;
     if (!/^phc_[A-Za-z0-9_-]+$/.test(token) ||
         !['https://us.i.posthog.com','https://eu.i.posthog.com'].includes(host)) return;
     // Respect a previous SDK opt-out even if the site's own key is absent.
@@ -166,16 +190,19 @@
       pending.length = 0;
       return;
     }
-    const script = document.createElement('script');
     const assetsHost = host.replace('.i.posthog.com', '-assets.i.posthog.com');
-    script.src = assetsHost + '/static/array.js';
-    script.referrerPolicy = 'no-referrer';
-    await new Promise((resolve, reject) => {
-      script.onload = resolve;
-      script.onerror = reject;
+    const loaded = await retryOnce(() => new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = assetsHost + '/static/array.js';
+      script.referrerPolicy = 'no-referrer';
+      script.onload = () => resolve(true);
+      script.onerror = () => {
+        script.remove();
+        reject(new Error('Analytics SDK load failed'));
+      };
       document.head.appendChild(script);
-    });
-    if (!permitted()) return;
+    }));
+    if (!loaded || !permitted()) return;
     window.posthog.init(token, {
       api_host: host, defaults: '2026-08-30',
       persistence: 'localStorage+cookie', cross_subdomain_cookie: false,
@@ -214,8 +241,8 @@
           const value = params.get(key);
           if (value && label.test(value)) attribution[key] = value;
         }
-        sdk.capture('$pageview', attribution);
-        for (const [name, props] of pending.splice(0)) sdk.capture(name, props);
+        send('$pageview', attribution);
+        for (const [name, props] of pending.splice(0)) send(name, props);
       }
     });
   }

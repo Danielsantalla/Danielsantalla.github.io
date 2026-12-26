@@ -4,11 +4,12 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const source = fs.readFileSync(__dirname + '/../assets/site-analytics.js', 'utf8');
 const game = fs.readFileSync(__dirname + '/../playground/paper-plane/game.js', 'utf8');
+const dropball = fs.readFileSync(__dirname + '/../playground/dropball/game.js', 'utf8');
 const pref = 'ds-analytics-consent-v1';
 const host = 'https://danielsantalla.com';
 const browserUA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 
-async function load({origin=host, saved, dnt, gpc, sdkOptOut, redirect=false, qa, userAgent=browserUA, search="?token=private"}={}) {
+async function load({origin=host, saved, dnt, gpc, sdkOptOut, redirect=false, qa, userAgent=browserUA, failConfig=0, failScript=0, optOutDuringRetry=false, search="?token=private"}={}) {
   const store = new Map([[pref,saved],['__ph_opt_in_out_phc_test',sdkOptOut],['ds-analytics-test-v1',qa]]);
   const records = [];
   const requests = [];
@@ -25,17 +26,19 @@ async function load({origin=host, saved, dnt, gpc, sdkOptOut, redirect=false, qa
   };
   const context = vm.createContext({
     URL, URLSearchParams, location: new URL(origin+'/playground/paper-plane/'+search),
+    setTimeout(fn) { if (optOutDuringRetry) store.set(pref,'no'); setImmediate(fn); },
     navigator: {doNotTrack:dnt, globalPrivacyControl:gpc, userAgent},
     localStorage: {getItem:k=>store.get(k)??null, setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},history:{state:null,replaceState(){}},
     document: {
       cookie:'',
       querySelector:s=>s.startsWith('meta')?redirect:s.startsWith('link')?{}:button,
-      createElement:()=>({}),
-      head:{appendChild(script){requests.push(script.src);script.onload();}}
+      createElement:()=>({remove(){}}),
+      head:{appendChild(script){requests.push(script.src);if(failScript-->0) script.onerror();else script.onload();}}
     },
     window: {posthog:sdk, addEventListener(){}},
     async fetch(url) {
       requests.push(url);
+      if(failConfig-->0) return {ok:false,status:503};
       return {ok:true, json:async()=>({project_token:'phc_test',api_host:'https://us.i.posthog.com'})};
     }
   });
@@ -43,7 +46,7 @@ async function load({origin=host, saved, dnt, gpc, sdkOptOut, redirect=false, qa
   vm.runInContext(source, context);
   const api=context.window.SiteAnalytics;
   api.capture('game_start',{game:'paper_plane',skin:'classic',pilot:'private',token:'private'});
-  await new Promise(resolve=>setImmediate(resolve));
+  for(let i=0;i<5;i++) await new Promise(resolve=>setImmediate(resolve));
   return {api,config,records,requests,store,click};
 }
 
@@ -56,6 +59,18 @@ async function load({origin=host, saved, dnt, gpc, sdkOptOut, redirect=false, qa
   assert.equal((await load({qa:'1'})).records.length,0);
   assert.equal((await load({search:'?analytics_test=1'})).requests.length,0);
   assert.equal((await load({qa:'1',search:'?analytics_test=0',saved:'no'})).requests.length,0);
+  // Initialisation failures recover exactly once without losing or double-counting queued plays.
+  for (const failure of [{failConfig:1},{failScript:1},{failConfig:1,failScript:1}]) {
+    const sample=await load(failure);
+    assert.deepEqual(sample.records.map(e=>e.event),['$pageview','game_start']);
+    assert.equal(sample.records[1].properties.$raw_user_agent,browserUA);
+  }
+  const blocked=await load({failScript:2});
+  assert.equal(blocked.requests.length,3);
+  assert.equal(blocked.records.length,0);
+  const optedOut=await load({failConfig:1,optOutDuringRetry:true});
+  assert.equal(optedOut.requests.length,1);
+  assert.equal(optedOut.records.length,0);
   const active=await load({qa:'1',search:'?analytics_test=0&utm_source=twitter&utm_medium=social&utm_campaign=launch'});
   assert.equal(active.records[0].properties.$raw_user_agent,browserUA);
   assert.equal(active.records[0].properties.utm_source,'twitter');
@@ -106,6 +121,7 @@ async function load({origin=host, saved, dnt, gpc, sdkOptOut, redirect=false, qa
     const events=['game_start','game_over','collection_open','leaderboard_open',
                   'play_again','skin_equip','skin_purchase','upgrade_purchase'];
     for(const event of events) assert.ok(game.includes("gameAnalytics('"+event+"'"));
+    for(const event of ['game_start','game_over','play_again']) assert.ok(dropball.includes("analytics('"+event+"'"));
     for(const event of events.slice(1)) api.capture(event,{game:'paper_plane',score:4,playerName:'private'});
     assert.deepEqual(records.map(e=>e.event),['$pageview',...events]);
     assert.ok(records.every(e=>e.properties.$raw_user_agent === browserUA));
@@ -123,5 +139,5 @@ async function load({origin=host, saved, dnt, gpc, sdkOptOut, redirect=false, qa
     assert.equal(config.before_send({event:'$web_vitals',properties:{$web_vitals_FCP_value:8}}),null);
     assert.equal(config.prepare_external_dependency_script(vitalsScript),null);
   }
-  console.log('PASS: analytics privacy, duplicate loads, pageviews, numeric web vitals, authentic user-agent classification and eight Paper Plane events');
+  console.log('PASS: analytics privacy, duplicate loads, pageviews, numeric web vitals, authentic user-agent classification, bounded startup recovery and eight Paper Plane events');
 })().catch(err=>{console.error(err);process.exitCode=1;});
