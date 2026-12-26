@@ -308,20 +308,20 @@ function start(){
  for(const id of ['intro','ready-nav','entry','game-credit'])show(id,false);
  show('tricks',true);show('pause-btn',true);
  Object.assign(g,{phase:'ground',s:length/2,dir:-1,height:144,time:0,jumps:0,
-  pumped:false,tricks:[],rotation:0,target:0,flip:0,pose:'',boost:0,peak:0,fire:0,poseIndex:0},motion.poseState(neutral));
+  pumped:false,scoring:SkateScoring.create(fair?bonus:null),rotation:0,target:0,flip:0,pose:'',boost:0,peak:0,fire:0,poseIndex:0},motion.poseState(neutral));
  motion.resetTurn(g);
- label('list','');label('combo','COMBO ×0');coach();analytics('game_start',{skin:'stickman'});
+ clearJump();coach();analytics('game_start',{skin:'stickman'});
 }
 function coach(){
  const hint=g.jumps<4&&best<3000;
  show('coach',hint||fair);
- label('coach',hint?['Drag sideways to spin','Swipe ↑ or ↓ to flip','Tap in the air to pose','Land with wheels on the wall'][g.jumps]:fair?bonus+'S ×2':'');
+ label('coach',hint?['Drag sideways to spin','Switch directions for full points','Swipe ↑ or ↓ to flip','Tap in the air to pose'][g.jumps]:fair?bonus+'S ×2':'');
 }
 function launch(){
  Object.assign(g,{phase:'air',air:0,duration:motion.jump(g.combo).duration+(g.pumped?.05:0),
-  flip:0,nextFlip:0,pose:'',poseTime:0,points:0,rotations:0,tricks:[],pumped:false});
+  flip:0,nextFlip:0,pose:'',poseTime:0,rotations:0,pumped:false});
  motion.resetTurn(g);
- g.jumps++;label('list','');g.pressV-=5;
+ g.jumps++;clearJump();g.pressV-=5;
  const queued=g.buffer;g.buffer=null;
  if(drag)drag.base=0;
  if(queued&&g.time-queued.at<.14){
@@ -332,13 +332,37 @@ function launch(){
  }
  sfx.noiseBurst(.19,850,.12);
 }
-function trick(name,value,type){
+function trickCount(count){
+ return count+(count===1?' TRICK':' TRICKS');
+}
+function clearJump(){
+ label('list','');label('in-air','');show('in-air',false);
+ label('combo',g.combo?'BOOST '+g.combo:'0 TRICKS');
+}
+function trick(name,type){
  if(type!=='POSE')g.rotations++;
  g.fire=Math.max(g.fire,type==='POSE'?.48:.86);
- g.tricks.push(name);g.points+=value*(fair&&type===bonus?2:1);
- label('list',(g.tricks.length>7?'+'+(g.tricks.length-7)+'\n':'')+g.tricks.slice(-7).join('\n'));
- if(!reduce)$('list').animate([{transform:'translateY(4px) scale(.95)'},{transform:'translateY(-1px) scale(1.07)',offset:.56},{transform:'none'}],{duration:158});
- sfx.charge(g.tricks.length-1);haptic();
+ const result=g.scoring.add(name,type);
+ if(g.boost>0){g.boost=0;show('boost',false)}
+ label('combo',trickCount(result.count));
+ label('in-air',result.points.toLocaleString('en-US'));show('in-air',true);
+ const list=$('list');list.replaceChildren();
+ for(const {name,factor} of result.recent){
+  const row=document.createElement('div');
+  row.textContent=name;
+  if(factor!==1){
+   const rate=document.createElement('span');
+   rate.textContent=factor>1?'×2':['','½','¼','⅛'][Math.log2(1/factor)];
+   rate.className=factor>1?'fresh':'repeat';row.append(rate);
+  }
+  list.append(row);
+ }
+ if(!reduce){
+  $('in-air').getAnimations().forEach(animation=>animation.cancel());
+  $('in-air').animate([{transform:'scale(1.23)'},{transform:'scale(.96)',offset:.68},{transform:'scale(1)'}],{duration:175});
+  list.lastChild.animate([{transform:'translateY(4px)',opacity:.25},{transform:'none',opacity:1}],{duration:120});
+ }
+ sfx.charge(result.count-1);haptic();
 }
 function act(type,direction=1){
  if(paused)return;
@@ -350,7 +374,7 @@ function act(type,direction=1){
   if(type==='tap'&&g.poseTime<.148){
    g.pose=['DAB','GRAB','DAB','GRAB','SUPERMAN','STAR','PEACE','WINDMILL'][g.poseIndex++%8];
    g.poseTime=.27;g.pressV-=6;g.fire=Math.max(g.fire,.32);
-   trick(g.pose,100,'POSE');
+   trick(g.pose,'POSE');
   }else if(type==='flip'&&g.flip){
    // Accept a second swipe during the last few frames without forcing a late crash.
    if(g.flipDuration-g.flipAge<.092&&g.duration-g.air>g.flipDuration*1.05)g.nextFlip=direction;
@@ -370,6 +394,7 @@ function land(){
  const fail=landingError();
  const p=position();
  if(fail){
+  g.scoring.finish(false);clearJump();
   Object.assign(g,{phase:'crash',reason:fail,fall:0,lives:g.lives-1,combo:0,risk:false,fire:0,boost:0});
   show('boost',false);show('coach',false);show('pause-btn',false);
   label('combo',g.lives?'OUCH!':'WIPEOUT');label('list','');
@@ -378,34 +403,38 @@ function land(){
  // Credit a recovered turn once, including a catch just short of the final frame.
  if(g.flip)completeFlip();
  g.rotation=Math.round(g.rotation);creditTurn();g.pressV=41;g.poseTime=0;
- if(g.points){
-  // Only full spins and flips build the multiplier. Poses can save it for one jump.
+ const {count,points:gain}=g.scoring.finish(true);
+ if(gain){
+  // The boost controls airtime independently of the score.
   if(g.rotations){g.combo+=g.rotations;g.risk=false}
   else if(g.risk){g.combo=0;g.risk=false}
   else g.risk=g.combo>0;
-  g.peak=Math.max(g.peak,g.combo);
-  const gain=g.points*Math.max(1,g.combo);
+  g.peak=Math.max(g.peak,count);
   g.score=Math.min(999999999,g.score+gain);
   g.runCoins+=fair?0:Math.ceil(gain/300);
   g.fire=g.combo?1.04:.56;g.boost=1.16;
   show('boost',true);
-  $('boost').querySelector('strong').textContent=g.risk?'COMBO AT RISK':g.combo?'BOOST ×'+g.combo:'NICE POSE';
-  $('boost').querySelector('div').textContent='+'+gain;
+  $('boost').querySelector('strong').textContent='+'+gain.toLocaleString('en-US');
+  $('boost').querySelector('div').textContent=trickCount(count)+(g.risk?' · BOOST AT RISK':'');
   if(!reduce)$('score').animate([{transform:'scale(1.2)'},{transform:'scale(1)'}],{duration:240});
   sfx.chirp();haptic();effects.impact(p.x,0);
  }else{g.combo=0;g.risk=false;g.fire=0}
- label('combo','COMBO ×'+g.combo);heads();coach();
+ clearJump();heads();coach();
  Object.assign(g,{dir:-g.dir,phase:'ground',height:motion.jump(g.combo).height,pose:''});
  motion.resetTurn(g);
  sfx.bounce();sfx.noiseBurst(.15,1200,.21);
 }
 // Simulate independently of refresh rate, including Low Power Mode.
 function creditTurn(){
- const turns=Math.floor(Math.abs(g.rotation)+.042);
- if(turns>g.turns){g.turns=turns;trick('360',300,'SPIN')}
+ // Crossing a full turn from the last credited orientation also handles reversals.
+ const delta=g.rotation-g.turns;
+ if(Math.abs(delta)<.958)return;
+ const direction=Math.sign(delta);
+ g.turns+=direction;
+ trick(direction>0?'360 →':'← 360','SPIN');
 }
 function completeFlip(){
- trick(g.flip>0?'HEELFLIP':'KICKFLIP',300,'FLIP');
+ trick(g.flip>0?'HEELFLIP':'KICKFLIP','FLIP');
  g.flip=0;g.pressV+=6;
 }
 function landingError(){
@@ -436,7 +465,7 @@ function step(dt){
   if(g.fall>.98){
    if(!g.lives){finish();return}
    Object.assign(g,{phase:'ground',s:length/2,dir:-g.dir,height:144,flip:0,pumped:false},motion.poseState(neutral));
-   motion.resetTurn(g);show('pause-btn',true);label('combo','COMBO ×0');coach();
+   motion.resetTurn(g);show('pause-btn',true);clearJump();coach();
   }
  }
  effects.tick(dt,position(),g);
@@ -640,7 +669,7 @@ function finish(){
  if(fair){
   SkateChallenge.record(challenge.day,g.score);
   label('daily-info',challenge.day+' · '+bonus+'S ×2');
-  label('target-result',challenge.target===null?'MAX COMBO ×'+g.peak:(g.score>challenge.target?'YOU BEAT ':'TARGET ')+challenge.target);
+  label('target-result',challenge.target===null?'BEST JUMP · '+trickCount(g.peak):(g.score>challenge.target?'YOU BEAT ':'TARGET ')+challenge.target);
   show('today',challenge.day!==SkateChallenge.today());$('today').href=SkateChallenge.dailyQuery();
  }else{
   prog.best=best;prog.wallet+=g.runCoins;
