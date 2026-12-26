@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#fff">
+<title>SKATE — Play Free Online</title>
+<meta name="description" content="Ride the halfpipe and chain spins, flips and grabs in SKATE, a free arcade game by Daniel Santalla.">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://danielsantalla.com/playground/skate/">
+<link rel="stylesheet" href="../dropball/style.css?v=11">
+<link rel="stylesheet" href="./style.css">
+<meta property="og:title" content="Skate · How high can you go?">
+<meta property="og:description" content="Spin, flip and stick the landing. Play the daily challenge or chase a new best.">
+<meta property="og:url" content="https://danielsantalla.com/playground/skate/">
+<meta name="twitter:card" content="summary">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Skate","gamePlatform":"Web browser","genre":"Arcade","isAccessibleForFree":true,"url":"https://danielsantalla.com/playground/skate/","author":{"@type":"Person","name":"Daniel Santalla"}}</script>
+<script defer src="../../assets/site-analytics.js?v=18"></script>
+</head>
+<body>
+<main id="frame" aria-label="SKATE game">
+<div id="stage">
+<canvas id="canvas" aria-label="Halfpipe. Drag sideways to spin, swipe up or down to flip and tap to pose.">
+</canvas>
+<div id="hud">
+<div class="hud-row">
+<div class="hud-left">
+<div id="hearts" aria-label="Extra lives">
+</div>
+</div>
+<div class="hud-center">
+<div class="score-wrap">
+<div id="score">000</div>
+</div>
+<div id="best">BEST 000</div>
+</div>
+<div class="hud-right">
+<div id="wallet">
+<span id="wallet-value">0</span>
+<span class="coin-icon">
+</span>
+</div>
+</div>
+</div>
+</div>
+<div id="intro">
+<div id="daily-caption" hidden>
+<svg class="imp" viewBox="0 0 24 24" aria-hidden="true">
+<path fill="currentColor" d="M2 2l6 4a10 10 0 018 0l6-4-1 9a9.4 9.4 0 11-18 0z"/>
+<path d="M6 10l4 2m8-2-4 2m-6 3q4 5 8 0" fill="none" stroke="white" stroke-linecap="round" stroke-width="1.8"/>
+</svg>
+<b>DAILY CHALLENGE</b>
+<svg class="imp" viewBox="0 0 24 24" aria-hidden="true">
+<path fill="currentColor" d="M2 2l6 4a10 10 0 018 0l6-4-1 9a9.4 9.4 0 11-18 0z"/>
+<path d="M6 10l4 2m8-2-4 2m-6 3q4 5 8 0" fill="none" stroke="white" stroke-linecap="round" stroke-width="1.8"/>
+</svg>
+</div>
+<div class="title-block"><h1>Skate</h1></div>
+<button id="start" type="button">Tap to start</button>
+<div id="controls">Drag ↔ to spin · Swipe ↕ to flip · Tap to pose</div>
+<div id="rules"></div></div>
+<button id="pause-btn" hidden aria-label="Pause">Ⅱ</button>
+<div id="tricks" hidden><b>SKATE</b><div id="combo"></div><div id="list"></div></div>
+<div id="coach" hidden></div>
+<div id="boost" hidden><strong></strong><div></div></div>
+<div id="pause" hidden role="dialog" aria-modal="true" aria-label="Game paused">
+<strong>PAUSED</strong>
+<button id="resume" type="button">TAP TO RESUME</button>
+</div>
+<div id="ready-nav">
+<button id="ready-collection" type="button">COLLECTION</button>
+<button id="ready-ranking" type="button">LEADERBOARD</button>
+</div>
+<div id="entry"><a id="daily" href="?mode=daily"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.6 9.2C3.1 6.7 3.6 4.1 4.5 2.8L8.1 6.4a10 10 0 0 1 7.8 0l3.6-3.6c.9 1.3 1.4 3.9-.1 6.4a8.7 8.7 0 1 1-14.8 0Z"/><path d="m7.5 11.5 2.4 1.4m4.2 0 2.4-1.4M8.4 16.1c1.8 2.3 5.4 2.3 7.2 0"/></svg><span><strong>DAILY CHALLENGE</strong><small id="streak" hidden></small></span><svg class="mode-arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></a><a class="classic" href="./index.html" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4m6-6-6 6 6 6"/></svg><span><strong>BACK TO CLASSIC</strong></span></a></div>
+<div class="game-credit" id="game-credit">
+<a href="https://danielsantalla.com/playground/">A game by <strong>Daniel Santalla</strong>
+</a>
+</div>
+<div id="over" hidden>
+<a id="go-home" href="./index.html" aria-label="Return to start">← HOME</a>
+<div id="over-wallet">
+<span class="coin-icon">
+</span>
+<span id="over-wallet-value">0</span>
+<span id="earned" hidden>
+</span>
+</div>
+<div id="coin-doobers" aria-hidden="true">
+</div>
+<div class="over-inner">
+<div class="results">
+<div class="over-title">WIPEOUT</div>
+<p id="death-explanation">
+</p>
+<div id="over-score">000</div>
+<div class="result-meta">
+<div id="over-best">BEST 000</div>
+</div>
+<div id="new-best" hidden>NEW BEST</div>
+<button id="result-rank" type="button">LEADERBOARD</button>
+</div>
+<div id="result-actions">
+<button id="retry" type="button">PLAY AGAIN</button>
+<button id="share-score" type="button" aria-label="Share score">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+<circle cx="18" cy="5" r="3"/>
+<circle cx="6" cy="12" r="3"/>
+<circle cx="18" cy="19" r="3"/>
+<path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4"/>
+</svg>
+<span class="challenge-share-label">CHALLENGE A FRIEND</span>
+<span id="share-bonus">2×<span class="coin-icon">
+</span>
+</span>
+</button>
+</div>
+<section id="daily-results" hidden>
+<strong id="target-result"></strong><div id="daily-info"></div>
+<a id="today" hidden>PLAY TODAY’S CHALLENGE →</a>
+<a class="classic" href="./index.html">← BACK TO CLASSIC</a>
+</section>
+<section class="results-shop">
+<h2 class="section-heading">SKATE SHOP</h2>
+<div id="shop">
+</div>
+</section>
+<section class="results-upgrades">
+<h2 class="section-heading">PERMANENT UPGRADES</h2>
+<div id="upgrades">
+</div>
+</section>
+<div id="over-nav">
+<button id="collection-button" type="button">COLLECTION</button>
+<button id="over-ranking" type="button">LEADERBOARD</button>
+<div class="drop-footer">
+<a id="more-games" href="https://danielsantalla.com/playground/">More games by Dan S.</a>
+</div>
+</div>
+</div>
+</div>
+<div id="collection" hidden role="dialog" aria-modal="true" aria-label="Collection">
+<div class="collection-panel">
+<div class="collection-head">
+<strong>COLLECTION</strong>
+<span id="collection-count">
+</span>
+<button id="close-collection" type="button" aria-label="Close">×</button>
+</div>
+<div id="collection-grid">
+</div>
+<p class="collection-hint">Select an unlocked skin to equip it.</p>
+</div>
+</div>
+<div id="ranking" hidden role="dialog" aria-modal="true" aria-labelledby="rank-heading">
+<div class="rank-panel">
+<div class="rank-head"><strong id="rank-heading"><svg class="rank-trophy" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M6 3h12v2h4v3a5 5 0 0 1-5.2 5A6 6 0 0 1 13.5 15.8V19H17v3H7v-3h3.5v-3.2A6 6 0 0 1 7.2 13 5 5 0 0 1 2 8V5h4V3ZM4.5 7.5V8a2.5 2.5 0 0 0 2 2.45A8 8 0 0 1 6 7.5H4.5Zm15 0H18a8 8 0 0 1-.5 2.95 2.5 2.5 0 0 0 2-2.45v-.5Z"/></svg><span id="rank-title">LEADERBOARD</span><svg class="rank-trophy" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M6 3h12v2h4v3a5 5 0 0 1-5.2 5A6 6 0 0 1 13.5 15.8V19H17v3H7v-3h3.5v-3.2A6 6 0 0 1 7.2 13 5 5 0 0 1 2 8V5h4V3ZM4.5 7.5V8a2.5 2.5 0 0 0 2 2.45A8 8 0 0 1 6 7.5H4.5Zm15 0H18a8 8 0 0 1-.5 2.95 2.5 2.5 0 0 0 2-2.45v-.5Z"/></svg></strong><button id="rank-close" type="button" aria-label="Close">×</button>
+</div>
+<div class="local">ON THIS DEVICE</div>
+<div class="rank-tabs" role="group" aria-label="Ranking period">
+<button data-period="day" type="button">TODAY</button>
+<button data-period="week" type="button">THIS WEEK</button>
+<button data-period="all" type="button">ALL TIME</button>
+</div>
+<div class="rank-labels">
+<span>RANK / RUN</span>
+<span>SCORE</span>
+</div>
+<div id="rank-rows" role="region" aria-label="Top 100 runs" tabindex="0" aria-live="polite">
+</div>
+</div>
+</div>
+<div id="ui-toast" hidden role="status">
+</div>
+<div id="save-warning" hidden>Progress could not be saved on this device.</div>
+</div>
+</main>
+<dialog id="about-game">
+<div class="about-head">
+<h2>How to play Skate</h2>
+<button aria-label="Close" onclick="this.closest('dialog').close()">×</button>
+</div>
+<p>Ride the halfpipe automatically. Tap on the ramp to pump for height. Once airborne, drag sideways to spin, swipe up or down to flip your board, or tap to strike a pose.</p>
+<p>Finish each full rotation before you come down. Land with your wheels against the wall. Each spin or flip adds one to your multiplier. Poses score points and protect a combo for one jump. Two pose-only jumps or an empty jump reset it.</p>
+<p>Use ← or → for a full turn, ↑ or ↓ to flip, Space to pose or pump and Esc to pause. Earn coins in Classic for new outfits and upgrades. Daily gives everyone the same trick bonus, one life and no upgrades.</p>
+</dialog>
+<script defer src="./challenge.js"></script>
+<script defer src="./park.js"></script>
+<script defer src="./game.js"></script>
+</body>
+</html>
