@@ -8,8 +8,8 @@ const SkateScoring=(()=>{
   left:['Spin L',spin,'SPIN'],
   kick:['Kickflip',[50,100,350,1000,2000],'FLIP'],
   heel:['Heelflip',[50,150,350,1000,2000],'FLIP'],
-  upTwist:['Twist ↑',[150,750,2000],'FLIP'],
-  downTwist:['Twist ↓',[300,750,2000],'FLIP']
+  upTwist:['Twist ↑',[300,750,2000],'FLIP'],
+  downTwist:['Twist ↓',[150,750,2000],'FLIP']
  };
  const names=['Single','Double','Triple','Quad','Quint'];
  function create(dailyBonus=null){
@@ -18,7 +18,7 @@ const SkateScoring=(()=>{
   let previous=null,streak=0,total=0,lines=[];
   function add(move){
    const [title,tiers,type]=moves[move]??[move,[50],'POSE'];
-   const special=previous==='kick'&&streak===1&&move==='downTwist';
+   const special=previous==='kick'&&streak===1&&move==='upTwist';
    streak=previous===move?streak+1:1;
    previous=move;
    const tier=Math.min(streak,tiers.length)-1;

@@ -308,7 +308,7 @@ function start(){
  for(const id of ['intro','ready-nav','entry','game-credit'])show(id,false);
  show('tricks',true);show('pause-btn',true);
  Object.assign(g,{phase:'ground',s:length/2,dir:-1,height:144,time:0,jumps:0,
-  pumped:false,scoring:SkateScoring.create(fair?bonus:null),rotation:0,target:0,flip:0,twist:0,boost:0,peak:0,fire:0,poseIndex:0},motion.poseState(neutral));
+  pumped:false,scoring:SkateScoring.create(fair?bonus:null),rotation:0,target:0,flip:0,twist:0,peak:0,fire:0,poseIndex:0},motion.poseState(neutral));
  motion.resetTurn(g);
  clearJump();coach();analytics('game_start',{skin:'stickman'});
 }
@@ -336,16 +336,16 @@ function trickCount(count){
  return count+(count===1?' TRICK':' TRICKS');
 }
 function clearJump(){
+ show('boost',false);
  label('list','');label('in-air','');show('in-air',false);
  $('tricks').classList.remove('landed');
- label('combo',g.combo?'BOOST '+g.combo:'0 TRICKS');
+ label('combo','0 TRICKS');
 }
 function trick(move){
  const isPose=Boolean(poses[move]);
  if(!isPose)g.rotations++;
  g.fire=Math.max(g.fire,isPose ? .48 : .86);
  const result=g.scoring.add(move);
- if(g.boost>0){g.boost=0;show('boost',false)}
  $('tricks').classList.remove('landed');
  label('combo',trickCount(result.count));
  label('in-air',result.points.toLocaleString('en-US'));show('in-air',true);
@@ -368,7 +368,9 @@ function trick(move){
 }
 function countUp(){
  if(g.displayScore===g.score)return;
- const u=Math.min(1,(g.time-g.bankTime)/g.bankDuration);
+ // A faster crossing must still finish counting before the next jump.
+ const progress=g.phase==='ground'?(g.dir>0?g.s:length-g.s)/length:1;
+ const u=Math.min(1,Math.max(progress,(g.time-g.bankTime)/g.bankDuration));
  const next=u>=1?g.score:Math.floor(g.bankStart+(g.score-g.bankStart)*(1-(1-u)**2));
  if(next!==g.displayScore){
   g.displayScore=next;label('score',fmt(next));
@@ -408,8 +410,8 @@ function land(){
  const p=position();
  if(fail){
   g.scoring.finish(false);clearJump();
-  Object.assign(g,{phase:'crash',reason:fail,fall:0,lives:g.lives-1,combo:0,risk:false,fire:0,boost:0});
-  show('boost',false);show('coach',false);show('pause-btn',false);
+  Object.assign(g,{phase:'crash',reason:fail,fall:0,lives:g.lives-1,combo:0,risk:false,fire:0});
+  show('coach',false);show('pause-btn',false);
   label('combo',g.lives?'OUCH!':'WIPEOUT');label('list','');
   effects.impact(p.x,0,true);sfx.damage();haptic('medium');heads();return;
  }
@@ -427,12 +429,12 @@ function land(){
   g.bankDuration=reduce?0:Math.min(.84,.23+Math.sqrt(gain)*.016);
   g.score=Math.min(999999999,g.score+gain);
   if(reduce)g.displayScore=g.score;
-  $('tricks').classList.add('landed');show('in-air',false);
+  $('tricks').classList.add('landed');show('in-air',false);label('in-air','');
   g.runCoins+=fair?0:Math.ceil(gain/300);
-  g.fire=g.combo?1.04:.56;g.boost=1.16;
+  g.fire=g.combo?1.04:.56;
   show('boost',true);
   $('boost').querySelector('strong').textContent='+'+gain.toLocaleString('en-US');
-  $('boost').querySelector('div').textContent=trickCount(count)+(g.risk?' · BOOST AT RISK':'');
+  $('boost').querySelector('div').textContent=trickCount(count)+(g.risk?' · BOOST AT RISK':g.combo?' · BOOST '+g.combo:'');
   if(!reduce)$('score').animate([{transform:'scale(1.2)'},{transform:'scale(1)'}],{duration:240});
   sfx.chirp();haptic();effects.impact(p.x,0);
  }else{g.combo=0;g.risk=false;g.fire=0}
@@ -463,7 +465,6 @@ function landingError(){
 function step(dt){
  g.time+=dt;
  motion.animate(g,dt,neutral,poses);
- if(g.boost>0&&(g.boost-=dt)<=0)show('boost',false);
  g.fire=Math.max(0,g.fire-dt);
  if(g.phase==='ground'){
   const v=Math.sqrt(1500*(Math.min(g.height,560)+surface(g.s).y));
