@@ -116,15 +116,15 @@ function renderer(c){
   for(const x of [-10,10])circle(x,2.35*bank,2.35,'#fff',1.65);
   c.restore();
  }
- function skater({x,y,a,tuck=0,joints=neutral,flip=0,spin=0,fall=0,scale=1,night=0,lean=0}){
+ function skater({x,y,a,tuck=0,joints=neutral,flip=0,spin=0,twist=0,fall=0,scale=1,night=0,lean=0}){
   c.save();c.translate(x,y);c.rotate(a);c.scale(scale,scale);c.translate(0,-24);
   c.rotate(spin);c.translate(0,24);
   c.lineCap=c.lineJoin='round';
   const kick=Math.abs(Math.sin(flip*.5));
   const [tilt,bend,back,elbow,front,wrist,look,lift,shift,roll]=joints;
   const squat=Math.min(1.28,tuck+bend);
-  const hipX=shift-2.8*tuck,hipY=-22+6.4*squat-kick*3-lift;
-  const angle=tilt+.52*tuck+lean;
+  const hipX=shift-2.8*tuck+Math.sin(twist)*3,hipY=-22+6.4*squat-kick*3-lift;
+  const angle=tilt+.52*tuck+lean-.47*Math.sin(twist);
   const sx=hipX+Math.sin(angle)*13,sy=hipY-Math.cos(angle)*13;
   const hx=sx+Math.sin(angle+look)*9.3,hy=sy-Math.cos(angle+look)*9.3;
   const limbs=[];
@@ -151,6 +151,10 @@ function renderer(c){
   arm(front-tuck*.4+fall,wrist-tuck*.55-fall);
   limbs.push([hipX,hipY,sx,sy,hx,hy]);
   c.save();c.translate(fall*23,-fall*17);c.rotate(fall*5);
+  if(twist){
+   // A diagonal swipe spins the board under the feet without auto-turning the skater.
+   c.translate(0,-5);c.scale(Math.cos(twist),1);c.translate(0,5);
+  }
   if(night>.25)line([-17,-8,-12,-5,12,-5,17,-8],5,'white');
   deck(flip);c.restore();
   if(night>0){

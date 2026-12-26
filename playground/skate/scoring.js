@@ -1,27 +1,45 @@
 'use strict';
-// The first five fresh totals are 100, 200, 400, 800 and 1,500.
-// Discount just the new contribution, keeping earlier tricks intact in a mixed jump.
+// Each tier contributes a line item, not a replacement total.
+// Reference tables: https://www.darkspyro.net/year/skateboard/
 const SkateScoring=(()=>{
- const values=[100,100,200,400,700];
- function increment(index){
-  return values[index]??Math.min(3000,1000+(index-5)*500);
- }
+ const spin=[50,100,200,750,2000];
+ const moves={
+  right:['Spin R',spin,'SPIN'],
+  left:['Spin L',spin,'SPIN'],
+  kick:['Kickflip',[50,100,350,1000,2000],'FLIP'],
+  heel:['Heelflip',[50,150,350,1000,2000],'FLIP'],
+  upTwist:['Twist ↑',[150,750,2000],'FLIP'],
+  downTwist:['Twist ↓',[300,750,2000],'FLIP']
+ };
+ const names=['Single','Double','Triple','Quad','Quint'];
  function create(dailyBonus=null){
-  const history=[];
-  let pending=[],sum=0;
-  function add(name,type){
-   const repeats=history.reduce((n,jump)=>n+Number(jump.has(name)),0);
-   const factor=(dailyBonus===type?2:1)/2**repeats;
-   sum+=increment(pending.length)*factor;
-   pending.push({name,factor});
-   return {count:pending.length,points:Math.round(sum),recent:pending.slice(-4)};
+  // The history belongs to the run. A crash discards both points and pending penalties.
+  const landed=new Map();
+  let previous=null,streak=0,total=0,lines=[];
+  function add(move){
+   const [title,tiers,type]=moves[move]??[move,[50],'POSE'];
+   const special=previous==='kick'&&streak===1&&move==='downTwist';
+   streak=previous===move?streak+1:1;
+   previous=move;
+   const tier=Math.min(streak,tiers.length)-1;
+   const id=special?'flipTwist':move+'/'+tier;
+   const name=special?'Flip + twist':type==='POSE'?title:names[tier]+' '+title;
+   const base=special?2500:tiers[tier];
+   const repeats=landed.get(id)||0;
+   const bonus=dailyBonus===type?2:1;
+   // Keep long endless runs scoring, even once integer halving reaches one.
+   const value=Math.max(1,Math.floor(base/2**repeats))*bonus;
+   lines.push({id,name,value,repeats,bonus});
+   total+=value;
+   return {count:lines.length,points:total,recent:lines.slice(-5)};
   }
-  function finish(landed){
-   // One mark per trick per jump. Even an empty jump ages the window.
-   history.push(new Set(landed?pending.map(t=>t.name):[]));
-   if(history.length>3)history.shift();
-   const result={count:pending.length,points:landed?Math.round(sum):0};
-   pending=[];sum=0;
+  function finish(landedClean){
+   const result={count:lines.length,points:landedClean?total:0};
+   if(landedClean){
+    // Consecutive tricks at the cap pay the same amount within a single jump.
+    for(const key of new Set(lines.map(line=>line.id)))landed.set(key,(landed.get(key)||0)+1);
+   }
+   previous=null;streak=0;total=0;lines=[];
    return result;
   }
   return {add,finish};

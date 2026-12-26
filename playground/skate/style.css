@@ -9,7 +9,6 @@
 #tricks b{font-size:24px;border-bottom-width:2px;padding-bottom:2px}
 #combo{font-size:10px;font-weight:800;background:white;border:1.5px solid #111;border-radius:18px;padding:3px 10px;margin-top:6px}
 #combo:before{content:"";display:inline-block;height:6px;width:6px;border-radius:50%;background:#f91627;vertical-align:1px;margin-right:5px}
-#list{margin-top:5px;text-align:center;white-space:pre-line;font-size:12px;font-weight:800;line-height:1.25}
 #boost{pointer-events:none;position:absolute;bottom:78px;width:100%;text-align:center;font:800 11px Arial,sans-serif;animation:skate-pop 1.16s both}
 #boost strong{display:inline-block;background:#ffc51c;border:2px solid #111;letter-spacing:-.04em;font-size:25px;padding:4px 12px;margin-bottom:4px}
 @keyframes skate-pop{0%{transform:scale(.6)}14%{transform:scale(1.1)}25%,78%{transform:none;opacity:1}100%{transform:translateY(-7px);opacity:0}}
@@ -43,12 +42,16 @@
 #stage.space #hud{background:linear-gradient(#0b0e18bb,transparent)}
 #stage #over{align-items:center}
 
-#in-air{font-size:24px;letter-spacing:-.045em;font-weight:900;line-height:1.15;margin-top:5px;font-variant-numeric:tabular-nums}
-#list{margin-top:3px;line-height:1.3;font-size:11px}
-#list>div:not(:last-child){opacity:.64}
-#list span{display:inline-block;margin-left:4px;font-size:11px;line-height:1;padding:1px 3px;border-radius:3px;text-shadow:none}
-#list .repeat{background:#f41c32;color:white}
-#list .fresh{background:#ffca16;color:#141414}
+#in-air{font-size:19px;letter-spacing:-.04em;font-weight:900;line-height:1.1;margin-top:4px;font-variant-numeric:tabular-nums}
+#list{display:grid;gap:1px;width:132px;margin-top:5px;font:700 11px/1.2 Arial,sans-serif;text-align:left}
+#list>div{display:flex;align-items:baseline;justify-content:space-between;gap:5px}
+#list span{font-variant-numeric:tabular-nums;font-weight:900}
+#list .repeat{color:#dc1426}
+#list .fresh{color:#916309}
+#list .earlier{opacity:.7}
+#tricks.landed #list{opacity:.74}
+#stage.space #list .repeat{color:#ff7b82}
+#stage.space #list .fresh{color:#ffca16}
 #stage.space #in-air{text-shadow:0 1px 3px #0b0e18,0 0 6px #0b0e18}
 #stage #boost strong{min-width:108px;font-size:28px;line-height:1.05}
 #boost>div{letter-spacing:.045em}
