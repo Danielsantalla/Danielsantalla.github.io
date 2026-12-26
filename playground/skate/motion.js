@@ -37,39 +37,32 @@ const SkateMotion=(()=>{
   return delta<=.22+.022*level;
  }
  function poseState(rest){
-  return {joints:[...rest],velocity:rest.map(()=>0),pose:'',poseTime:0,catchTime:0,catchAngle:0,press:0,pressV:0};
+  return {joints:[...rest],poseFrom:[...rest],pose:'',poseAge:0,posing:false,
+   catchTime:0,catchAngle:0,press:0,pressV:0};
  }
- // Secondary action while holding a pose. Keep a moving target instead of freezing on the keyframe.
- function gesture(g,rest,poses){
-  if(!g.poseTime)return rest;
-  const goal=poses[g.pose].slice(),t=1-g.poseTime/.27;
-  const sway=Math.sin(Math.PI*t),kick=Math.sin(2*Math.PI*t);
-  switch(g.pose){
-   case 'DAB':
-    goal[1]+=.24*kick;goal[8]-=1.3*sway;goal[14]+=3.6*kick;goal[15]-=.44*sway;break;
-   case 'GRAB':
-    goal[0]-=.16*kick;goal[8]+=1.6*kick;goal[13]+=3*kick;goal[14]+=2.6*sway;break;
-   case 'SUPERMAN':
-    goal[0]+=.16*kick;goal[11]+=5*kick;goal[12]+=.73*kick;goal[5]-=.26*sway;break;
-   case 'STAR':
-    goal[7]+=1.65*sway;goal[11]+=3.2*kick;goal[14]-=3.2*kick;goal[9]-=.32*kick;break;
-   case 'PEACE':
-    goal[8]+=2.5*kick;goal[11]+=4.5*kick;goal[5]+=.6*kick;goal[0]-=.15*kick;break;
-   case 'WINDMILL':
-    goal[2]+=1.35*kick;goal[3]+=1.52*kick;goal[4]+=1.35*kick;goal[5]+=1.52*kick;
-    goal[9]+=.52*kick;goal[14]+=7*kick;goal[15]+=.6*sway;break;
-  }
-  return goal;
+ // A new tap interrupts the transition exactly where the previous one was drawn.
+ function setPose(g,pose){
+  if(!pose&&!g.pose)return;
+  for(let i=0;i<g.joints.length;i++)g.poseFrom[i]=g.joints[i];
+  g.pose=pose;g.poseAge=0;g.posing=true;
  }
- // Torso, elbows, head, hips, then two ankles. Hips lead the motion, toes trail it.
- const response=[1,1,1,.87,1,.87,.73,1,1.1,1.1,.83,.83,.69,.83,.83,.69];
+ // Hips lead the hit. Hands and feet follow by about one frame, then lock.
+ const settle=[.080,.075,.080,.092,.080,.092,.090,.075,.070,.070,.090,.090,.100,.090,.090,.100];
  function animate(g,dt,rest,poses){
-  g.poseTime=Math.max(0,g.poseTime-dt);
-  const goal=gesture(g,rest,poses);
-  for(let i=0;i<rest.length;i++){
-   const k=(g.poseTime>0?42:31)*response[i];
-   const v=g.velocity[i]+dt*(k*k*(goal[i]-g.joints[i])-1.27*k*g.velocity[i]);
-   g.velocity[i]=v;g.joints[i]+=dt*v;
+  if(g.posing){
+   g.poseAge+=dt;
+   const goal=g.pose?poses[g.pose]:rest;
+   g.posing=false;
+   for(let i=0;i<rest.length;i++){
+    const duration=g.pose?settle[i]:.120;
+    const remaining=1-g.poseAge/duration;
+    if(remaining<=0){g.joints[i]=goal[i];continue}
+    // Small overshoot on the strike, smooth release on wheel contact.
+    const back=g.pose?1.16:0;
+    const weight=remaining*remaining*((1+back)*remaining-back);
+    g.joints[i]=goal[i]+(g.poseFrom[i]-goal[i])*weight;
+    g.posing=true;
+   }
   }
   if(g.phase==='ground'&&g.catchAngle)g.catchTime+=dt;
   g.pressV+=(-690*g.press-29*g.pressV)*dt;
@@ -87,6 +80,6 @@ const SkateMotion=(()=>{
   }
   return {height:2250,duration:9};
  }
- return {resetTurn,projected,release,turn,canLand,catchDeck,deckTurn,poseState,animate,jump};
+ return {resetTurn,projected,release,turn,canLand,catchDeck,deckTurn,poseState,setPose,animate,jump};
 })();
 if(typeof module!=='undefined')module.exports=SkateMotion;

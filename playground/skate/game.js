@@ -308,7 +308,7 @@ function start(){
  for(const id of ['intro','ready-nav','entry','game-credit'])show(id,false);
  show('tricks',true);show('pause-btn',true);
  Object.assign(g,{phase:'ground',s:length/2,dir:-1,height:144,time:0,jumps:0,
-  pumped:false,scoring:SkateScoring.create(fair?bonus:null),rotation:0,target:0,flip:0,twist:0,pose:'',boost:0,peak:0,fire:0,poseIndex:0},motion.poseState(neutral));
+  pumped:false,scoring:SkateScoring.create(fair?bonus:null),rotation:0,target:0,flip:0,twist:0,boost:0,peak:0,fire:0,poseIndex:0},motion.poseState(neutral));
  motion.resetTurn(g);
  clearJump();coach();analytics('game_start',{skin:'stickman'});
 }
@@ -319,7 +319,7 @@ function coach(){
 }
 function launch(){
  Object.assign(g,{phase:'air',air:0,duration:motion.jump(g.combo).duration+(g.pumped?.05:0),
-  flip:0,nextFlip:0,twist:0,pose:'',poseTime:0,rotations:0,pumped:false});
+  flip:0,nextFlip:0,twist:0,rotations:0,pumped:false});
  motion.resetTurn(g);
  g.jumps++;clearJump();g.pressV-=5;
  const queued=g.buffer;g.buffer=null;
@@ -381,9 +381,9 @@ function act(type,direction=1,twist=0){
  }else if(g.phase==='ground'&&type==='tap'&&!g.pumped){
   g.pumped=true;g.height+=28;g.pressV=47;g.fire=.29;sfx.bounce();haptic();
  }else if(g.phase==='air'){
-  if(type==='tap'&&g.poseTime<.148){
-   g.pose=['DAB','SUPERMAN','GRAB','STAR','PEACE','WINDMILL'][g.poseIndex++%6];
-   g.poseTime=.27;g.pressV-=6;g.fire=Math.max(g.fire,.32);
+  if(type==='tap'){
+   motion.setPose(g,['DAB','SUPERMAN','GRAB','STAR','PEACE','WINDMILL'][g.poseIndex++%6]);
+   g.fire=Math.max(g.fire,.32);
    trick(g.pose);
   }else if(type==='flip'&&g.flip){
    // Accept a second swipe during the last few frames without forcing a late crash.
@@ -404,6 +404,7 @@ function position(){
 function land(){
  drag=null;
  const fail=landingError();
+ motion.setPose(g,'');
  const p=position();
  if(fail){
   g.scoring.finish(false);clearJump();
@@ -414,7 +415,7 @@ function land(){
  }
  // Credit a recovered turn once, including a catch just short of the final frame.
  if(g.flip)completeFlip();
- creditTurn(motion.catchDeck(g));g.pressV=41;g.poseTime=0;
+ creditTurn(motion.catchDeck(g));g.pressV=41;
  const {count,points:gain}=g.scoring.finish(true);
  if(gain){
   // The boost controls airtime independently of the score.
@@ -436,7 +437,7 @@ function land(){
   sfx.chirp();haptic();effects.impact(p.x,0);
  }else{g.combo=0;g.risk=false;g.fire=0}
  if(!gain)clearJump();heads();coach();
- Object.assign(g,{dir:-g.dir,phase:'ground',height:motion.jump(g.combo).height,pose:''});
+ Object.assign(g,{dir:-g.dir,phase:'ground',height:motion.jump(g.combo).height});
  motion.resetTurn(g);
  sfx.bounce();sfx.noiseBurst(.15,1200,.21);
 }
@@ -514,8 +515,8 @@ function draw(){
   let flip=g.flip?g.flipAge/g.flipDuration:0;
   if(g.flip&&air&&flip>=.5&&g.flipAge+remaining>=g.flipDuration*.71)
    flip+=(1-flip)*ease*ease;
-  paint.skater({...p,night,joints:g.joints,tuck:tuck+g.press,twist:g.twist*tau*flip,
-   lean:Math.max(-.2,Math.min(.2,g.omega*.045))+Math.sin(clock*8)*.03,
+  paint.skater({...p,night,joints:g.joints,tuck:g.pose?0:tuck+g.press,twist:g.twist*tau*flip,
+   lean:g.pose?0:Math.max(-.2,Math.min(.2,g.omega*.045))+Math.sin(clock*8)*.03,
    spin:tau*(angle+(crash?1.15*(1-Math.exp(-3.2*g.fall)):0)),fall:crash?Math.sin(g.fall*Math.PI):0,
    flip:g.flip?tau*g.flip*(flip-.11*Math.sin(tau*flip)):0});
   if(air&&landingError()&&remaining<.24){
