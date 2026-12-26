@@ -327,7 +327,7 @@ function launch(){
  if(queued&&g.time-queued.at<.14){
   if(queued.type==='drag'){
    g.target=queued.x/108;
-   if(drag)g.tracking=true;else motion.release(g,queued.velocity,assist());
+   if(drag)g.tracking=true;else motion.release(g,queued.velocity);
   }else act(queued.type,queued.direction);
  }
  sfx.noiseBurst(.19,850,.12);
@@ -372,7 +372,7 @@ function act(type,direction=1){
   g.pumped=true;g.height+=28;g.pressV=47;g.fire=.29;sfx.bounce();haptic();
  }else if(g.phase==='air'){
   if(type==='tap'&&g.poseTime<.148){
-   g.pose=['DAB','GRAB','DAB','GRAB','SUPERMAN','STAR','PEACE','WINDMILL'][g.poseIndex++%8];
+   g.pose=['DAB','SUPERMAN','GRAB','STAR','PEACE','WINDMILL'][g.poseIndex++%6];
    g.poseTime=.27;g.pressV-=6;g.fire=Math.max(g.fire,.32);
    trick(g.pose,'POSE');
   }else if(type==='flip'&&g.flip){
@@ -381,7 +381,7 @@ function act(type,direction=1){
   }else if(type==='flip'){
    g.flip=direction;g.flipAge=0;g.flipDuration=.305-(fair?0:prog.speed*.033);g.fire=Math.max(g.fire,.42);
    sfx.noiseBurst(.15,2300,.14);
-  }else if(type==='spin'){g.target=Math.round(g.target+g.coast*.065+g.settle)+direction;g.coast=0;g.settle=0}
+  }else if(type==='spin'){g.target=motion.projected(g)+direction;g.coast=0}
  }
 }
 function position(){
@@ -402,7 +402,7 @@ function land(){
  }
  // Credit a recovered turn once, including a catch just short of the final frame.
  if(g.flip)completeFlip();
- g.rotation=Math.round(g.rotation);creditTurn();g.pressV=41;g.poseTime=0;
+ creditTurn(motion.catchDeck(g));g.pressV=41;g.poseTime=0;
  const {count,points:gain}=g.scoring.finish(true);
  if(gain){
   // The boost controls airtime independently of the score.
@@ -425,9 +425,9 @@ function land(){
  sfx.bounce();sfx.noiseBurst(.15,1200,.21);
 }
 // Simulate independently of refresh rate, including Low Power Mode.
-function creditTurn(){
+function creditTurn(rotation=g.rotation){
  // Crossing a full turn from the last credited orientation also handles reversals.
- const delta=g.rotation-g.turns;
+ const delta=rotation-g.turns;
  if(Math.abs(delta)<.958)return;
  const direction=Math.sign(delta);
  g.turns+=direction;
@@ -453,7 +453,7 @@ function step(dt){
   if(g.s<=0||g.s>=length){g.s=clamp(g.s,0,length);launch()}
  }else if(g.phase==='air'){
   g.air+=dt;
-  motion.turn(g,dt,assist());creditTurn();
+  motion.turn(g,dt);creditTurn();
   if(g.flip&&(g.flipAge+=dt)>=g.flipDuration){
    completeFlip();
    if(g.nextFlip){act('flip',g.nextFlip);g.nextFlip=0}
@@ -493,8 +493,7 @@ function draw(){
   const brace=air?Math.max(0,1-remaining/.135)*.32:0;
   const tuck=air?brace:Math.min(.98,p.y/150+(g.pumped?.16:0));
   const ease=air?Math.max(0,1-remaining/.1):0;
-  let angle=g.rotation;
-  if(air&&motion.canLand(g,assist()))angle+=(Math.round(angle)-angle)*ease*ease;
+  const angle=motion.deckTurn(g);
   let flip=g.flip?g.flipAge/g.flipDuration:0;
   if(g.flip&&air&&flip>=.5&&g.flipAge+remaining>=g.flipDuration*.71)
    flip+=(1-flip)*ease*ease;
@@ -529,7 +528,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){pause(true
 $('start').onclick=start;
 function releaseDrag(){
  if(drag?.mode==='spin'&&g.phase==='air'){
-  motion.release(g,drag.velocity*Math.exp(-Math.max(0,performance.now()-drag.lastMove-20)/54),assist());
+  motion.release(g,drag.velocity*Math.exp(-Math.max(0,performance.now()-drag.lastMove-20)/54));
  }
  drag=null;
 }
@@ -538,7 +537,7 @@ canvas.onpointerdown=e=>{
  if(g.phase==='home'){start();return}
  if(!['ground','air'].includes(g.phase))return;
  canvas.setPointerCapture(e.pointerId);
- drag={id:e.pointerId,x:e.clientX,y:e.clientY,base:g.target+g.coast*.065+g.settle,mode:'',
+ drag={id:e.pointerId,x:e.clientX,y:e.clientY,base:motion.projected(g),mode:'',
   lastX:0,lastTime:e.timeStamp,lastMove:performance.now(),velocity:0,scale:319/canvas.getBoundingClientRect().width};
 };
 canvas.onpointermove=e=>{
@@ -555,7 +554,7 @@ canvas.onpointermove=e=>{
  drag.velocity+=(v-drag.velocity)*(1-Math.exp(-dt/.033));
  drag.lastTime=e.timeStamp;drag.lastX=x;drag.lastMove=performance.now();
  if(g.phase==='air'){
-  g.tracking=true;g.coast=0;g.settle=0;g.target=drag.base+x/108;
+  g.tracking=true;g.coast=0;g.target=drag.base+x/108;
  }else if(g.phase==='ground')g.buffer={type:'drag',x,velocity:drag.velocity,at:g.time};
 };
 canvas.onpointerup=e=>{

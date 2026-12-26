@@ -3,62 +3,75 @@ const SkateMotion=(()=>{
  const limit=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
  // Turns are continuous, so a second swipe can add to one still in progress.
  function resetTurn(g){
-  Object.assign(g,{rotation:0,target:0,omega:0,coast:0,settle:0,tracking:false,turns:0});
+  Object.assign(g,{rotation:0,target:0,omega:0,coast:0,tracking:false,turns:0});
  }
- function release(g,velocity,level){
+ // Momentum depends only on the gesture, never on the closest complete turn.
+ const coastTime=.065;
+ function projected(g){return g.target+g.coast*coastTime}
+ function release(g,velocity){
   g.tracking=false;
-  // Give a flick a short tail, preserving the direction of the last few samples.
-  const tail=limit(velocity*.054,-.202,.202);
-  g.coast=tail/.065;
-  const projected=g.target+tail,n=Math.round(projected);
-  // Never turn a nearly completed spin into a bail just because the release was fast.
-  const start=Math.round(g.target);
-  const keep=start!==0 && Math.abs(g.target-start)<.31 && Math.abs(projected-start)<.51;
-  const tolerance=.355+.022*level;
-  const fast=Math.abs(velocity)>2.25;
-  const reaches=Math.abs(projected-n)<=tolerance || (fast && Math.abs(projected-n)<.418);
-  const shortFlick=fast && Math.abs(g.target)>=.29 && Math.abs(g.target)<.56 && g.target*velocity>0;
-  const goal=Math.abs(g.target)<.29?0:keep?start:shortFlick?Math.sign(velocity):reaches?n:projected;
-  g.settle=goal-projected;
-  g.releaseAge=0;
+  g.coast=limit(velocity*.045,-.155,.155)/coastTime;
  }
- function turn(g,dt,level){
-  const remaining=Math.max(0,g.duration-g.air);
-  const tail=g.coast*.065*(1-Math.exp(-dt/.065));
-  g.target+=tail;g.coast-=tail/.065;
-  if(g.settle){
-   g.releaseAge+=dt;
-   // Pull into line after the coast has started, with no position or speed discontinuity.
-   const fraction=1-Math.exp(-dt*Math.min(28,190*g.releaseAge));
-   const correction=g.settle*fraction;
-   g.target+=correction;g.settle-=correction;
-  }
-  let aim=g.target;
-  // Bias a recoverable deck toward the coping in the last part of the descent.
-  const aligned=Math.round(aim);
-  if(remaining<.21 && Math.abs(aligned-aim)<.29+level*.023)
-   aim+=(aligned-aim)*(1-remaining/.21)**2;
-  const stiffness=g.tracking?42:25;
-  const a=stiffness*stiffness*(aim-g.rotation)-1.77*stiffness*g.omega;
+ function turn(g,dt){
+  const tail=g.coast*coastTime*(1-Math.exp(-dt/coastTime));
+  g.target+=tail;g.coast-=tail/coastTime;
+  const stiffness=g.tracking?42:29;
+  const a=stiffness*stiffness*(g.target-g.rotation)-1.85*stiffness*g.omega;
   g.omega=limit(g.omega+a*dt,-5.45,5.45);
   g.rotation+=g.omega*dt;
+ }
+ // Only after wheel contact, absorb the residual deck angle along with the knee bend.
+ function catchDeck(g){
+  const facing=Math.round(g.rotation);
+  g.catchAngle=g.rotation-facing;
+  g.catchTime=0;
+  return facing;
+ }
+ function deckTurn(g){
+  if(g.phase!=='ground'||!g.catchAngle)return g.rotation;
+  const t=Math.min(1,g.catchTime/.105);
+  return g.catchAngle*(1-t)**3;
  }
  function canLand(g,level){
   const delta=Math.abs(g.rotation-Math.round(g.rotation));
   return delta<=.22+.022*level;
  }
  function poseState(rest){
-  return {joints:[...rest],velocity:rest.map(()=>0),pose:'',poseTime:0,press:0,pressV:0};
+  return {joints:[...rest],velocity:rest.map(()=>0),pose:'',poseTime:0,catchTime:0,catchAngle:0,press:0,pressV:0};
  }
+ // Secondary action while holding a pose. Keep a moving target instead of freezing on the keyframe.
+ function gesture(g,rest,poses){
+  if(!g.poseTime)return rest;
+  const goal=poses[g.pose].slice(),t=1-g.poseTime/.27;
+  const sway=Math.sin(Math.PI*t),kick=Math.sin(2*Math.PI*t);
+  switch(g.pose){
+   case 'DAB':
+    goal[1]+=.24*kick;goal[8]-=1.3*sway;goal[14]+=3.6*kick;goal[15]-=.44*sway;break;
+   case 'GRAB':
+    goal[0]-=.16*kick;goal[8]+=1.6*kick;goal[13]+=3*kick;goal[14]+=2.6*sway;break;
+   case 'SUPERMAN':
+    goal[0]+=.16*kick;goal[11]+=5*kick;goal[12]+=.73*kick;goal[5]-=.26*sway;break;
+   case 'STAR':
+    goal[7]+=1.65*sway;goal[11]+=3.2*kick;goal[14]-=3.2*kick;goal[9]-=.32*kick;break;
+   case 'PEACE':
+    goal[8]+=2.5*kick;goal[11]+=4.5*kick;goal[5]+=.6*kick;goal[0]-=.15*kick;break;
+   case 'WINDMILL':
+    goal[2]+=1.35*kick;goal[3]+=1.52*kick;goal[4]+=1.35*kick;goal[5]+=1.52*kick;
+    goal[9]+=.52*kick;goal[14]+=7*kick;goal[15]+=.6*sway;break;
+  }
+  return goal;
+ }
+ // Torso, elbows, head, hips, then two ankles. Hips lead the motion, toes trail it.
+ const response=[1,1,1,.87,1,.87,.73,1,1.1,1.1,.83,.83,.69,.83,.83,.69];
  function animate(g,dt,rest,poses){
   g.poseTime=Math.max(0,g.poseTime-dt);
-  const goal=g.poseTime>0?poses[g.pose]:rest;
+  const goal=gesture(g,rest,poses);
   for(let i=0;i<rest.length;i++){
-   // Let the hands and head finish after the torso. Keep velocity between taps.
-   const k=(g.poseTime>0?43:31)*(i===6?.73:i===3||i===5?.87:1);
+   const k=(g.poseTime>0?42:31)*response[i];
    const v=g.velocity[i]+dt*(k*k*(goal[i]-g.joints[i])-1.27*k*g.velocity[i]);
    g.velocity[i]=v;g.joints[i]+=dt*v;
   }
+  if(g.phase==='ground'&&g.catchAngle)g.catchTime+=dt;
   g.pressV+=(-690*g.press-29*g.pressV)*dt;
   g.press+=dt*g.pressV;
  }
@@ -74,6 +87,6 @@ const SkateMotion=(()=>{
   }
   return {height:2250,duration:9};
  }
- return {resetTurn,release,turn,canLand,poseState,animate,jump};
+ return {resetTurn,projected,release,turn,canLand,catchDeck,deckTurn,poseState,animate,jump};
 })();
 if(typeof module!=='undefined')module.exports=SkateMotion;

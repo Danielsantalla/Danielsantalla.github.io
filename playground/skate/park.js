@@ -120,22 +120,32 @@ function renderer(c){
   c.save();c.translate(x,y);c.rotate(a);c.scale(scale,scale);c.translate(0,-24);
   c.rotate(spin);c.translate(0,24);
   c.lineCap=c.lineJoin='round';
-  const kick=Math.abs(Math.sin(flip*.5)),[tilt,bend,back,elbow,front,wrist,look,lift]=joints;
-  const squat=Math.min(1.32,tuck+bend),hipX=-2.8*squat,hipY=-22+6.4*squat-kick*3-lift;
+  const kick=Math.abs(Math.sin(flip*.5));
+  const [tilt,bend,back,elbow,front,wrist,look,lift,shift,roll]=joints;
+  const squat=Math.min(1.28,tuck+bend);
+  const hipX=shift-2.8*tuck,hipY=-22+6.4*squat-kick*3-lift;
   const angle=tilt+.52*tuck+lean;
-  const sx=hipX+Math.sin(angle)*12,sy=hipY-Math.cos(angle)*12;
-  const hx=sx+Math.sin(angle+look)*8,hy=sy-Math.cos(angle+look)*8;
+  const sx=hipX+Math.sin(angle)*13,sy=hipY-Math.cos(angle)*13;
+  const hx=sx+Math.sin(angle+look)*9.3,hy=sy-Math.cos(angle+look)*9.3;
   const limbs=[];
+  // The hips rock independently. Plant each foot or solve a free kick from its own target.
   for(const k of [-1,1]){
-   const fx=k*9+kick*(k<0?1:3),fy=-7.8-kick*(k>0?10:6)-fall*5;
-   const dx=fx-hipX,dy=fy-hipY,len=Math.max(.01,Math.hypot(dx,dy));
-   const knee=Math.sqrt(Math.max(0,9.55**2-len*len/4));
-   const kx=(hipX+fx)*.5+k*dy/len*knee,ky=(hipY+fy)*.5-k*dx/len*knee;
-   limbs.push([hipX,hipY,kx,ky,fx,fy,fx+2.6,fy]);
+   const index=k<0?10:13;
+   const px=hipX+k*1.5*Math.cos(roll),py=hipY+k*1.5*Math.sin(roll);
+   const x=joints[index]+kick*(k<0?1:3);
+   const y=-7.8-Math.max(0,joints[index+1])-kick*(k>0?9:6)-fall*5;
+   const toe=joints[index+2]+kick*k*.6;
+   let dx=x-px,dy=y-py;
+   const reach=Math.min(1,19.9/Math.max(.01,Math.hypot(dx,dy)));
+   dx*=reach;dy*=reach;
+   const len=Math.max(.01,Math.hypot(dx,dy)),knee=Math.sqrt(Math.max(0,100-len*len*.25));
+   const kx=px+dx*.5+k*dy/len*knee,ky=py+dy*.5-k*dx/len*knee;
+   const fx=px+dx,fy=py+dy;
+   limbs.push([hipX,hipY,px,py,kx,ky,fx,fy,fx+3.5*Math.cos(toe),fy+3.5*Math.sin(toe)]);
   }
   function arm(upper,lower){
-   const ex=sx+8.3*Math.cos(upper),ey=sy+8.3*Math.sin(upper);
-   limbs.push([sx,sy,ex,ey,ex+8.8*Math.cos(lower),ey+8.8*Math.sin(lower)]);
+   const ex=sx+9.2*Math.cos(upper),ey=sy+9.2*Math.sin(upper);
+   limbs.push([sx,sy,ex,ey,ex+10.4*Math.cos(lower),ey+10.4*Math.sin(lower)]);
   }
   arm(back-tuck*.45-fall,elbow+tuck*.45+fall);
   arm(front-tuck*.4+fall,wrist-tuck*.55-fall);
@@ -145,23 +155,29 @@ function renderer(c){
   deck(flip);c.restore();
   if(night>0){
    c.save();c.globalAlpha=night;
-   limbs.forEach(path=>line(path,5.4,'white'));circle(hx,hy,7.9,'white');c.restore();
+   limbs.forEach(path=>line(path,5.4,'white'));circle(hx,hy,7.3,'white');c.restore();
   }
   limbs.forEach((path,i)=>line(path,i===4?4.1:i<2?3.65:3.05,'#080809'));
-  circle(hx,hy,6.75,'#080809');
+  circle(hx,hy,6.28,'#080809');
   c.restore();
  }
  return {sky,ramp,skater};
 }
-// Lean, compression, two angles per arm, head pitch, and vertical reach.
-const neutral=[.09,0,2.77,3.33,.32,-.39,.10,0];
+// Torso, compression, arm angles, head, lift, hip shift/roll, then each ankle's x, lift and toe angle.
+const neutral=[.09,0,2.77,3.33,.32,-.39,.1,0,0,0, -9,0,0, 9,0,0];
 const poses={
- DAB:[.55,.49,3.70,3.66,-1.42,-2.84,.97,.2],
- GRAB:[.74,.83,2.03,1.56,-.45,-1.05,-.40,0],
- SUPERMAN:[1.14,.18,2.48,2.98,-.65,-.37,-.68,1],
- WINDMILL:[-.45,.34,3.66,4.82,.52,1.32,-.30,.9],
- STAR:[0,-.12,3.76,3.78,-.61,-.6,.05,1.2],
- PEACE:[-.24,.24,2.34,2.94,-.63,-1.88,.28,.85]
+ // Drop onto the back leg and kick the other foot out under the tucked elbow.
+ DAB:[.64,.77,3.66,3.71,-1.14,-2.75,.72,0,-5.6,-.32, -10,0,0, 15,5,-.62],
+ // Fold over the rear rail. The low hand meets the tail, with the opposite knee pulled in.
+ GRAB:[-.77,.82,1.92,1.85,-.16,-.92,.97,0,3.4,-.49, -9,0,0, 6,5.5,-.4],
+ // Fly parallel to the deck, reaching forward with both arms and streaming one leg behind.
+ SUPERMAN:[1.29,.11,4.88,5.64,.48,.02,-.52,.7,-4,.46, -22,16,-.6, 5,0,.18],
+ // Scissor kick with opposing shoulders.
+ WINDMILL:[-.88,.21,2.94,2.23,-.85,-1.39,.48,.9,3,.68, -5,0,0, 20,17,-1.12],
+ // Both feet leave the deck.
+ STAR:[.01,-.04,3.66,3.75,-.51,-.61,.1,2.7,0,0, -18,8.5,-1.07, 18,8.5,1.07],
+ // Balance on one foot and pull the other heel up.
+ PEACE:[-.33,-.09,2.64,2.99,-.27,-1.59,.3,1.7,5.6,-.41, -8,11,-.92, 6,0,.05]
 };
 function demo(t){
  const cycle=t%4,side=cycle<2?1:-1,u=cycle%2;

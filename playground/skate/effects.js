@@ -30,7 +30,7 @@ function SkateEffects(ctx,reduce){
    items[count++]=q;
   }
   items.length=count;
-  const air=g.phase==='air',angle=p.a+tau*g.rotation;
+  const air=g.phase==='air',angle=p.a+tau*SkateMotion.deckTurn(g);
   const spin=Math.abs(g.omega),travel=air?4*g.height/g.duration*(2*g.air/g.duration-1):0;
   if(air&&Math.abs(travel)>170&&Math.random()<.22){
    const side=p.x<160?1:-1;
