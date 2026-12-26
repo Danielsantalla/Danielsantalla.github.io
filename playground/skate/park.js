@@ -3,12 +3,6 @@
 const SkatePark=(()=>{
 const pi=Math.PI, half=pi/2, W=319, wall=54, lip=39, radius=80, flat=W-2*(wall+radius);
 const bend=radius*half, length=2*(lip+bend)+flat, black='#111',red='#f31628';
-const skins=[
- ['Classic',red,'#fff',0],['Cobalt','#2364ff','#fff',25],['Lime','#b8ef1d','#111',35],
- ['Grape','#ad54ff','#fff',45],['Tangerine','#ff7415','#222',55],['Candy','#ff5fa9','#ffc7de',70],
- ['Ocean','#00cbd4','#154780',90],['Ink','#222','#fff',110],['Bee','#ffcc08','#262626',125],
- ['Mint','#0cd196','#e2fff8',150],['Rocket','#ef3434','#2049cd',175],['Gold','#ffbf00','#ffed8e',250]
-];
 // Sample by distance along the surface, keeping wheels tangent through both transitions.
 function surface(s){
  const right=s>length/2;
@@ -36,13 +30,57 @@ function renderer(c){
   c.save();c.translate(282,tile?34:(home?137:100)+cam*.29);c.rotate(t*.28);
   circle(0,0,14,'white',1.7);circle(0,0,4,red);
   for(let i=0;i<8;i++){line([18,0,24,0],1.8);c.rotate(pi/4)}c.restore();
-  for(let i=0;i<4;i++){
-   const y=cam*.73-55-i*56;if(y<0)break;
-   c.save();c.translate(((i*139+t*6+34)%410)-26,y);
-   c.beginPath();c.moveTo(-22,0);c.bezierCurveTo(-26,-8,-19,-12,-12,-9);
-   c.bezierCurveTo(-11,-26,12,-23,13,-11);c.bezierCurveTo(24,-13,28,-4,24,0);
-   c.closePath();c.fillStyle='white';c.fill();c.strokeStyle='#aaa';c.lineWidth=1.4;c.stroke();c.restore();
+  for(let i=0;i<23;i++){
+   const y=cam*.74-80-i*54;if(y<0)break;if(y>601)continue;
+   c.save();c.translate(((i*151+t*6+34)%410)-34,y);
+   if(i%9===7){
+    c.translate((t*30)%400-145,0);c.rotate(.17);
+    line([-18,0,-22,-7,-17,-7,-11,-2,12,-2,17,1,12,3,-12,3],1.4,black,'white');
+    line([-6,2,-14,10,-10,10,4,2],1.1,black,red);
+    for(let j=0;j<4;j++)circle(j*3,0,1,black);
+   }else{
+    c.globalAlpha=Math.min(.87,.21+cam/980);
+    c.scale(i%2?.82:1.18,i%2?.82:1.18);
+    c.beginPath();c.moveTo(-22,0);c.bezierCurveTo(-26,-8,-19,-12,-12,-9);
+    c.bezierCurveTo(-11,-26,12,-23,13,-11);c.bezierCurveTo(24,-13,28,-4,24,0);
+    c.closePath();c.fillStyle='white';c.fill();c.strokeStyle=black;c.lineWidth=1.2;c.stroke();
+    if(i%3===0)line([-14,-3,16,-3],1,red);
+   }
+   c.restore();
   }
+  const night=Math.min(1,Math.max(0,(cam-1140)/325));
+  if(!night)return 0;
+  c.save();c.globalAlpha=night;c.fillStyle='#0b0e18';c.fillRect(0,0,W,568);
+  for(let i=0;i<175;i++){
+   const x=i*137.28%W,y=(i*i*71.3+cam*(.22+.11*(i%4)))%576;
+   c.globalAlpha=night*(.48+.28*Math.sin(t*3+i));circle(x,y,.43+i%4*.23,'white');
+   if(i%17===1){line([x-2,y,x+2,y],.85,'white');line([x,y-2,x,y+2],.85,'white')}
+  }
+  c.globalAlpha=night;
+  for(let i=0;i<5;i++){
+   const y=(cam-1100)*.88-184*i;if(y < -80||y>650)continue;
+   c.save();c.translate([238,63,255,94,236][i]+Math.sin(t*.45+i)*14,y);c.rotate(-.33);
+   if(i===3){
+    circle(0,0,27,'#fff',2);
+    line([-25,-5,-21,-14,-13,-21,-5,-19,5,-14,4,-9,-4,-12,-9,-6,-6,1,-15,-3],1.5,black,red);
+    line([8,7,16,6,23,13,17,20,12,19],1.4,black,red);
+   }else if(i===4){
+    c.rotate(-.55);line([-14,-5,10,-5,20,0,10,5,-14,5],1.8,black,'white');
+    circle(6,0,3,red);line([-15,-3,-24,0,-15,3],1,black,'#ffbd18');
+   }else if(i%2===0){
+    circle(0,0,23,'#ffbb1b',2);line([-21,-4,21,-4],5,'#fff');line([-20,9,20,9],1.9,red);
+    c.beginPath();c.ellipse(0,1,44,8,0,-.98,pi+.98);c.strokeStyle='#ffbc14';c.lineWidth=3.2;c.stroke();
+   }else{
+    circle(0,0,28,red,1.7);
+    for(const [x,z,r] of [[-9,-13,4],[10,4,8],[-11,10,6],[0,15,3]])circle(x,z,r,'#fff',1.35);
+   }
+   c.restore();
+  }
+  for(let i=0;i<6;i++){
+   const x=(t*56+i*163)%423-33,y=(cam*.5+t*39+i*257)%650;
+   line([x,y,x-27,y-22],1.2,'white');line([x-6,y,x-19,y-10],1,'#ffc91a');circle(x,y,2.4,'white');
+  }
+  c.restore();return night;
  }
  function ramp(top){
   c.save();c.translate(0,top);
@@ -67,50 +105,74 @@ function renderer(c){
   }
   c.restore();
  }
- function deck(flip,accent){
-  c.save();c.translate(0,-5);c.scale(1,Math.cos(flip));
-  for(const x of [-10,10])circle(x,2.3,2.45,'white',1.7);
-  line([-17,-4,-13,0,13,0,17,-4],3.1);c.restore();
-  const h=Math.sin(flip)*5;
-  if(Math.abs(h)>.4)line([-16, -5,-12,-5-h,12,-5-h,16,-5,12,-5+h,-12,-5+h],1.6,black,accent);
- }
- function skater({x,y,a,dir=1,skin=0,tuck=0,pose='',flip=0,spin=0,fall=0,scale=1}){
-  const [,accent,shirt]=skins[skin];
-  c.save();c.translate(x,y);c.rotate(a);c.scale(scale,scale);c.translate(0,-23);
-  c.rotate(spin);c.translate(0,23);c.scale(dir,1);
-  c.lineCap=c.lineJoin='round';
-  const superman=pose==='SUPERMAN',grab=pose==='GRAB',dab=pose==='DAB',wind=pose==='WINDMILL',kick=Math.abs(Math.sin(flip*.5));
-  const squat=6*tuck+(grab?5:0), hip=-21+squat-kick*3;
-  c.save();c.translate(fall*16,fall*-20);c.rotate(fall*5);deck(flip,accent);c.restore();
-  for(let k of [-1,1]){
-   const foot=k*9,fy=-8.4-kick*(k===1?10:7)-fall*4;
-   line([-2,hip,foot+k*2+3*tuck,hip+(fy-hip)*.36,foot,fy-1],5);
-   line([foot-2,fy-1,foot+1,fy-1,foot+3.8,fy+.6,foot-2,fy+.6],1.55,black,'white');
+ // All joints are drawn in the deck frame. The stance stays continuous across a reversal.
+ function deck(flip){
+  const bank=Math.cos(flip),side=5*Math.sin(flip);
+  c.save();c.translate(0,-5);
+  if(Math.abs(side)>.25){
+   line([-17,-3*bank,-12,-side,12,-side,17,-3*bank,12,side,-12,side],1.7,black,bank<0?red:'#fff');
   }
-  c.translate(-2,hip);
-  c.rotate((superman?.96:.13)+tuck*.45+(dab?.32:0)+(grab?.34:0));
-  function arm(p){line(p,5.2);line(p,2.4,'white')}
-  arm(superman?[4,-10,6,-18,5,-28]:grab?[3,-10,10,-4,16,4]:dab?[3,-10,10,-15,19,-19]:[3,-10,10,-8,16,wind||fall?-18:-11+tuck*6]);
-  line([-5,0,-5,-10,-3,-14,4,-14,5,-9,5,0],2,black,shirt);
-  line([-4,-6,4,-6],3.2,accent);
-  circle(1,-18,7.4,black);
-  c.save();c.translate(1,-18);c.rotate(dab?.4:-.08);
-  circle(2,-.2,1.05,'white');circle(5.5,-.2,1,'white');
-  c.beginPath();c.arc(-.3,-4.2,7.3,pi,pi*2);c.closePath();c.fillStyle=accent;c.fill();c.strokeStyle=black;c.lineWidth=1.7;c.stroke();
-  line([-7,-4,11,-4],3.1);line([-6,-4,10,-4],1.1,accent);circle(-1,-11.7,1.45,black);c.restore();
-  arm(superman?[-4,-10,-5,-18,-5,-24]:dab?[-4,-10,-9,-14,3,-17]:grab?[-4,-10,-11,-5,-10,8]:[-4,-10,-10,-6,-16,wind||fall?-16:-9+tuck*2]);
+  line([-17,-3*bank,-12,0,12,0,17,-3*bank],2.7);
+  for(const x of [-10,10])circle(x,2.35*bank,2.35,'#fff',1.65);
+  c.restore();
+ }
+ function skater({x,y,a,tuck=0,joints=neutral,flip=0,spin=0,fall=0,scale=1,night=0,lean=0}){
+  c.save();c.translate(x,y);c.rotate(a);c.scale(scale,scale);c.translate(0,-24);
+  c.rotate(spin);c.translate(0,24);
+  c.lineCap=c.lineJoin='round';
+  const kick=Math.abs(Math.sin(flip*.5)),[tilt,bend,back,elbow,front,wrist,look,lift]=joints;
+  const squat=Math.min(1.32,tuck+bend),hipX=-2.8*squat,hipY=-22+6.4*squat-kick*3-lift;
+  const angle=tilt+.52*tuck+lean;
+  const sx=hipX+Math.sin(angle)*12,sy=hipY-Math.cos(angle)*12;
+  const hx=sx+Math.sin(angle+look)*8,hy=sy-Math.cos(angle+look)*8;
+  const limbs=[];
+  for(const k of [-1,1]){
+   const fx=k*9+kick*(k<0?1:3),fy=-7.8-kick*(k>0?10:6)-fall*5;
+   const dx=fx-hipX,dy=fy-hipY,len=Math.max(.01,Math.hypot(dx,dy));
+   const knee=Math.sqrt(Math.max(0,9.55**2-len*len/4));
+   const kx=(hipX+fx)*.5+k*dy/len*knee,ky=(hipY+fy)*.5-k*dx/len*knee;
+   limbs.push([hipX,hipY,kx,ky,fx,fy,fx+2.6,fy]);
+  }
+  function arm(upper,lower){
+   const ex=sx+8.3*Math.cos(upper),ey=sy+8.3*Math.sin(upper);
+   limbs.push([sx,sy,ex,ey,ex+8.8*Math.cos(lower),ey+8.8*Math.sin(lower)]);
+  }
+  arm(back-tuck*.45-fall,elbow+tuck*.45+fall);
+  arm(front-tuck*.4+fall,wrist-tuck*.55-fall);
+  limbs.push([hipX,hipY,sx,sy,hx,hy]);
+  c.save();c.translate(fall*23,-fall*17);c.rotate(fall*5);
+  if(night>.25)line([-17,-8,-12,-5,12,-5,17,-8],5,'white');
+  deck(flip);c.restore();
+  if(night>0){
+   c.save();c.globalAlpha=night;
+   limbs.forEach(path=>line(path,5.4,'white'));circle(hx,hy,7.9,'white');c.restore();
+  }
+  limbs.forEach((path,i)=>line(path,i===4?4.1:i<2?3.65:3.05,'#080809'));
+  circle(hx,hy,6.75,'#080809');
   c.restore();
  }
  return {sky,ramp,skater};
 }
+// Lean, compression, two angles per arm, head pitch, and vertical reach.
+const neutral=[.09,0,2.77,3.33,.32,-.39,.10,0];
+const poses={
+ DAB:[.55,.49,3.70,3.66,-1.42,-2.84,.97,.2],
+ GRAB:[.74,.83,2.03,1.56,-.45,-1.05,-.40,0],
+ SUPERMAN:[1.14,.18,2.48,2.98,-.65,-.37,-.68,1],
+ WINDMILL:[-.45,.34,3.66,4.82,.52,1.32,-.30,.9],
+ STAR:[0,-.12,3.76,3.78,-.61,-.6,.05,1.2],
+ PEACE:[-.24,.24,2.34,2.94,-.63,-1.88,.28,.85]
+};
 function demo(t){
  const cycle=t%4,side=cycle<2?1:-1,u=cycle%2;
  if(u<.8){
   const f=u/.8,p=f-.16*Math.sin(2*pi*f)/(2*pi);
-  return {...surface(length*(side>0?p:1-p)),dir:side,tuck:Math.sin(pi*f)};
+  return {...surface(length*(side>0?p:1-p)),tuck:.82*Math.sin(pi*f)};
  }
  const f=(u-.8)/1.2,e=f*(1-f)*4;
- return {...surface(side>0?length:0),y:-88*e,dir:side,spin:side*2*pi*f*f*(3-2*f),pose:e>.6?'GRAB':''};
+ const mix=Math.sin(pi*f)**2,pose=side>0?poses.GRAB:poses.DAB;
+ return {...surface(side>0?length:0),y:-88*e,spin:side*2*pi*f*f*(3-2*f),
+  joints:neutral.map((v,i)=>v+(pose[i]-v)*mix)};
 }
 const cover=document.getElementById('skate-cover');
 if(cover){
@@ -128,5 +190,5 @@ if(cover){
   new IntersectionObserver(([e])=>{cancelAnimationFrame(id);if(e.isIntersecting)id=requestAnimationFrame(loop)}).observe(cover);
  }
 }
-return {renderer,surface,length,skins,demo};
+return {renderer,surface,length,poses,neutral,demo};
 })();

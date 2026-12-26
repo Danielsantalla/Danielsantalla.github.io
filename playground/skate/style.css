@@ -19,10 +19,26 @@
 #rank-rows{font-size:12px;padding:6px;text-align:center}
 #rank-rows .rank-row{justify-content:space-between;padding:0 8px;font-variant-numeric:tabular-nums}
 .rank-tabs button[aria-pressed=true]{background:#111;color:white}
-#collection-grid .locked canvas{opacity:.5}
 #over .upgrade>b{font-size:18px;text-align:center}
 #over .upgrade:last-child>b{color:#f32032}
 .paper-bit{position:absolute;z-index:42;top:-10px;pointer-events:none;width:4px;height:8px}
 #stage.daily #daily-results{text-align:center}
 #stage.daily #target-result{cursor:default;text-decoration:none}
 @media(prefers-reduced-motion:reduce){#boost{animation:none}}
+
+#stage #ready-nav,#stage #over #over-nav{grid-template-columns:1fr}
+#stage #over .over-inner{gap:17px}
+#stage #over #over-nav .drop-footer{grid-column:1}
+#stage.space #hud #score,#stage.space #hud #wallet,#stage.space #pause-btn,#stage.space #tricks,#stage.space #boost>div{color:#fff}
+#stage.space #hud #best{color:#ccc}
+#stage.space #tricks #combo{color:#111}
+#stage.space #tricks b,#stage.space #list{text-shadow:0 1px 3px #090a0f}
+#stage #boost strong{position:relative}
+#stage #boost strong:before,#stage #boost strong:after{content:"";position:absolute;top:9px;width:8px;height:16px;background:linear-gradient(45deg,#ffd321 5%,#ff5a00 44%,#e41222 75%);border:1.5px solid #111;border-radius:90% 0 85% 0;transform:rotate(-25deg)}
+#stage #boost strong:before{left:-21px}
+#stage #boost strong:after{right:-21px;transform:scaleX(-1) rotate(-25deg)}
+
+#stage.space :is(#score,#best,#wallet-value){text-shadow:0 1px 3px #0b0e18,0 0 6px #0b0e18}
+#stage.space #coach{color:white;background:#0b0e18b0;text-shadow:none}
+#stage.space #hud{background:linear-gradient(#0b0e18bb,transparent)}
+#stage #over{align-items:center}

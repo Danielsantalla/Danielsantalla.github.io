@@ -68,7 +68,6 @@
 <button id="resume" type="button">TAP TO RESUME</button>
 </div>
 <div id="ready-nav">
-<button id="ready-collection" type="button">COLLECTION</button>
 <button id="ready-ranking" type="button">LEADERBOARD</button>
 </div>
 <div id="entry"><a id="daily" href="?mode=daily"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.6 9.2C3.1 6.7 3.6 4.1 4.5 2.8L8.1 6.4a10 10 0 0 1 7.8 0l3.6-3.6c.9 1.3 1.4 3.9-.1 6.4a8.7 8.7 0 1 1-14.8 0Z"/><path d="m7.5 11.5 2.4 1.4m4.2 0 2.4-1.4M8.4 16.1c1.8 2.3 5.4 2.3 7.2 0"/></svg><span><strong>DAILY CHALLENGE</strong><small id="streak" hidden></small></span><svg class="mode-arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></a><a class="classic" href="./index.html" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4m6-6-6 6 6 6"/></svg><span><strong>BACK TO CLASSIC</strong></span></a></div>
@@ -119,36 +118,16 @@
 <a id="today" hidden>PLAY TODAY’S CHALLENGE →</a>
 <a class="classic" href="./index.html">← BACK TO CLASSIC</a>
 </section>
-<section class="results-shop">
-<h2 class="section-heading">SKATE SHOP</h2>
-<div id="shop">
-</div>
-</section>
 <section class="results-upgrades">
 <h2 class="section-heading">PERMANENT UPGRADES</h2>
 <div id="upgrades">
 </div>
 </section>
 <div id="over-nav">
-<button id="collection-button" type="button">COLLECTION</button>
-<button id="over-ranking" type="button">LEADERBOARD</button>
 <div class="drop-footer">
 <a id="more-games" href="https://danielsantalla.com/playground/">More games by Dan S.</a>
 </div>
 </div>
-</div>
-</div>
-<div id="collection" hidden role="dialog" aria-modal="true" aria-label="Collection">
-<div class="collection-panel">
-<div class="collection-head">
-<strong>COLLECTION</strong>
-<span id="collection-count">
-</span>
-<button id="close-collection" type="button" aria-label="Close">×</button>
-</div>
-<div id="collection-grid">
-</div>
-<p class="collection-hint">Select an unlocked skin to equip it.</p>
 </div>
 </div>
 <div id="ranking" hidden role="dialog" aria-modal="true" aria-labelledby="rank-heading">
@@ -180,11 +159,13 @@
 <button aria-label="Close" onclick="this.closest('dialog').close()">×</button>
 </div>
 <p>Ride the halfpipe automatically. Tap on the ramp to pump for height. Once airborne, drag sideways to spin, swipe up or down to flip your board, or tap to strike a pose.</p>
-<p>Finish each full rotation before you come down. Land with your wheels against the wall. Each spin or flip adds one to your multiplier. Poses score points and protect a combo for one jump. Two pose-only jumps or an empty jump reset it.</p>
-<p>Use ← or → for a full turn, ↑ or ↓ to flip, Space to pose or pump and Esc to pause. Earn coins in Classic for new outfits and upgrades. Daily gives everyone the same trick bonus, one life and no upgrades.</p>
+<p>A quick swipe carries you further. Aim the wheels toward the wall and the board will help you straighten up. Each spin or flip adds one to your multiplier. Poses score points and protect a combo for one jump. Two pose-only jumps or an empty jump reset it.</p>
+<p>Use ← or → for a full turn, ↑ or ↓ to flip, Space to pose or pump and Esc to pause. Earn coins in Classic for upgrades. Daily gives everyone the same trick bonus, one life and no upgrades.</p>
 </dialog>
 <script defer src="./challenge.js"></script>
 <script defer src="./park.js"></script>
+<script defer src="./motion.js"></script>
+<script defer src="./effects.js"></script>
 <script defer src="./game.js"></script>
 </body>
 </html>
