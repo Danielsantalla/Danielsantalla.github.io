@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#fff">
 <title>SKATE — Play Free Online</title>
-<meta name="description" content="Ride the halfpipe and chain spins, flips and grabs in SKATE, a free arcade game by Daniel Santalla.">
+<meta name="description" content="Ride the halfpipe and chain spins, 180s and grabs in SKATE, a free arcade game by Daniel Santalla.">
 <meta name="robots" content="index,follow">
 <link rel="canonical" href="https://danielsantalla.com/playground/skate/">
 <link rel="stylesheet" href="../dropball/style.css?v=11">
 <link rel="stylesheet" href="./style.css">
 <meta property="og:title" content="Skate · How high can you go?">
-<meta property="og:description" content="Spin, flip and stick the landing. Play the daily challenge or chase a new best.">
+<meta property="og:description" content="Spin, turn and stick the landing. Play the daily challenge or chase a new best.">
 <meta property="og:url" content="https://danielsantalla.com/playground/skate/">
 <meta name="twitter:card" content="summary">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Skate","gamePlatform":"Web browser","genre":"Arcade","isAccessibleForFree":true,"url":"https://danielsantalla.com/playground/skate/","author":{"@type":"Person","name":"Daniel Santalla"}}</script>
@@ -20,7 +20,7 @@
 <body>
 <main id="frame" aria-label="SKATE game">
 <div id="stage">
-<canvas id="canvas" aria-label="Halfpipe. Drag sideways to spin, swipe up or down to flip and tap to pose.">
+<canvas id="canvas" aria-label="Halfpipe. Drag sideways to spin, swipe up or down for a 180 and tap to pose.">
 </canvas>
 <div id="hud">
 <div class="hud-row">
@@ -57,12 +57,12 @@
 </div>
 <div class="title-block"><h1>Skate</h1></div>
 <button id="start" type="button">Tap to start</button>
-<div id="controls">Drag ↔ to spin · Swipe ↕ to flip · Tap to pose</div>
+<div id="controls">Drag ↔ to spin · Swipe ↕ for a 180° · Tap to pose</div>
 <div id="rules"></div></div>
 <button id="pause-btn" hidden aria-label="Pause">Ⅱ</button>
-<div id="tricks" hidden><b>SKATE</b><div id="combo"></div><div id="list"></div><div id="in-air" hidden></div></div>
+<div id="tricks" hidden><div id="hot"><span id="hot-arrow"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 18V2M3 9l7-7 7 7"/></svg></span><strong id="hot-name"></strong><b>×2</b></div><div id="combo"></div><div id="list"></div><div id="in-air" hidden></div></div>
 <div id="coach" hidden></div>
-<div id="boost" hidden><em>FRESH! ×1.5</em><strong></strong><div></div></div>
+<div id="boost" hidden><strong></strong><div></div></div>
 <div id="pause" hidden role="dialog" aria-modal="true" aria-label="Game paused">
 <strong>PAUSED</strong>
 <button id="resume" type="button">TAP TO RESUME</button>
@@ -158,13 +158,11 @@
 <h2>How to play Skate</h2>
 <button aria-label="Close" onclick="this.closest('dialog').close()">×</button>
 </div>
-<p>Ride the halfpipe automatically. Tap on the ramp to pump for height. Once airborne, drag sideways to spin, swipe up or down to flip your board, or tap to strike a pose.</p>
-<p>A quick swipe carries you further. Aim the wheels toward the wall. You can land at a slight angle. Spins and flips build boost for higher jumps.</p>
-<p>Land to bank every line. Three spins in the same direction earn 50 + 100 + 200 for a total of 350. Switching moves or direction starts a new chain.</p>
-<p>Only your last landed jump matters. New moves pay 100%. Repeat a move in a different spot for 75% or in the same spot for 50%. Left and right count separately.</p>
-<p>Land at least three tricks without using any move from your last combo to earn FRESH! ×1.5. Your first jump and jumps after an empty landing start at full value with no bonus. A fall loses the current jump only.</p>
-<p>Swipe diagonally up (↖ or ↗) for a 300-point twist or down (↙ or ↘) for 150. Follow one kickflip (↑) with an upward twist for a special bonus. On desktop, hold Shift and press ↑ or ↓ to twist.</p>
-<p>Use ← or → for a full turn, ↑ or ↓ to flip, Space to pose or pump and Esc to pause. Earn coins in Classic for upgrades. Daily gives everyone the same trick bonus, one life and no upgrades.</p>
+<p>Land the gold trick for double points. Every match pays ×2, even if you do it several times in a jump. The target changes at the next ramp. All other tricks keep their full value.</p>
+<p>Drag sideways to spin. Swipe up or down to turn yourself and the board 180° in opposite directions. You can land facing either way. Swipe diagonally for a twist. Tap in the air to pose or on the ramp to pump for height.</p>
+<p>Chain moves in the same direction for bigger scores. Three right spins earn 50 + 100 + 200, or 700 when featured. Land to keep your points. A fall costs only the current jump.</p>
+<p>Follow an upward 180° with an upward diagonal twist for a special combo. Spins, turns and twists build boost for higher jumps.</p>
+<p>Use ← or → to spin, ↑ or ↓ for a 180°, Shift + ↑ or ↓ to twist, Space to pose or pump and Esc to pause. Daily gives everyone the same sequence of gold tricks, one life and no upgrades.</p>
 </dialog>
 <script defer src="./challenge.js"></script>
 <script defer src="./park.js"></script>

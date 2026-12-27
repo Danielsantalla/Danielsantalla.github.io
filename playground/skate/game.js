@@ -255,7 +255,7 @@ function claimShareBonus(run,progress,quota,now=Date.now()){
 
 const {renderer,neutral,poses,surface,length,demo}=SkatePark, paint=renderer(ctx),tau=2*Math.PI;
 const challenge=SkateChallenge.parse(location.search),fair=challenge.kind!=='classic';
-const bonus=['SPIN','FLIP','POSE'][challenge.seed%3],key='skate-progress-v1';
+const key='skate-progress-v1';
 const prog={best:0,wallet:0,lives:0,snap:0,speed:0,runs:[],...read(key,{})};
 const save=()=>write(key,prog);
 const show=(id,yes)=>$(id).hidden=!yes;
@@ -292,7 +292,7 @@ function menu(){
  for(const id of ['intro','hud','ready-nav','entry','game-credit'])show(id,true);
  show('daily',!fair);document.querySelector('#entry .classic').hidden=!fair;
  show('daily-caption',fair);
- if(fair)label('rules',bonus+'S ×2  ·  '+(challenge.target!==null?'BEAT '+challenge.target:'ONE LIFE'));
+ if(fair)label('rules','GOLD TRICKS ×2  ·  '+(challenge.target!==null?'BEAT '+challenge.target:'ONE LIFE'));
  heads();updateDay();
 }
 function updateDay(){
@@ -308,14 +308,41 @@ function start(){
  for(const id of ['intro','ready-nav','entry','game-credit'])show(id,false);
  show('tricks',true);show('pause-btn',true);
  Object.assign(g,{phase:'ground',s:length/2,dir:-1,height:144,time:0,jumps:0,
-  pumped:false,scoring:SkateScoring.create(fair?bonus:null),rotation:0,target:0,flip:0,twist:0,peak:0,fire:0,poseIndex:0},motion.poseState(neutral));
+  pumped:false,scoring:SkateScoring.create(challenge.seed),facing:0,rotation:0,target:0,flip:0,twist:0,peak:0,fire:0,poseIndex:0},motion.poseState(neutral));
  motion.resetTurn(g);
  clearJump();coach();analytics('game_start',{skin:'stickman'});
 }
 function coach(){
- const hint=g.jumps<5&&best<3000;
- show('coach',hint||fair);
- label('coach',hint?['Drag sideways to spin','Chain spins in the same direction','Swipe ↑ or ↓ to flip','Swipe diagonally to twist','Tap in the air to pose'][g.jumps]:fair?bonus+'S ×2':'');
+ const [arrow,name,hint]=SkateScoring.targets[g.scoring.target];
+ const icon=$('hot-arrow');
+ icon.hidden=arrow===null;
+ icon.style.transform='rotate('+(arrow??0)+'deg)';
+ icon.setAttribute('aria-label',hint);
+ label('hot-name',name);
+ show('hot',true);
+ show('coach',g.jumps<5);
+ label('coach',hint+' for double points');
+ if(!reduce){
+  $('hot').getAnimations().forEach(a=>a.cancel());
+  $('hot').animate([{transform:'translateY(6px) scale(.86)'},{transform:'scale(1.06)',offset:.65},{transform:'none'}],{duration:210});
+ }
+}
+function hitTarget(){
+ show('coach',false);
+ const p=position();
+ effects.goldBurst(p.x,p.y);
+ if(reduce)return;
+ const el=$('hot');
+ el.getAnimations().forEach(a=>a.cancel());
+ el.animate([{transform:'scale(1.16) rotate(-3deg)',background:'#fff1ac'},
+  {transform:'scale(.96) rotate(1deg)',offset:.66},{transform:'none'}],{duration:235});
+ for(const side of [-1,1]){
+  const rays=document.createElement('i');
+  rays.style[side>0?'right':'left']='-8px';
+  el.append(rays);
+  rays.animate([{transform:'scale(.4)'},{transform:'translateX('+side*14+'px) scale(1.5)',opacity:0}],
+   {duration:265,easing:'ease-out'}).finished.then(()=>rays.remove());
+ }
 }
 function launch(){
  Object.assign(g,{phase:'air',air:0,duration:motion.jump(g.combo).duration+(g.pumped?.05:0),
@@ -338,8 +365,7 @@ function trickCount(count){
 function clearJump(){
  show('boost',false);
  label('list','');label('in-air','');show('in-air',false);
- $('tricks').classList.remove('landed','fresh');
- $('boost').classList.remove('fresh');
+ $('tricks').classList.remove('landed');
  label('combo','0 TRICKS');
 }
 function trick(move){
@@ -348,8 +374,8 @@ function trick(move){
  g.fire=Math.max(g.fire,isPose ? .48 : .86);
  const result=g.scoring.add(move);
  $('tricks').classList.remove('landed');
- $('tricks').classList.toggle('fresh',result.fresh);
- label('combo',trickCount(result.count)+(result.fresh?' · ×1.5':''));
+ if(result.hot)hitTarget();
+ label('combo',trickCount(result.count));
  label('in-air',result.points.toLocaleString('en-US'));show('in-air',true);
  const list=$('list');list.replaceChildren();
  const row=(name,points,style='',rate='')=>{
@@ -361,17 +387,15 @@ function trick(move){
   el.append(amount);list.append(el);
  };
  const overflow=result.count-result.recent.length;
- if(overflow>0)row('Earlier ×'+overflow,result.subtotal-result.recent.reduce((n,t)=>n+t.value,0),'earlier');
- for(const {name,value,percent,bonus} of result.recent){
-  const style=percent===50?'repeat':percent===75?'moved':'new';
-  row(name,value,style,(bonus===2?'×2 ':'')+percent+'%');
- }
+ if(overflow>0)row('Earlier ×'+overflow,result.points-result.recent.reduce((n,t)=>n+t.value,0),'earlier');
+ for(const {name,value,hot} of result.recent)row(name,value,hot?'gold':'',hot?'×2':'');
  if(!reduce){
   $('in-air').getAnimations().forEach(animation=>animation.cancel());
   $('in-air').animate([{transform:'scale(1.14)'},{transform:'scale(1)'}],{duration:155});
   list.lastChild.animate([{transform:'translateY(4px)',opacity:.25},{transform:'none',opacity:1}],{duration:120});
  }
- sfx.charge(result.count-1);haptic();
+ if(result.hot)sfx.overdrive();else sfx.charge(result.count-1);
+ haptic();
 }
 function countUp(){
  if(g.displayScore===g.score)return;
@@ -418,14 +442,14 @@ function land(){
  if(fail){
   g.scoring.finish(false);clearJump();
   Object.assign(g,{phase:'crash',reason:fail,fall:0,lives:g.lives-1,combo:0,risk:false,fire:0});
-  show('coach',false);show('pause-btn',false);
+  show('hot',false);show('coach',false);show('pause-btn',false);
   label('combo',g.lives?'OUCH!':'WIPEOUT');label('list','');
   effects.impact(p.x,0,true);sfx.damage();haptic('medium');heads();return;
  }
  // Credit a recovered turn once, including a catch just short of the final frame.
  if(g.flip)completeFlip();
  creditTurn(motion.catchDeck(g));g.pressV=41;
- const {count,points:gain,fresh}=g.scoring.finish(true);
+ const {count,points:gain}=g.scoring.finish(true);
  if(gain){
   // The boost controls airtime independently of the score.
   if(g.rotations){g.combo+=g.rotations;g.risk=false}
@@ -436,18 +460,19 @@ function land(){
   g.bankDuration=reduce?0:Math.min(.84,.23+Math.sqrt(gain)*.016);
   g.score=Math.min(999999999,g.score+gain);
   if(reduce)g.displayScore=g.score;
-  $('tricks').classList.add('landed');show('in-air',false);label('in-air','');
+  show('in-air',false);label('in-air','');
   g.runCoins+=fair?0:Math.ceil(gain/300);
   g.fire=g.combo?1.04:.56;
-  $('boost').classList.toggle('fresh',fresh);
   show('boost',true);
   $('boost').querySelector('strong').textContent='+'+gain.toLocaleString('en-US');
   $('boost').querySelector('div').textContent=trickCount(count)+(g.risk?' · BOOST AT RISK':g.combo?' · BOOST '+g.combo:'');
   if(!reduce)$('score').animate([{transform:'scale(1.2)'},{transform:'scale(1)'}],{duration:240});
-  if(fresh){sfx.overdrive();effects.freshBurst(p.x,0)}else sfx.chirp();
+  sfx.chirp();
   haptic();effects.impact(p.x,0);
  }else{g.combo=0;g.risk=false;g.fire=0}
- if(!gain)clearJump();heads();coach();
+ if(!gain)clearJump();
+ $('tricks').classList.add('landed');
+ heads();coach();
  Object.assign(g,{dir:-g.dir,phase:'ground',height:motion.jump(g.combo).height});
  motion.resetTurn(g);
  sfx.bounce();sfx.noiseBurst(.15,1200,.21);
@@ -463,11 +488,11 @@ function creditTurn(rotation=g.rotation){
 }
 function completeFlip(){
  if(g.twist)trick(g.flip>0?'downTwist':'upTwist');
- else trick(g.flip>0?'heel':'kick');
+ else{g.facing=1-g.facing;trick(g.flip>0?'down':'up')}
  g.flip=0;g.twist=0;g.pressV+=6;
 }
 function landingError(){
- if(g.flip&&g.flipAge<g.flipDuration*.71)return 'Finish the flip before landing.';
+ if(g.flip&&g.flipAge<g.flipDuration*.71)return g.twist?'Finish the twist before landing.':'Finish the 180° before landing.';
  if(!motion.canLand(g,assist()))return 'Aim your wheels toward the wall.';
  return '';
 }
@@ -492,7 +517,7 @@ function step(dt){
   g.omega*=Math.exp(-6*dt);g.rotation+=dt*g.omega;
   if(g.fall>.98){
    if(!g.lives){finish();return}
-   Object.assign(g,{phase:'ground',s:length/2,dir:-g.dir,height:144,flip:0,pumped:false},motion.poseState(neutral));
+   Object.assign(g,{phase:'ground',s:length/2,dir:-g.dir,height:144,flip:0,twist:0,facing:0,pumped:false},motion.poseState(neutral));
    motion.resetTurn(g);show('pause-btn',true);clearJump();coach();
   }
  }
@@ -520,15 +545,12 @@ function draw(){
   const air=g.phase==='air',remaining=g.duration-g.air;
   const brace=air?Math.max(0,1-remaining/.135)*.32:0;
   const tuck=air?brace:Math.min(.98,p.y/150+(g.pumped?.16:0));
-  const ease=air?Math.max(0,1-remaining/.1):0;
   const angle=motion.deckTurn(g);
-  let flip=g.flip?g.flipAge/g.flipDuration:0;
-  if(g.flip&&air&&flip>=.5&&g.flipAge+remaining>=g.flipDuration*.71)
-   flip+=(1-flip)*ease*ease;
+  const flip=motion.trickProgress(g);
   paint.skater({...p,night,joints:g.joints,tuck:g.pose?0:tuck+g.press,twist:g.twist*tau*flip,
    lean:g.pose?0:Math.max(-.2,Math.min(.2,g.omega*.045))+Math.sin(clock*8)*.03,
    spin:tau*(angle+(crash?1.15*(1-Math.exp(-3.2*g.fall)):0)),fall:crash?Math.sin(g.fall*Math.PI):0,
-   flip:g.flip?tau*g.flip*(flip-.11*Math.sin(tau*flip)):0});
+   yaw:motion.yaw(g),flip:g.twist?tau*g.flip*(flip-.11*Math.sin(tau*flip)):0});
   if(air&&landingError()&&remaining<.24){
    ctx.strokeStyle='#ed1429';ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x,0,10+Math.sin(clock*30)*3,0,tau);ctx.stroke();
   }
@@ -617,7 +639,7 @@ function toast(text){
 }
 const upgrades=[
  ['snap','Landing assist','More room to land','↻',[25,75,200]],
- ['speed','Quick flip','Finish flips faster','↕',[50,125,300]],
+ ['speed','Quick turn','Faster 180s and twists','↕',[50,125,300]],
  ['lives','Extra life','Recover after a fall','♥',[300,700]]
 ];
 function shop(){
@@ -701,7 +723,7 @@ function finish(){
  prog.runs.push({day:challenge.day,score:g.score,time:Date.now()});prog.runs=prog.runs.slice(-1000);
  if(fair){
   SkateChallenge.record(challenge.day,g.score);
-  label('daily-info',challenge.day+' · '+bonus+'S ×2');
+  label('daily-info',challenge.day+' · HOT TRICKS ×2');
   label('target-result',challenge.target===null?'BEST JUMP · '+trickCount(g.peak):(g.score>challenge.target?'YOU BEAT ':'TARGET ')+challenge.target);
   show('today',challenge.day!==SkateChallenge.today());$('today').href=SkateChallenge.dailyQuery();
  }else{

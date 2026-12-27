@@ -32,6 +32,20 @@ const SkateMotion=(()=>{
   const t=Math.min(1,g.catchTime/.105);
   return g.catchAngle*(1-t)**3;
  }
+ // The rider turns around the local vertical. A completed 180 swaps stance,
+ // independently of the lateral spin used to check wheel alignment.
+ function trickProgress(g){
+  if(!g.flip)return 0;
+  const t=Math.min(1,g.flipAge/g.flipDuration);
+  const left=g.duration-g.air;
+  if(g.phase!=='air'||t<.5||g.flipAge+left<g.flipDuration*.71)return t;
+  const ease=limit(1-left/.1,0,1);
+  return t+(1-t)*ease*ease;
+ }
+ function yaw(g){
+  const t=g.twist?0:trickProgress(g);
+  return Math.PI*((g.facing||0)+(g.flip||0)*t*t*(3-2*t));
+ }
  function canLand(g,level){
   const delta=Math.abs(g.rotation-Math.round(g.rotation));
   return delta<=.22+.022*level;
@@ -80,6 +94,6 @@ const SkateMotion=(()=>{
   }
   return {height:2250,duration:9};
  }
- return {resetTurn,projected,release,turn,canLand,catchDeck,deckTurn,poseState,setPose,animate,jump};
+ return {resetTurn,projected,release,turn,canLand,catchDeck,deckTurn,trickProgress,yaw,poseState,setPose,animate,jump};
 })();
 if(typeof module!=='undefined')module.exports=SkateMotion;

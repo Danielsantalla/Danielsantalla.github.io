@@ -11,13 +11,13 @@ function SkateEffects(ctx,reduce){
  function add(kind,x,y,vx,vy,life,r,a,color){
   items.push({kind,x,y,vx,vy,life,max:life,r,a,color});
  }
- function freshBurst(x,y){
+ function goldBurst(x,y){
   if(reduce)return;
   const side=x<160?1:-1;
   for(let i=0;i<18;i++){
    const a=rand(-1.15,.85),v=rand(145,440);
    add('spark',x,y,side*Math.cos(a)*v,Math.sin(a)*v-65,
-    rand(.3,.56),rand(3,7),a,['#75f5ad','#ffda31','#14d887'][i%3]);
+    rand(.3,.56),rand(3,7),a,['#ffae0e','#ffda31','#fff3a7'][i%3]);
   }
  }
  function impact(x,y,crash=false){
@@ -48,8 +48,9 @@ function SkateEffects(ctx,reduce){
   }
   if((!air&&g.phase!=='ground')||(!g.fire&&spin<1)){wheels.fill(null);return}
   const strength=Math.min(1,.52+spin*.09+g.combo*.041+(g.phase==='ground'?.28:0));
+  const yaw=SkateMotion.yaw(g)+g.twist*tau*SkateMotion.trickProgress(g);
   for(let i=0;i<2;i++){
-   const dx=i?10:-10;
+   const dx=(i?10:-10)*Math.cos(yaw);
    const x=p.x+24*Math.sin(p.a)+dx*Math.cos(angle)-21*Math.sin(angle);
    const y=p.y-24*Math.cos(p.a)+dx*Math.sin(angle)+21*Math.cos(angle);
    const prev=wheels[i];if(!prev){wheels[i]={x,y};continue}
@@ -79,7 +80,7 @@ function SkateEffects(ctx,reduce){
     const r=q.r*Math.sin(Math.PI*u);ctx.scale(r,r);
     ctx.beginPath();
     for(let i=0;i<8;i++){
-     const a=i*tau/8,d=i%2?.3:1;
+     const a=i*tau/8,d=i%2 ? .3 : 1;
      ctx.lineTo(Math.cos(a)*d,Math.sin(a)*d);
     }
     ctx.closePath();ctx.globalAlpha=Math.min(1,t*4);
@@ -98,5 +99,5 @@ function SkateEffects(ctx,reduce){
   }
   ctx.restore();
  }
- return {clear,impact,freshBurst,tick,draw};
+ return {clear,impact,goldBurst,tick,draw};
 }

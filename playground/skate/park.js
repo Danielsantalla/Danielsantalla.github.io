@@ -106,17 +106,28 @@ function renderer(c){
   c.restore();
  }
  // All joints are drawn in the deck frame. The stance stays continuous across a reversal.
- function deck(flip){
-  const bank=Math.cos(flip),side=5*Math.sin(flip);
-  c.save();c.translate(0,-5);
-  if(Math.abs(side)>.25){
-   line([-17,-3*bank,-12,-side,12,-side,17,-3*bank,12,side,-12,side],1.7,black,bank<0?red:'#fff');
+ // Rotate the trucks and both edges of the deck around the same local Y axis as the rider.
+ function deck(flip,yaw,night){
+  const cs=Math.cos(yaw),sn=Math.sin(yaw),bank=Math.cos(flip),side=Math.sin(flip);
+  function project(x,y,z){
+   const h=y*bank-z*side,d=y*side+z*bank;
+   return [x*cs+d*sn,-5+h+.18*(d*cs-x*sn)*Math.abs(sn)];
   }
-  line([-17,-3*bank,-12,0,12,0,17,-3*bank],2.7);
-  for(const x of [-10,10])circle(x,2.35*bank,2.35,'#fff',1.65);
-  c.restore();
+  const edge=z=>[...project(-17,-3,z*.68),...project(-12,0,z),...project(12,0,z),...project(17,-3,z*.68)];
+  const near=edge(4.8),far=edge(-4.8);
+  const outline=[...near,...far.slice(6),...far.slice(4,6),...far.slice(2,4),...far.slice(0,2),...near.slice(0,2)];
+  if(night>.25)line(outline,5,'white');
+  line(outline,2.35,black,bank<0?red:'#fff');
+  for(const x of [-10,10]){
+   for(const z of [-3.8,3.8]){
+    const [wx,wy]=project(x,2.35,z);
+    circle(wx,wy,2.35-.75*Math.abs(sn),'#fff',1.6);
+   }
+  }
+  // A red nose makes the changed stance visible even at rest.
+  line([...project(12,0,0),...project(17,-3,0)],2.5,red);
  }
- function skater({x,y,a,tuck=0,joints=neutral,flip=0,spin=0,twist=0,fall=0,scale=1,night=0,lean=0}){
+ function skater({x,y,a,tuck=0,joints=neutral,flip=0,spin=0,yaw=0,twist=0,fall=0,scale=1,night=0,lean=0}){
   c.save();c.translate(x,y);c.rotate(a);c.scale(scale,scale);c.translate(0,-24);
   c.rotate(spin);c.translate(0,24);
   c.lineCap=c.lineJoin='round';
@@ -127,6 +138,10 @@ function renderer(c){
   const angle=tilt+.52*tuck+lean-.47*Math.sin(twist);
   const sx=hipX+Math.sin(angle)*13,sy=hipY-Math.cos(angle)*13;
   const hx=sx+Math.sin(angle+look)*9.3,hy=sy-Math.cos(angle+look)*9.3;
+  // A little depth at the knees, elbows and feet keeps the side view legible.
+  const cs=Math.cos(yaw),sn=Math.sin(yaw);
+  const project=(x,y,z)=>[x*cs+z*sn,y+.18*(z*cs-x*sn)*Math.abs(sn)];
+  const head=project(hx,hy,2.4);
   const limbs=[];
   // The hips rock independently. Plant each foot or solve a free kick from its own target.
   for(const k of [-1,1]){
@@ -141,28 +156,25 @@ function renderer(c){
    const len=Math.max(.01,Math.hypot(dx,dy)),knee=Math.sqrt(Math.max(0,100-len*len*.25));
    const kx=px+dx*.5+k*dy/len*knee,ky=py+dy*.5-k*dx/len*knee;
    const fx=px+dx,fy=py+dy;
-   limbs.push([hipX,hipY,px,py,kx,ky,fx,fy,fx+3.5*Math.cos(toe),fy+3.5*Math.sin(toe)]);
+   limbs.push([...project(hipX,hipY,0),...project(px,py,k),...project(kx,ky,3+k*3.4),
+    ...project(fx,fy,k*2),...project(fx+3.5*Math.cos(toe),fy+3.5*Math.sin(toe),k*2+2)]);
   }
-  function arm(upper,lower){
+  function arm(upper,lower,k){
    const ex=sx+9.2*Math.cos(upper),ey=sy+9.2*Math.sin(upper);
-   limbs.push([sx,sy,ex,ey,ex+10.4*Math.cos(lower),ey+10.4*Math.sin(lower)]);
+   limbs.push([...project(sx,sy,0),...project(ex,ey,k*4.6+3.2),
+    ...project(ex+10.4*Math.cos(lower),ey+10.4*Math.sin(lower),k*7.5+5.8)]);
   }
-  arm(back-tuck*.45-fall,elbow+tuck*.45+fall);
-  arm(front-tuck*.4+fall,wrist-tuck*.55-fall);
-  limbs.push([hipX,hipY,sx,sy,hx,hy]);
+  arm(back-tuck*.45-fall,elbow+tuck*.45+fall,-1);
+  arm(front-tuck*.4+fall,wrist-tuck*.55-fall,1);
+  limbs.push([...project(hipX,hipY,0),...project(sx,sy,0),...head]);
   c.save();c.translate(fall*23,-fall*17);c.rotate(fall*5);
-  if(twist){
-   // A diagonal swipe spins the board under the feet without auto-turning the skater.
-   c.translate(0,-5);c.scale(Math.cos(twist),1);c.translate(0,5);
-  }
-  if(night>.25)line([-17,-8,-12,-5,12,-5,17,-8],5,'white');
-  deck(flip);c.restore();
+  deck(flip,yaw+twist,night);c.restore();
   if(night>0){
    c.save();c.globalAlpha=night;
-   limbs.forEach(path=>line(path,5.4,'white'));circle(hx,hy,7.3,'white');c.restore();
+   limbs.forEach(path=>line(path,5.4,'white'));circle(...head,7.3,'white');c.restore();
   }
   limbs.forEach((path,i)=>line(path,i===4?4.1:i<2?3.65:3.05,'#080809'));
-  circle(hx,hy,6.28,'#080809');
+  circle(...head,6.28,'#080809');
   c.restore();
  }
  return {sky,ramp,skater};

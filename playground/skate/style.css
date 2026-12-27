@@ -1,13 +1,19 @@
 /* The menu, HUD, shop, dialogs and daily controls inherit the Playground UI. */
 #stage #intro .title-block{margin-top:100px}
-#stage #intro h1,#tricks b{font:1000 39px/.99 Arial,sans-serif;letter-spacing:-.06em;text-transform:uppercase;border-bottom:3px solid #ff182e;padding:0 1px 3px 0}
+#stage #intro h1{font:1000 39px/.99 Arial,sans-serif;letter-spacing:-.06em;text-transform:uppercase;border-bottom:3px solid #ff182e;padding:0 1px 3px 0}
 #stage #start{top:363px;color:#111;cursor:pointer}
 #controls,#rules,#coach{font-size:10px;color:#656565;text-align:center;position:absolute;top:404px;pointer-events:none}
 #rules{top:154px;font-weight:750;color:#111;letter-spacing:.05em}
 #coach{top:auto;left:50%;transform:translateX(-50%);width:max-content;bottom:24px;background:rgba(255,255,255,.96);padding:4px 9px;border-radius:12px;font-size:12px;line-height:1.35;text-shadow:0 0 3px white}
 #tricks{position:absolute;top:94px;pointer-events:none;display:flex;align-items:center;flex-direction:column;width:100%;color:#111;font-family:Arial,sans-serif}
-#tricks b{font-size:24px;border-bottom-width:2px;padding-bottom:2px}
-#combo{font-size:10px;font-weight:800;background:white;border:1.5px solid #111;border-radius:18px;padding:3px 10px;margin-top:6px}
+#hot{position:relative;display:flex;align-items:center;gap:6px;background:#ffcc23;color:#111;border:2px solid #111;box-shadow:0 2px 0 #111;padding:3px 4px 3px 8px;border-radius:7px;font:900 14px/1 Arial,sans-serif;letter-spacing:-.035em;white-space:nowrap}
+#hot-arrow{width:16px;height:16px;display:block}
+#hot b{font:900 14px/1 Arial,sans-serif;color:#ffda39;background:#111;border-radius:4px;padding:4px 6px}
+#hot strong{font-weight:900}
+#stage.space #hot{border-color:white;box-shadow:0 2px 0 white}
+#hot i{position:absolute;width:5px;height:5px;background:#ffc912;border:1px solid #111;transform:rotate(45deg);box-shadow:0 9px #ff9418,0 -9px #ffcf1b}
+#tricks.landed #hot:before{content:"NEXT";font:900 9px Arial,sans-serif;letter-spacing:.05em;border-right:1px solid currentColor;padding-right:5px}
+#combo{font-size:10px;font-weight:800;background:white;border:1.5px solid #111;border-radius:18px;padding:3px 10px;margin-top:8px}
 #combo:before{content:"";display:inline-block;height:6px;width:6px;border-radius:50%;background:#f91627;vertical-align:1px;margin-right:5px}
 #boost{pointer-events:none;position:absolute;bottom:78px;width:100%;text-align:center;font:800 11px Arial,sans-serif;animation:skate-pop 1.16s both}
 #boost strong{display:inline-block;background:#ffc51c;border:2px solid #111;letter-spacing:-.04em;font-size:25px;padding:4px 12px;margin-bottom:4px}
@@ -31,7 +37,7 @@
 #stage.space #hud #score,#stage.space #hud #wallet,#stage.space #pause-btn,#stage.space #tricks,#stage.space #boost>div{color:#fff}
 #stage.space #hud #best{color:#ccc}
 #stage.space #tricks #combo{color:#111}
-#stage.space #tricks b,#stage.space #list{text-shadow:0 1px 3px #090a0f}
+#stage.space #list{text-shadow:0 1px 3px #090a0f}
 #stage #boost strong{position:relative}
 #stage #boost strong:before,#stage #boost strong:after{content:"";position:absolute;top:9px;width:8px;height:16px;background:linear-gradient(45deg,#ffd321 5%,#ff5a00 44%,#e41222 75%);border:1.5px solid #111;border-radius:90% 0 85% 0;transform:rotate(-25deg)}
 #stage #boost strong:before{left:-21px}
@@ -45,22 +51,12 @@
 #in-air{font-size:19px;letter-spacing:-.04em;font-weight:900;line-height:1.1;margin-top:4px;font-variant-numeric:tabular-nums}
 #list{display:grid;gap:1px;width:158px;margin-top:5px;font:700 11px/1.2 Arial,sans-serif;text-align:left;font-variant-numeric:tabular-nums}
 #list>div{display:flex;align-items:baseline;gap:4px;white-space:nowrap}
-#list small{margin-left:auto;font-size:9px;font-weight:800}
-#list span{min-width:29px;text-align:right;font-weight:900}
-#list .new small{color:#08774a}
-#list .repeat small{color:#cc1227}
-#list .moved small{color:#996000}
-#list .earlier span{margin-left:auto}
+#list span{margin-left:auto;min-width:29px;text-align:right;font-weight:900}
+#list small{margin-left:auto;font-size:10px;font-weight:900}
+#list .gold{background:#ffda43;color:#111;border-radius:3px;padding:0 4px;margin:0 -4px;text-shadow:none}
+#list .gold span{margin-left:0}
 #list .earlier{opacity:.7}
-#tricks.landed #list{opacity:.87}
-#stage.space #list .new small{color:#67ffb6}
-#stage.space #list .repeat small{color:#ff7b82}
-#stage.space #list .moved small{color:#ffca16}
-#tricks.fresh #combo,#stage #boost.fresh strong{background:#75f5ad}
-#tricks.fresh #combo:before{background:#0a683d}
-#boost em{display:none}
-#boost.fresh em{display:block;width:max-content;margin:0 auto -2px;background:#111;color:#75f5ad;font:italic 1000 13px/1 Arial,sans-serif;letter-spacing:.03em;transform:rotate(-4deg);padding:4px 9px;position:relative;z-index:1}
-#stage #boost.fresh strong:before,#stage #boost.fresh strong:after{background:#75f5ad}
+#tricks.landed :is(#list,#combo){display:none}
 #stage.space #in-air{text-shadow:0 1px 3px #0b0e18,0 0 6px #0b0e18}
 #stage #boost strong{min-width:108px;font-size:28px;line-height:1.05}
 #boost>div{letter-spacing:.045em}
