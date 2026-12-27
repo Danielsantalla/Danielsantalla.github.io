@@ -10,6 +10,9 @@
 #hot-arrow{width:16px;height:16px;display:block}
 #hot b{font:900 14px/1 Arial,sans-serif;color:#ffda39;background:#111;border-radius:4px;padding:4px 6px}
 #hot strong{font-weight:900}
+#hold-marker{position:absolute;top:0;left:0;z-index:22;pointer-events:none;width:52px;height:23px;border:2px solid #111;border-radius:6px;background:#ffcf27;color:#111;text-align:center;font:900 12px/19px Arial,sans-serif;letter-spacing:.03em}
+#hold-marker::after{content:"";position:absolute;left:var(--tip);bottom:-6px;width:8px;height:8px;background:inherit;border:solid #111;border-width:0 2px 2px 0;transform:translateX(-50%) rotate(45deg)}
+#hold-marker.below::after{top:-6px;bottom:auto;transform:translateX(-50%) rotate(225deg)}
 #stage.space #hot{border-color:white;box-shadow:0 2px 0 white}
 #hot i{position:absolute;width:5px;height:5px;background:#ffc912;border:1px solid #111;transform:rotate(45deg);box-shadow:0 9px #ff9418,0 -9px #ffcf1b}
 #tricks.landed #hot:before{content:"NEXT";font:900 9px Arial,sans-serif;letter-spacing:.05em;border-right:1px solid currentColor;padding-right:5px}

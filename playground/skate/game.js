@@ -589,6 +589,7 @@ function draw(){
  }
  ctx.restore();
  if(fingers.size===2&&g.phase==='air'&&!paused)drawGesture();
+ else if(!holdMarker.hidden)holdMarker.hidden=true;
 }
 function loop(now){
  const dt=Math.min(.1,(now-last)/1000);last=now;
@@ -614,8 +615,10 @@ $('start').onclick=start;
 // A single pointer always steers. With two touches, either hand can
 // anchor the gesture. All distances start where the second touch joined.
 const fingers=new Map();
+const holdMarker=$('hold-marker');
 let stroke=null;
 function resetControls(){
+ holdMarker.hidden=true;
  fingers.clear();drag=null;stroke=null;
 }
 function releaseDrag(){
@@ -625,6 +628,7 @@ function releaseDrag(){
  resetControls();
 }
 function rebaseControls(tap=false){
+ holdMarker.hidden=true;
  const rect=canvas.getBoundingClientRect(),scale=319/rect.width;
  stroke=null;drag=null;
  for(const p of fingers.values()){
@@ -645,11 +649,15 @@ function drawGesture(){
  const hold=swiping===first?second:first;
  const hx=hold.localX+(hold.clientX-hold.x)*hold.scale;
  const hy=hold.localY+(hold.clientY-hold.y)*hold.scale;
- ctx.save();ctx.lineCap='round';
- ctx.beginPath();ctx.arc(hx,hy,20,0,tau);
- ctx.lineWidth=5;ctx.strokeStyle='#111';ctx.stroke();
- ctx.lineWidth=2.5;ctx.strokeStyle='#ffcf27';ctx.stroke();
+ // Float clear of the thumb. Keep the pointer aimed at the contact near the edges.
+ const left=clamp(hx-26,5,262),below=hy<94;
+ const top=clamp(hy+(below?62:-85),5,539);
+ holdMarker.style.transform='translate('+left+'px,'+top+'px)';
+ holdMarker.style.setProperty('--tip',clamp(hx-left-2,9,39)+'px');
+ holdMarker.classList.toggle('below',below);
+ if(holdMarker.hidden)holdMarker.hidden=false;
  if(stroke){
+  ctx.save();ctx.lineCap='round';ctx.strokeStyle='#ffcf27';
   const d=stroke,x=d.localX,y=d.localY;
   ctx.translate(x,y);ctx.beginPath();ctx.moveTo(0,0);
   if(d.peak)ctx.lineTo(0,d.peak);
@@ -659,8 +667,8 @@ function drawGesture(){
    const tx=clamp(x,49,270)-x,ty=y>70?-46:43;
    ctx.fillRect(tx-44,ty-12,88,18);ctx.fillStyle='#ffcf27';ctx.fillText(d.item.name.toUpperCase(),tx,ty+1);
   }
+  ctx.restore();
  }
- ctx.restore();
 }
 canvas.onpointerdown=e=>{
  if(paused||e.button!==0)return;
