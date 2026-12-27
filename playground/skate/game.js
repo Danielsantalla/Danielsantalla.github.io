@@ -638,13 +638,17 @@ function rebaseControls(tap=false){
  }
 }
 function drawGesture(){
+ // The first touch anchors by default. Either thumb can start the swipe.
+ const [first,second]=fingers.values();
+ const travel=p=>Math.hypot(p.clientX-p.x,p.clientY-p.y)*p.scale;
+ const swiping=stroke||(travel(first)>Math.max(7,travel(second))?first:second);
+ const hold=swiping===first?second:first;
+ const hx=hold.localX+(hold.clientX-hold.x)*hold.scale;
+ const hy=hold.localY+(hold.clientY-hold.y)*hold.scale;
  ctx.save();ctx.lineCap='round';
- for(const point of fingers.values()){
-  const {localX:x,localY:y}=point;
-  ctx.beginPath();ctx.arc(x,y,20,0,tau);
-  ctx.lineWidth=5;ctx.strokeStyle='#111';ctx.stroke();
-  ctx.lineWidth=2.5;ctx.strokeStyle='#ffcf27';ctx.stroke();
- }
+ ctx.beginPath();ctx.arc(hx,hy,20,0,tau);
+ ctx.lineWidth=5;ctx.strokeStyle='#111';ctx.stroke();
+ ctx.lineWidth=2.5;ctx.strokeStyle='#ffcf27';ctx.stroke();
  if(stroke){
   const d=stroke,x=d.localX,y=d.localY;
   ctx.translate(x,y);ctx.beginPath();ctx.moveTo(0,0);
