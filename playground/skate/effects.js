@@ -11,6 +11,15 @@ function SkateEffects(ctx,reduce){
  function add(kind,x,y,vx,vy,life,r,a,color){
   items.push({kind,x,y,vx,vy,life,max:life,r,a,color});
  }
+ function freshBurst(x,y){
+  if(reduce)return;
+  const side=x<160?1:-1;
+  for(let i=0;i<18;i++){
+   const a=rand(-1.15,.85),v=rand(145,440);
+   add('spark',x,y,side*Math.cos(a)*v,Math.sin(a)*v-65,
+    rand(.3,.56),rand(3,7),a,['#75f5ad','#ffda31','#14d887'][i%3]);
+  }
+ }
  function impact(x,y,crash=false){
   if(reduce)return;
   if(!crash)add('ring',x,y,0,0,.33,0,0);
@@ -65,6 +74,16 @@ function SkateEffects(ctx,reduce){
      ctx.beginPath();ctx.ellipse(q.x,q.y,r*.32,r,0,0,tau);
      ctx.globalAlpha=t;ctx.lineWidth=1.8*t+.55;ctx.strokeStyle=['#f21938','#ff7b18','#ffc519'][i];ctx.stroke();
     }
+   }else if(q.kind==='spark'){
+    ctx.save();ctx.translate(q.x,q.y);ctx.rotate(q.a+u*3);
+    const r=q.r*Math.sin(Math.PI*u);ctx.scale(r,r);
+    ctx.beginPath();
+    for(let i=0;i<8;i++){
+     const a=i*tau/8,d=i%2?.3:1;
+     ctx.lineTo(Math.cos(a)*d,Math.sin(a)*d);
+    }
+    ctx.closePath();ctx.globalAlpha=Math.min(1,t*4);
+    ctx.fillStyle=q.color;ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=.19;ctx.stroke();ctx.restore();
    }else if(q.kind==='ray'){
     const x=Math.sin(q.a)*q.r,y=Math.cos(q.a)*q.r;
     ctx.globalAlpha=t;ctx.strokeStyle=night>.5?'#fff':q.color;ctx.lineWidth=1.2;
@@ -79,5 +98,5 @@ function SkateEffects(ctx,reduce){
   }
   ctx.restore();
  }
- return {clear,impact,tick,draw};
+ return {clear,impact,freshBurst,tick,draw};
 }

@@ -338,7 +338,8 @@ function trickCount(count){
 function clearJump(){
  show('boost',false);
  label('list','');label('in-air','');show('in-air',false);
- $('tricks').classList.remove('landed');
+ $('tricks').classList.remove('landed','fresh');
+ $('boost').classList.remove('fresh');
  label('combo','0 TRICKS');
 }
 function trick(move){
@@ -347,18 +348,24 @@ function trick(move){
  g.fire=Math.max(g.fire,isPose ? .48 : .86);
  const result=g.scoring.add(move);
  $('tricks').classList.remove('landed');
- label('combo',trickCount(result.count));
+ $('tricks').classList.toggle('fresh',result.fresh);
+ label('combo',trickCount(result.count)+(result.fresh?' · ×1.5':''));
  label('in-air',result.points.toLocaleString('en-US'));show('in-air',true);
  const list=$('list');list.replaceChildren();
- const row=(name,points,style='')=>{
+ const row=(name,points,style='',rate='')=>{
   const el=document.createElement('div'),amount=document.createElement('span');
-  el.textContent=name;amount.className=style;amount.textContent=points.toLocaleString('en-US');
+  el.textContent=name;el.className=style;amount.textContent=points.toLocaleString('en-US');
+  if(rate){
+   const note=document.createElement('small');note.textContent=rate;el.append(note);
+  }
   el.append(amount);list.append(el);
  };
  const overflow=result.count-result.recent.length;
- if(overflow>0)row('Earlier ×'+overflow,result.points-result.recent.reduce((n,t)=>n+t.value,0),'earlier');
- for(const {name,value,repeats,bonus} of result.recent)
-  row(name,value,repeats?'repeat':bonus===2?'fresh':'');
+ if(overflow>0)row('Earlier ×'+overflow,result.subtotal-result.recent.reduce((n,t)=>n+t.value,0),'earlier');
+ for(const {name,value,percent,bonus} of result.recent){
+  const style=percent===50?'repeat':percent===75?'moved':'new';
+  row(name,value,style,(bonus===2?'×2 ':'')+percent+'%');
+ }
  if(!reduce){
   $('in-air').getAnimations().forEach(animation=>animation.cancel());
   $('in-air').animate([{transform:'scale(1.14)'},{transform:'scale(1)'}],{duration:155});
@@ -418,7 +425,7 @@ function land(){
  // Credit a recovered turn once, including a catch just short of the final frame.
  if(g.flip)completeFlip();
  creditTurn(motion.catchDeck(g));g.pressV=41;
- const {count,points:gain}=g.scoring.finish(true);
+ const {count,points:gain,fresh}=g.scoring.finish(true);
  if(gain){
   // The boost controls airtime independently of the score.
   if(g.rotations){g.combo+=g.rotations;g.risk=false}
@@ -432,11 +439,13 @@ function land(){
   $('tricks').classList.add('landed');show('in-air',false);label('in-air','');
   g.runCoins+=fair?0:Math.ceil(gain/300);
   g.fire=g.combo?1.04:.56;
+  $('boost').classList.toggle('fresh',fresh);
   show('boost',true);
   $('boost').querySelector('strong').textContent='+'+gain.toLocaleString('en-US');
   $('boost').querySelector('div').textContent=trickCount(count)+(g.risk?' · BOOST AT RISK':g.combo?' · BOOST '+g.combo:'');
   if(!reduce)$('score').animate([{transform:'scale(1.2)'},{transform:'scale(1)'}],{duration:240});
-  sfx.chirp();haptic();effects.impact(p.x,0);
+  if(fresh){sfx.overdrive();effects.freshBurst(p.x,0)}else sfx.chirp();
+  haptic();effects.impact(p.x,0);
  }else{g.combo=0;g.risk=false;g.fire=0}
  if(!gain)clearJump();heads();coach();
  Object.assign(g,{dir:-g.dir,phase:'ground',height:motion.jump(g.combo).height});
