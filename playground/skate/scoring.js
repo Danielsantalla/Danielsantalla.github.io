@@ -51,7 +51,7 @@ const SkateScoring=(()=>{
    target=bag.shift();
   }
   advance();
-  let previous=null,streak=0,total=0,count=0,recent=[];
+  let matched=false,previous=null,streak=0,total=0,count=0,recent=[];
   function add(move){
    const extra=specials[move];
    if(extra&&!owned.has(move))return null;
@@ -65,6 +65,7 @@ const SkateScoring=(()=>{
    const base=special?2500:tiers[tier];
    const hot=target===(extra||moves[move]?move:'pose');
    const value=hot?base*2:base;
+   if(hot){matched=true;advance()}
    recent.push({name,value,hot});
    if(recent.length>5)recent.shift();
    count++;total+=value;
@@ -73,7 +74,9 @@ const SkateScoring=(()=>{
   function finish(landedClean){
    const result={count,points:landedClean?total:0};
    previous=null;streak=0;total=0;count=0;recent=[];
-   advance();
+   // Keep the fresh target visible across landing, including last-frame hits.
+   if(!matched)advance();
+   matched=false;
    return result;
   }
   return {add,finish,get target(){return target}};

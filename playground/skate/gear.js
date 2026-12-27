@@ -63,23 +63,36 @@ const SkateGear=(()=>{
  }
  // dx, dy and an optional return stroke define both the gesture and the tutorial.
  const tricks=[
-  ['rocket','Rocket',15,150,0,-1,.38],
-  ['stomp','Stomp',25,175,0,1,.39],
-  ['shove','Shove-it',40,200,-1,0,.42],
-  ['kickflip','Kickflip',50,225,1,0,.42],
-  ['cork','Corkscrew',75,300,-1,-1,.48],
-  ['starspin','Star Spin',85,300,1,-1,.48],
-  ['varial','Varial',100,350,-1,1,.50],
-  ['tre','Tre Flip',125,400,1,1,.52],
-  ['boomerang','Boomerang',175,500,0,-1,.55,true],
-  ['rebound','Rebound',200,550,0,1,.57,true]
- ].map(([id,name,cost,points,x,y,duration,back],i)=>{
+  ['rocket','Rocket',150,0,-1,.38],
+  ['stomp','Stomp',175,0,1,.39],
+  ['shove','Shove-it',200,-1,0,.42],
+  ['kickflip','Kickflip',225,1,0,.42],
+  ['cork','Corkscrew',300,-1,-1,.48],
+  ['starspin','Star Spin',300,1,-1,.48],
+  ['varial','Varial',350,-1,1,.50],
+  ['tre','Tre Flip',400,1,1,.52],
+  ['boomerang','Boomerang',500,0,-1,.55,true],
+  ['rebound','Rebound',550,0,1,.57,true]
+ ].map(([id,name,points,x,y,duration,back],i)=>{
   const arrow=['↑','↓','←','→','↖','↗','↙','↘','↑↓','↓↑'][i];
   const gesture=['up','down','left','right','up-left','up-right','down-left','down-right','up then down','down then up'][i];
-  return {id,name,cost,points,x,y,duration,back,arrow,gesture,key:String((i+1)%10)};
+  return {id,name,points,x,y,duration,back,arrow,gesture,key:String((i+1)%10)};
  });
  const byId=Object.fromEntries(tricks.map(t=>[t.id,t]));
- const hold=.17;
+ const hold=.17,boxPrice=50;
+ // Same unowned pool and three-slot shuffle as Paper Plane and Dropball.
+ function offers(owned){
+  const pool=hats.filter(h=>h.cost&&!owned.includes(h.id));
+  for(let i=pool.length-1;i>0;i--){
+   const j=Math.floor(Math.random()*(i+1));
+   [pool[i],pool[j]]=[pool[j],pool[i]];
+  }
+  return pool.slice(0,3);
+ }
+ function drawTrick(owned){
+  const pool=tricks.filter(t=>!owned.includes(t.id));
+  return pool[Math.floor(Math.random()*pool.length)];
+ }
  function trace(d,x,y){
   d.dx=x;d.dy=y;
   // Keep the first stroke even when the return passes the starting point.
@@ -112,6 +125,6 @@ const SkateGear=(()=>{
   if(id==='rocket'){joints[2]=base[2]+(4.5-base[2])*snap;joints[3]=base[3]+(4.8-base[3])*snap}
   return {joints,spin,yaw,flip,twist,deckAngle,drop};
  }
- return {hats,hat,tricks,byId,hold,trace,frame};
+ return {offers,boxPrice,drawTrick,hats,hat,tricks,byId,hold,trace,frame};
 })();
 if(typeof module!=='undefined')module.exports=SkateGear;

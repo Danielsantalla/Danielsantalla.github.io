@@ -31,8 +31,8 @@
 #stage.daily #target-result{cursor:default;text-decoration:none}
 @media(prefers-reduced-motion:reduce){#boost{animation:none}}
 
-#stage #ready-nav,#stage #over #over-nav{grid-template-columns:1fr}
-#stage #over .over-inner{gap:17px}
+#stage #over #over-nav{grid-template-columns:1fr}
+#stage #over .over-inner{gap:9px}
 #stage #over #over-nav .drop-footer{grid-column:1}
 #stage.space #hud #score,#stage.space #hud #wallet,#stage.space #pause-btn,#stage.space #tricks,#stage.space #boost>div{color:#fff}
 #stage.space #hud #best{color:#ccc}
@@ -64,44 +64,82 @@
 /* Skate shop, laid out in the same 319 × 567 stage as the results. */
 #hot-gesture{width:19px;height:19px}
 #hot-gesture svg{display:block;width:100%}
-#gear-nav{display:flex;gap:10px}
-#gear-nav button{flex:1;height:47px;background:white;display:flex;align-items:center;justify-content:center;gap:7px;border:1.5px solid #111;box-shadow:0 2px #111;border-radius:6px;font:900 11px Arial;text-align:left}
-#gear-nav small{display:block;font-size:9px;color:#777;margin-top:2px}
-#gear-nav canvas,#gear-nav svg{width:31px}
-#gear-nav button:active,#gear-buy:active{transform:translateY(2px);box-shadow:none}
-#stage.daily #gear-nav{order:5}
-#gear-store{position:absolute;inset:0;background:white;z-index:43;padding:13px 19px;color:#111;font:700 11px Arial,sans-serif}
-#gear-store header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:28px}
-#gear-store header strong{font-size:15px;font-weight:1000;letter-spacing:-.045em;border-bottom:2.5px solid #ff202c}
-#gear-store header>span{display:flex;align-items:center;gap:4px;justify-self:end;font-size:12px}
-#gear-store .coin-icon{height:10px;width:10px;display:inline-block;flex:none}
-#gear-store button{font-family:Arial,sans-serif;font-weight:800;color:#111;border:none;background:white;cursor:pointer}
-#gear-store #store-close{font-size:10px;justify-self:start;padding:7px 0}
-#gear-tabs{display:flex;border:1.5px solid #111;border-radius:6px;overflow:hidden;margin:13px 0 9px}
-#gear-tabs button{flex:1;padding:7px;font-size:11px;letter-spacing:.04em}
-#gear-tabs button[aria-pressed=true]{color:white;background:#111}
-#preview-stage{border-radius:7px;background:radial-gradient(circle,#ddd .7px,transparent .85px) center/13px 13px,#fafafa;overflow:hidden}
-#gear-demo{display:block;width:100%}
-#gear-detail{display:flex;justify-content:space-between;align-items:center;margin-top:8px;height:23px}
-#item-name{font-weight:1000;letter-spacing:-.035em;font-size:18px}
+#stage #ready-nav{grid-template-columns:.66fr 1fr 1.26fr;gap:5px}
+#stage #ready-nav button{padding:0;font:800 9px Arial;letter-spacing:.02em;border:1px solid #111;border-radius:5px;background:white;height:31px}
+#stage.daily #over .results-shop{display:block}
+#stage.daily #over-wallet{display:flex}
+#stage #over .results-shop h2{justify-content:space-between;margin:0 0 3px}
+#open-hats{background:none;color:#111;border:0;font:bold 9px Arial;padding:5px 0 5px 10px;margin:-4px 0;text-decoration:underline;text-underline-offset:2px}
+#stage :is(#trick-list,#reveal,#shop,#collection) canvas{position:static;inset:auto;display:block;height:auto;pointer-events:none}
+#shop canvas,#collection canvas{width:40px}
+#collection #collection-grid{grid-template-columns:repeat(3,1fr);gap:6px}
+#collection .collection-item{height:66px;gap:3px}
+#collection .collection-item span{font-size:10px}
+#collection .equipped{background:#fff4be}
+#box-row{display:flex;align-items:stretch;gap:7px;flex:none}
+#box-row button{display:flex;align-items:center;justify-content:center;border-radius:6px;border:1px solid #111;font:900 10px/1.15 Arial;background:white;height:42px;padding:0 7px}
+#box-row #buy-box{flex:1;text-align:left;gap:6px;background:#ffda4f;box-shadow:0 2px #111}
+#box-row #buy-box:disabled{background:#fff5ce;box-shadow:none;border-color:#edd893}
+#buy-box svg{width:29px;transform:rotate(-9deg)}
+#box-price{display:flex;align-items:center;gap:3px;margin-left:auto;background:white;border:1px solid #111;padding:5px;border-radius:4px}
+#buy-box:disabled #box-price{color:#807453;border-color:#ead489}
+#box-row small{display:block;font:normal 8.5px Arial;margin-top:2px}
+#box-row #open-tricks{flex-direction:column;width:70px;font-size:9px}
+#box-row button:not(:disabled):active,#claim:active{transform:translateY(2px);box-shadow:none}
+#trick-list,#reveal{position:absolute;inset:0;z-index:52;background:white;color:#111;font:700 11px Arial,sans-serif;padding:12px 19px}
+#trick-list header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:28px;margin-bottom:8px}
+#trick-list header strong{font-size:16px;font-weight:1000;letter-spacing:-.05em;border-bottom:2.5px solid #ff202c}
+#list-count{justify-self:end}
+#list-close{font:800 10px Arial;background:none;border:0;justify-self:start;padding:7px 0}
+#gear-demo,#card-demo{width:100%;border-radius:7px;background:radial-gradient(circle,#ddd .7px,transparent .85px) center/13px 13px,#fafafa}
+#gear-detail{display:flex;justify-content:space-between;align-items:center;margin-top:6px;height:21px}
+#item-name{font-weight:1000;letter-spacing:-.035em;font-size:17px}
 #item-sub{font-size:10px;color:#595959}
-#item-tip{color:#444;font-size:11px;line-height:17px;font-weight:500}
-#gear-grid{margin:10px 0 13px;display:grid;height:203px;gap:5px 6px;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(5,1fr)}
-#gear-grid.hats{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,1fr)}
-#gear-grid button{border:1px solid #d7d7d7;border-radius:6px;padding:0 5px;display:flex;align-items:center;font-size:10px;gap:4px;position:relative}
-#gear-grid button[aria-pressed=true]{border-color:#111;box-shadow:inset 0 0 0 1px #111;background:#fff4c7}
-#gear-grid button strong{font-weight:800;letter-spacing:-.025em}
-#gear-grid svg{width:16px;height:16px;flex:none}
-#gear-grid button span{display:flex;align-items:center;gap:2px;margin-left:auto;font-size:9px;color:#444}
-#gear-grid button .coin-icon{width:8px;height:8px}
-#gear-grid button.owned span{color:#077646;font-size:11px}
-#gear-grid.hats button{flex-direction:column;justify-content:center;gap:1px;padding:0 0 4px}
-#gear-grid.hats canvas{width:44px;height:39px}
-#gear-grid.hats span{position:absolute;right:4px;top:4px}
-#gear-grid.hats .worn span{font-size:8px;color:white;background:#111;padding:2px 3px;border-radius:3px}
-#gear-store #gear-buy{display:flex;align-items:center;justify-content:center;gap:5px;width:100%;background:#111;color:white;font-size:13px;letter-spacing:.025em;border-radius:6px;height:38px;box-shadow:0 3px #ffcb26}
-#gear-store #gear-buy:disabled{color:#666;background:#eee;box-shadow:none;cursor:default}
-#shop-note{margin-top:10px;text-align:center;font-size:10px;font-weight:500;color:#565656}
-#gear-store button:focus-visible{outline:2px solid #ec242f;outline-offset:1px}
-#gear-nav canvas,#gear-store canvas{position:static;inset:auto;height:auto;pointer-events:none}
-#gear-grid button span.coin-icon{position:static;margin:0;padding:0}
+#item-tip{color:#444;font:11px/17px Arial;height:17px}
+#trick-list h3{font:800 9px/12px Arial;color:#666;letter-spacing:.08em;margin:8px 0 5px}
+#trick-list h3 small{float:right;font:700 8px/12px Arial}
+.move-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px 6px}
+.move-grid button{height:28px;display:flex;align-items:center;gap:6px;background:white;border:1px solid #ddd;border-radius:5px;padding:0 7px;font:800 10.5px Arial}
+.move-grid button:disabled{justify-content:center;font-size:11px;letter-spacing:.14em;color:#868686;background:#f6f6f6;border-color:#eee;opacity:1}
+.move-grid button[aria-pressed=true]{border-color:#111;box-shadow:inset 0 0 0 1px #111;background:#fff4c7}
+.move-grid svg{width:16px;height:16px}
+#reveal{overflow:hidden;background:#171718;display:grid;place-items:center;text-align:center;isolation:isolate}
+#reveal.opened{background:#ffce24}
+#sunburst{position:absolute;inset:-40%;background:repeating-conic-gradient(#ffffff0b 0deg 10deg,transparent 10deg 20deg);z-index:-1}
+#reveal.opened #sunburst{background:repeating-conic-gradient(#ffffff35 0deg 10deg,transparent 10deg 20deg)}
+#skip-box{position:absolute;inset:0;width:100%;border:0;display:grid;place-items:center;background:none}
+#crate{position:relative;background:#fcbd1a;border:4px solid #080808;border-radius:7px;width:109px;height:88px;box-shadow:inset 0 -9px #ef9417,0 8px #080808}
+#crate b{position:absolute;inset:-17px -10px auto;height:26px;background:#ffda39;border:4px solid #090909;border-radius:6px;box-shadow:inset 0 4px #fff4a0,0 4px #db8316}
+#crate b:before{content:"";display:block;margin:auto;background:#171717;width:22px;height:100%}
+#crate i{display:block;font:1000 50px/85px Arial;transform:rotate(8deg)}
+#prize{position:relative;z-index:43;display:grid;justify-items:center;gap:19px}
+#celebration{font:1000 31px/.98 Arial;letter-spacing:-.055em;transform:rotate(-4deg);text-shadow:1px 2px white}
+#trick-card{position:relative;width:221px;padding:10px;border:3px solid #111;border-radius:14px;background:white;box-shadow:0 6px #111,0 13px 18px #99510442;overflow:hidden}
+#trick-card header{display:flex;align-items:center;justify-content:space-between;padding:0 2px 8px;font-size:10px}
+#trick-card header b{font:1000 16px/1 Arial;letter-spacing:-.07em;border-bottom:2px solid #ff1733}
+#trick-card #card-demo{border:1.5px solid #111;background-color:#fff8d9;background-image:radial-gradient(circle,#f0d381 1px,transparent 1.1px)}
+#card-title{font:1000 25px/1.15 Arial;letter-spacing:-.055em;text-transform:uppercase;margin:9px 0 4px}
+#card-value{font:bold 11px Arial;color:#ffdb29;background:#111;padding:3px 8px;border-radius:4px;display:inline-block}
+#trick-card footer{display:flex;align-items:center;gap:6px;border-top:1px dashed #aaa;margin:10px 0 0;padding:8px 0 0;text-align:left;font-size:11px}
+#card-icon svg{display:block;width:28px;height:28px}
+#trick-card small{display:block;color:#555;font-size:9px;font-weight:500;margin-top:2px}
+#claim{width:146px;height:36px;margin-top:6px;background:#111;border-radius:6px;color:white;font:900 12px Arial;border:0;letter-spacing:.08em;box-shadow:0 3px white}
+@media(prefers-reduced-motion:no-preference){
+ #sunburst{animation:rays 28s linear infinite}
+ #crate{animation:box-pop .71s both}
+ #crate b{animation:lid .71s ease-in both}
+ #trick-card{animation:flip-card .6s both}
+ #trick-card:after{content:"";position:absolute;inset:-20% -100%;background:linear-gradient(110deg,transparent 42%,#fff9,transparent 58%);pointer-events:none;animation:shine 1s .37s both}
+ #celebration,#claim{animation:reveal-pop .4s .25s backwards}
+ #claim{animation-delay:.5s}
+}
+@keyframes rays{to{transform:rotate(360deg)}}
+@keyframes box-pop{0%{transform:scale(.1) translateY(-100px)}28%{transform:scale(1.14) rotate(-6deg)}43%,62%{transform:rotate(6deg)}52%,72%{transform:rotate(-7deg)}80%{transform:scale(1.15,.8);opacity:1}100%{transform:translateY(55px) scale(.82);opacity:0}}
+@keyframes lid{78%{transform:none}100%{transform:translate(-16px,-160px) rotate(-25deg)}}
+@keyframes flip-card{0%{transform:perspective(600px) translateY(70px) rotateY(-270deg) scale(.28)}58%{transform:perspective(600px) translateY(-12px) rotateY(16deg) rotate(-4deg) scale(1.08)}80%{transform:rotate(2deg) scale(.96)}100%{transform:none}}
+@keyframes shine{from{transform:translateX(-65%)}to{transform:translateX(65%)}}
+@keyframes reveal-pop{from{opacity:0;transform:translateY(10px) scale(.6)}65%{opacity:1;transform:scale(1.08)}}
+
+#ready-tricks{position:relative;isolation:isolate}
+#ready-tricks:after{content:"";position:absolute;inset:0;transform:translate(-4px,4px);pointer-events:none;background-image:var(--dither-shadow);clip-path:polygon(0 0,4px 0,4px calc(100% - 4px),100% calc(100% - 4px),100% 100%,0 100%);border-radius:inherit;z-index:-1}
+#ready-tricks:active{transform:scale(.96)}

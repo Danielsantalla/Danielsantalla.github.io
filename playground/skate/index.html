@@ -68,6 +68,8 @@
 <button id="resume" type="button">TAP TO RESUME</button>
 </div>
 <div id="ready-nav">
+<button id="ready-collection" type="button">HATS</button>
+<button id="ready-tricks" type="button">TRICK LIST</button>
 <button id="ready-ranking" type="button">LEADERBOARD</button>
 </div>
 <div id="entry"><a id="daily" href="?mode=daily"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.6 9.2C3.1 6.7 3.6 4.1 4.5 2.8L8.1 6.4a10 10 0 0 1 7.8 0l3.6-3.6c.9 1.3 1.4 3.9-.1 6.4a8.7 8.7 0 1 1-14.8 0Z"/><path d="m7.5 11.5 2.4 1.4m4.2 0 2.4-1.4M8.4 16.1c1.8 2.3 5.4 2.3 7.2 0"/></svg><span><strong>DAILY CHALLENGE</strong><small id="streak" hidden></small></span><svg class="mode-arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></a><a class="classic" href="./index.html" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4m6-6-6 6 6 6"/></svg><span><strong>BACK TO CLASSIC</strong></span></a></div>
@@ -118,9 +120,13 @@
 <a id="today" hidden>PLAY TODAY’S CHALLENGE →</a>
 <a class="classic" href="./index.html">← BACK TO CLASSIC</a>
 </section>
-<div id="gear-nav">
-<button id="open-hats"><canvas id="hat-icon" width="96" height="84"></canvas><span>HATS<small id="hat-count"></small></span></button>
-<button id="open-tricks"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M18 2L4 19h10l-1 11 15-19H18Z" fill="#ffcc21" stroke="#111" stroke-width="2" stroke-linejoin="round"/></svg><span>TRICKS<small id="trick-count"></small></span></button>
+<section class="results-shop">
+<h2 class="section-heading">HAT SHOP <button id="open-hats"></button></h2>
+<div id="shop"></div>
+</section>
+<div id="box-row">
+<button id="buy-box"><svg viewBox="0 0 60 60" aria-hidden="true"><g stroke="#111" stroke-linejoin="round" stroke-width="3"><path d="M5 17L30 5L55 17V44L30 56L5 44Z" fill="#ffce24"/><path d="M55 17L30 29V56L55 44Z" fill="#ffa817"/><path d="M5 17L30 29L55 17L30 5Z" fill="#ffe689"/><path d="M17 11L42 23V32L47 30V21L22 9Z" fill="#111"/></g><path d="M12 30C12 22 27 31 20 35L17 36V38" fill="none" stroke="#111" stroke-width="3.5" stroke-linecap="round"/><circle cx="17" cy="43" r="2.1"/></svg><span>TRICK BOX<small id="box-desc"></small></span><b id="box-price"></b></button>
+<button id="open-tricks">TRICK LIST<small id="trick-count"></small></button>
 </div>
 <section class="results-upgrades">
 <h2 class="section-heading">PERMANENT UPGRADES</h2>
@@ -134,14 +140,32 @@
 </div>
 </div>
 </div>
-<section id="gear-store" role="dialog" aria-modal="true" aria-label="Skate shop" hidden>
-<header><button id="store-close" aria-label="Back to results">← BACK</button><strong>SKATE SHOP</strong><span><span id="shop-coins"></span> <i class="coin-icon"></i></span></header>
-<div id="gear-tabs"><button data-shelf="hats">HATS</button><button data-shelf="tricks">TRICKS</button></div>
-<div id="preview-stage"><canvas id="gear-demo" width="560" height="250" aria-hidden="true"></canvas></div>
+<section id="collection" role="dialog" aria-modal="true" aria-label="Hat collection" hidden>
+<div class="collection-panel">
+<div class="collection-head"><strong>MY HATS</strong><span id="collection-count"></span><button id="close-collection" aria-label="Close">×</button></div>
+<div id="collection-grid"></div><p class="collection-hint">Tap a hat to wear it. Find new hats after each run.</p>
+</div></section>
+<section id="trick-list" role="dialog" aria-modal="true" aria-label="Trick list" hidden>
+<header><button id="list-close">← BACK</button><strong>TRICK LIST</strong><span id="list-count"></span></header>
+<canvas id="gear-demo" width="560" height="250" aria-hidden="true"></canvas>
 <div id="gear-detail"><strong id="item-name"></strong><span id="item-sub"></span></div>
 <div id="item-tip"></div>
-<div id="gear-grid"></div>
-<button id="gear-buy"></button><div id="shop-note"></div>
+<h3>BASICS</h3><div id="basics" class="move-grid"></div>
+<h3>TRICK BOX <small>CLASSIC ONLY</small></h3><div id="unlocks" class="move-grid"></div>
+</section>
+<section id="reveal" role="dialog" aria-modal="true" aria-label="Trick box" hidden tabindex="-1">
+<div id="sunburst"></div>
+<button id="skip-box" aria-label="Skip to the new trick"><span id="crate"><i>?</i><b></b></span></button>
+<div id="prize" hidden>
+<strong id="celebration">NEW TRICK!</strong>
+<article id="trick-card">
+<header><b>SKATE</b><span id="serial"></span></header>
+<canvas id="card-demo" width="560" height="340" aria-hidden="true"></canvas>
+<div id="card-title"></div><b id="card-value"></b>
+<footer><span id="card-icon"></span><div><b id="card-gesture"></b><small>Hold for gold, swipe, then release.</small></div></footer>
+</article>
+<button id="claim">GOT IT</button>
+</div>
 </section>
 <div id="ranking" hidden role="dialog" aria-modal="true" aria-labelledby="rank-heading">
 <div class="rank-panel">
@@ -171,11 +195,11 @@
 <h2>How to play Skate</h2>
 <button aria-label="Close" onclick="this.closest('dialog').close()">×</button>
 </div>
-<p>Land the gold trick for double points. Every match pays ×2, even if you do it several times in a jump. The target changes at the next ramp. All other tricks keep their full value.</p>
+<p>Match the gold trick for double points. A new target appears instantly, even in midair. Miss it for a whole jump and you’ll get another at the next ramp. Land to keep your points.</p>
 <p>Drag sideways to spin. Swipe up or down to turn yourself and the board 180° in opposite directions. You can land facing either way. Swipe diagonally for a twist. Tap in the air to pose or on the ramp to pump for height.</p>
-<p>Chain moves in the same direction for bigger scores. Three right spins earn 50 + 100 + 200, or 700 when featured. Land to keep your points. A fall costs only the current jump.</p>
+<p>Chain moves in the same direction for bigger scores. Three right spins earn 50 + 100 + 200. If the first one is gold, you get 100 + 100 + 200. A fall costs only the current jump.</p>
 <p>Follow an upward 180° with an upward diagonal twist for a special combo. Spins, turns and twists build boost for higher jumps.</p>
-<p>After a run, spend coins on hats or new moves. In Classic, hold one finger still in the air until the gold ring appears. Trace the gesture and release, or press the number shown in the shop. Only unlocked moves can be featured.</p>
+<p>After a run, pick from three random hats or open a Trick Box for a new move. Every box gives you a trick you don’t own. Replay the moves in Trick List. In Classic, hold one finger still in the air until the gold ring appears. Trace the gesture and release, or press the number shown in the shop. Only unlocked moves can be featured.</p>
 <p>Use ← or → to spin, ↑ or ↓ for a 180°, Shift + ↑ or ↓ to twist, Space to pose or pump and Esc to pause. Daily gives everyone the same sequence of gold tricks, one life and no upgrades.</p>
 </dialog>
 <script defer src="./challenge.js"></script>

@@ -309,8 +309,8 @@ function updateDay(){
  if(fair && g.phase==='home')label('controls','Next daily in '+SkateChallenge.countdown());
 }
 function start(){
- if(g.phase!=='home'||!$('ranking').hidden)return;
- sfx.unlock();sfx.bounce();
+ if(g.phase!=='home'||modal||!$('ranking').hidden)return;
+ show('ui-toast',false);sfx.unlock();sfx.bounce();
  stage.classList.remove('ready');
  for(const id of ['intro','ready-nav','entry','game-credit'])show(id,false);
  show('tricks',true);show('pause-btn',true);
@@ -340,7 +340,7 @@ function coach(){
  }
 }
 function hitTarget(){
- show('coach',false);
+ coach();
  const p=position();
  effects.goldBurst(p.x,p.y);
  if(reduce)return;
@@ -427,6 +427,7 @@ function special(item){
  g.special={id:item.id,age:0,duration:Math.min(left,item.duration)};
  g.fire=Math.max(g.fire,item.duration);sfx.noiseBurst(.12,1600,.12);haptic();
 }
+const poseOrder=['DAB','SUPERMAN','GRAB','STAR','PEACE','WINDMILL'];
 function act(type,direction=1,twist=0){
  if(paused)return;
  if(g.phase==='ground'&&type!=='tap'){
@@ -436,7 +437,7 @@ function act(type,direction=1,twist=0){
  }else if(g.phase==='air'){
   if(g.special&&type==='flip')return;
   if(type==='tap'){
-   motion.setPose(g,['DAB','SUPERMAN','GRAB','STAR','PEACE','WINDMILL'][g.poseIndex++%6]);
+   motion.setPose(g,poseOrder[g.poseIndex++%poseOrder.length]);
    g.fire=Math.max(g.fire,.32);
    trick(g.pose);
   }else if(type==='flip'&&g.flip){
@@ -597,7 +598,7 @@ function loop(now){
   }
   if(g.phase!=='over')countUp();
   draw();
-  if(storeOpen())paintPreview();
+  if(modal==='trick-list'||(modal==='reveal'&&!$('prize').hidden))paintPreview();
  }
  requestAnimationFrame(loop);
 }
@@ -684,7 +685,7 @@ canvas.onpointerup=e=>{
 canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId)releaseDrag()};
 window.addEventListener('keydown',e=>{
  if(e.repeat||$('about-game').open)return;
- if(storeOpen()){if(e.key==='Escape')closeStore();return}
+ if(modal){if(e.key==='Escape')closePanel();return}
  if(e.key==='Escape'){
   if(!$('ranking').hidden){show('ranking',false)}
   else pause(!paused);
@@ -708,6 +709,7 @@ const upgrades=[
  ['lives','Extra life','Recover after a fall','♥',[300,700]]
 ];
 function shop(){
+ refreshShop();
  function price(card,cost,done,buy){
   const b=document.createElement('button');b.className='price';b.disabled=cost==null||cost>prog.wallet;
   b.innerHTML=cost==null?done:cost+' <span class="coin-icon"></span>';
@@ -728,11 +730,6 @@ function shop(){
   });$('upgrades').append(card);
  }
 }
-// Permanent purchases live with the existing wallet, best and upgrades.
-let shelf='hats',selection,shopTime=0,opener;
-const storeOpen=()=>!$('gear-store').hidden;
-const coinMarkup='<span class="coin-icon" aria-hidden="true"></span>';
-const preview=$('gear-demo').getContext('2d'),model=renderer(preview);
 function arrowSVG(t){
  const route=t.back?'M7 21V4Q7 2 9 2H15Q17 2 17 4V21M13 17L17 21L21 17':'M12 21V3M5 10L12 3L19 10';
  const angle=Math.atan2(t.x,-t.y)*180/Math.PI;
@@ -743,78 +740,159 @@ function iconHat(el,id){
  c.clearRect(-22,-22,44,44);c.fillStyle='#111';c.beginPath();c.arc(0,0,6.28,0,tau);c.fill();
  gear.hat(c,id);
 }
-function refreshStoreButtons(){
- label('hat-count',prog.hats.length+' / '+(gear.hats.length-1));
- label('trick-count',prog.tricks.length+' / '+gear.tricks.length);
- iconHat($('hat-icon'),prog.hat==='none'?'cap':prog.hat);
+// Results offers stay in place for this run, even as the balance changes.
+const coinMarkup='<span class="coin-icon" aria-hidden="true"></span>';
+let modal=null,opener=null,selection,previewStart=0,prizeTimer=0;
+function openPanel(id,focus){
+ if(modal||!$('ranking').hidden||!['home','over'].includes(g.phase))return false;
+ modal=id;opener=document.activeElement;
+ clearTimeout(toast.timer);show('ui-toast',false);
+ for(const child of stage.children)child.inert=child.id!==id;
+ show(id,true);$(focus).focus({preventScroll:true});
+ return true;
 }
-function hideShopToast(){clearTimeout(toast.timer);show('ui-toast',false)}
-function closeStore(){
- hideShopToast();
- show('gear-store',false);$('over').inert=false;opener?.focus({preventScroll:true});
+function closePanel(){
+ if(!modal)return;
+ if(modal==='reveal'&&$('prize').hidden){revealCard();return}
+ show(modal,false);modal=null;
+ for(const child of stage.children)child.inert=false;
+ if(!opener?.disabled)opener?.focus({preventScroll:true});
+ else $('open-tricks').focus({preventScroll:true});
 }
-function openStore(tab){
- opener=document.activeElement;
- $('over').inert=true;show('gear-store',true);
- selectShelf(tab);$('store-close').focus({preventScroll:true});
+function commitGear(next){
+ if(!write(key,next)){toast('Could not save purchase');return false}
+ Object.assign(prog,next);heads();
+ if(g.phase==='over')shop();
+ return true;
 }
-function selectShelf(tab){
- hideShopToast();
- shelf=tab;
- for(const button of $('gear-tabs').children)button.setAttribute('aria-pressed',button.dataset.shelf===shelf);
- const hats=shelf==='hats';
- const items=gear[shelf];
- const pick=hats?items.find(t=>t.id===prog.hat&&t.id!=='none'):gear.byId[prog.featured];
- selection=pick||items.find(t=>t.cost&&!prog[shelf].includes(t.id))||items[0];
- renderShelf();
+function hatCanvas(id){
+ const el=document.createElement('canvas');el.width=96;el.height=84;
+ el.setAttribute('aria-hidden','true');iconHat(el,id);return el;
 }
-function renderShelf(){
- const hats=shelf==='hats',list=$('gear-grid');
- list.className=shelf;list.replaceChildren();
- label('shop-coins',prog.wallet);
- for(const item of gear[shelf]){
-  const b=document.createElement('button'),owned=!item.cost||prog[shelf].includes(item.id);
-  b.type='button';b.dataset.item=item.id;b.setAttribute('aria-pressed',item===selection);
-  const active=hats&&prog.hat===item.id;
-  b.innerHTML=(hats?'<canvas width="96" height="84"></canvas>':arrowSVG(item))+
-   '<strong>'+item.name+'</strong><span>'+(active?'ON':owned?'✓':item.cost+' '+coinMarkup)+'</span>';
-  b.classList.toggle('owned',owned);b.classList.toggle('worn',active);
-  if(hats)iconHat(b.querySelector('canvas'),item.id);
-  b.setAttribute('aria-label',item.name+(active?', equipped':owned?', owned':', '+item.cost+' coins'));
+function refreshShop(){
+ const list=$('shop');list.replaceChildren();
+ for(const h of g.offers){
+  const card=document.createElement('div'),name=document.createElement('strong'),b=document.createElement('button');
+  card.className='offer';name.textContent=h.name;b.className='price';b.dataset.hat=h.id;
+  const owned=prog.hats.includes(h.id);
+  b.disabled=owned||prog.wallet<h.cost;
+  b.innerHTML=owned?'OWNED':h.cost+' '+coinMarkup;
+  b.setAttribute('aria-label',h.name+(owned?' owned':' for '+h.cost+' coins'));
   b.onclick=()=>{
-   selection=item;
-   for(const node of list.children)node.setAttribute('aria-pressed',node===b);
-   detail();sfx.tick();
+   if(modal||g.phase!=='over'||!g.offers.includes(h)||prog.hats.includes(h.id)||prog.wallet<h.cost)return;
+   if(!commitGear({...prog,wallet:prog.wallet-h.cost,hats:[...prog.hats,h.id],hat:h.id}))return;
+   if(!reduce)coinImpact(list.querySelector('[data-hat="'+h.id+'"]'));
+   analytics('skin_purchase',{item:h.id,coins:h.cost});sfx.purchase();haptic();toast(h.name+' equipped');
   };
-  list.append(b);
+  card.append(hatCanvas(h.id),name,b);list.append(card);
  }
- detail();
+ if(!list.children.length)list.innerHTML='<div class="shop-complete">COLLECTION COMPLETE ✓</div>';
+ label('open-hats','MY HATS · '+prog.hats.length+' / '+(gear.hats.length-1));
+ label('trick-count',prog.tricks.length+' / '+gear.tricks.length);
+ const complete=prog.tricks.length===gear.tricks.length;
+ $('buy-box').disabled=complete||prog.wallet<gear.boxPrice;
+ label('box-desc',complete?'All tricks unlocked':fair?'New Classic trick':'New trick guaranteed');
+ $('box-price').innerHTML=complete?'✓':gear.boxPrice+' '+coinMarkup;
 }
-function detail(){
- const hats=shelf==='hats',item=selection,button=$('gear-buy');
- const owned=!item.cost||prog[shelf].includes(item.id),active=hats&&prog.hat===item.id;
- label('item-name',item.name);
- label('item-sub',hats?(active?'Equipped':owned?'In your collection':'Try it on'):(item.points+' PTS  ·  KEY '+item.key));
- label('item-tip',hats?'Wear it in Classic and Daily':'Hold, swipe '+item.gesture+' and release');
- const disabled=active||(!hats&&owned)||(!owned&&prog.wallet<item.cost);
- button.disabled=disabled;
- button.innerHTML=active?'EQUIPPED':owned?(hats?'EQUIP':'UNLOCKED ✓'):
-  (disabled?'NEED '+(item.cost-prog.wallet)+' MORE':(hats?'BUY & EQUIP':'UNLOCK')+' · '+item.cost)+' '+coinMarkup;
- button.setAttribute('aria-label',button.textContent.trim()+(owned?'':' coins'));
- label('shop-note',hats?'Pick a hat to preview it.':fair?'Tricks are used in Classic only.':'In the air, hold until the ring turns gold.');
- shopTime=clock;paintPreview();
+function showHats(){
+ if(!openPanel('collection','close-collection'))return;
+ analytics('collection_open');
+ const grid=$('collection-grid');grid.replaceChildren();
+ label('collection-count',prog.hats.length+' / '+(gear.hats.length-1));
+ for(const h of gear.hats){
+  const b=document.createElement('button'),owned=!h.cost||prog.hats.includes(h.id);
+  b.className='collection-item'+(owned?h.id===prog.hat?' equipped':'':' locked');
+  b.disabled=!owned;
+  if(owned){
+   const name=document.createElement('span');name.textContent=h.name;
+   b.append(hatCanvas(h.id),name);b.setAttribute('aria-pressed',String(h.id===prog.hat));
+   b.onclick=()=>{
+    if(h.id!==prog.hat&&!commitGear({...prog,hat:h.id}))return;
+    sfx.tick();closePanel();toast(h.name+' equipped');
+   };
+  }else b.innerHTML='<b>?</b>';
+  grid.append(b);
+ }
+}
+$('ready-collection').onclick=$('open-hats').onclick=showHats;
+$('close-collection').onclick=closePanel;
+$('collection').onclick=e=>{if(e.target===$('collection'))closePanel()};
+
+// Reference book. Locked moves have no names, gestures, shortcuts or previews in the UI.
+const basics=[
+ ['up','180° Up',0,-1,50,'Swipe up'],['down','180° Down',0,1,50,'Swipe down'],
+ ['left','Spin Left',-1,0,50,'Drag left for one full spin'],['right','Spin Right',1,0,50,'Drag right for one full spin'],
+ ['upTwist','Twist Up',1,-1,300,'Swipe diagonally up, left or right'],
+ ['downTwist','Twist Down',1,1,150,'Swipe diagonally down, left or right'],
+ ['pose','Pose',0,0,50,'Tap in the air to cycle through six poses'],
+ ['combo','180° + Twist',0,-1,2500,'Swipe up, then diagonally up in the same jump']
+].map(([id,name,x,y,points,hint])=>({id,name,x,y,points,hint}));
+function moveIcon(item){
+ if(item.id==='pose')return '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="10" cy="10" r="4"/></svg>';
+ if(item.id==='combo')return '<svg viewBox="0 0 24 20" aria-hidden="true"><path d="M5 18V3M1 7L5 3L9 7M11 16L22 5M14 5H22V13" stroke="currentColor" fill="none" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+ return arrowSVG(item);
+}
+function showList(){
+ if(!openPanel('trick-list','list-close'))return;
+ label('list-count',prog.tricks.length+' / '+gear.tricks.length);
+ const buttons=new Map();
+ for(const [id,items] of [['basics',basics],['unlocks',gear.tricks]]){
+  const grid=$(id);grid.replaceChildren();
+  for(const item of items){
+   const b=document.createElement('button');
+   if(id==='unlocks'&&!prog.tricks.includes(item.id)){
+    b.disabled=true;b.textContent='????';
+   }else{
+    b.innerHTML=moveIcon(item)+'<strong>'+item.name+'</strong>';
+    buttons.set(item.id,b);
+    b.onclick=()=>{sfx.tick();selectMove(item)};
+   }
+   grid.append(b);
+  }
+ }
+ function selectMove(item){
+  selection=item;previewStart=clock;
+  for(const [id,b] of buttons)b.setAttribute('aria-pressed',String(id===item.id));
+  label('item-name',item.name);
+  label('item-sub',item.points.toLocaleString('en-US')+' PTS'+(item.key?' · KEY '+item.key:''));
+  label('item-tip',item.hint||'Hold for gold, swipe '+item.gesture+' and release');
+  paintPreview();
+ }
+ selectMove(gear.byId[prog.featured]||basics[0]);
+}
+$('list-close').onclick=closePanel;
+$('open-tricks').onclick=$('ready-tricks').onclick=showList;
+const preview=$('gear-demo').getContext('2d'),model=renderer(preview);
+const cardCtx=$('card-demo').getContext('2d'),cardModel=renderer(cardCtx);
+function basicPose(item,f,t){
+ const turn=f*f*(3-2*f),id=item.id;
+ if(id==='pose'){
+  const pose=poses[poseOrder[Math.floor(t/2.15)%poseOrder.length]];
+  return {joints:neutral.map((v,i)=>v+(pose[i]-v)*Math.min(1,f*6,(1-f)*6))};
+ }
+ if(id==='combo'){
+  const first=clamp(f*2,0,1),next=clamp(f*2-1,0,1);
+  return {yaw:-Math.PI*(first+next),twist:tau*next,flip:-tau*next};
+ }
+ if(!item.y)return {spin:item.x*tau*turn};
+ const twist=id.endsWith('Twist');
+ return {yaw:Math.PI*item.y*turn,twist:twist?tau*turn:0,flip:twist?tau*item.y*turn:0};
 }
 function paintPreview(){
- const hats=shelf==='hats',t=reduce?.42:(clock-shopTime)%2.15;
- const f=clamp((t-.25)/1.15,0,1),item=selection;
- const stunt=hats?{}:gear.frame(item.id,f,neutral);
- preview.setTransform(2,0,0,2,0,0);preview.clearRect(0,0,280,125);
- const x=hats?140:72;
- preview.fillStyle='#1112';preview.beginPath();preview.ellipse(x,115,27-7*Math.sin(Math.PI*f),2.2,0,0,tau);preview.fill();
- model.skater({x,y:hats?108:103-9*Math.sin(Math.PI*f),a:0,scale:hats?1.73:1.45,
-  hat:hats?item.id:prog.hat,tuck:hats&&!reduce?.035*Math.sin(t*4):0,...stunt});
- if(hats)return;
- const c=preview,angle=Math.atan2(item.x,-item.y);
+ const item=selection,elapsed=reduce ? .67 : clock-previewStart,t=elapsed%2.15;
+ const f=clamp((t-.25)/1.15,0,1),card=modal==='reveal';
+ const stunt=item.key?gear.frame(item.id,f,neutral):basicPose(item,f,elapsed);
+ const c=card?cardCtx:preview,x=card?140:72;
+ c.setTransform(2,0,0,2,0,0);c.clearRect(0,0,280,170);
+ c.fillStyle='#1112';c.beginPath();c.ellipse(x,card?156:115,27-7*Math.sin(Math.PI*f),2.2,0,0,tau);c.fill();
+ (card?cardModel:model).skater({x,y:(card?138:103)-9*Math.sin(Math.PI*f),a:0,scale:card?1.98:1.45,hat:prog.hat,...stunt});
+ if(card)return;
+ if(item.id==='pose'){
+  c.beginPath();c.arc(205,60,17,0,tau);c.lineWidth=3;c.strokeStyle='#111';c.stroke();
+  c.fillStyle='#ffcb28';c.beginPath();c.arc(205,60,t<.55?12:7,0,tau);c.fill();c.stroke();
+  c.fillStyle='#111';c.font='bold 10px Arial';c.textAlign='center';c.fillText(poseOrder[Math.floor(elapsed/2.15)%poseOrder.length],205,98);return;
+ }
+ const angle=item.id==='combo'&&f>.5?Math.PI/4:Math.atan2(item.x,-item.y);
  c.save();c.translate(205,62);c.rotate(angle);
  c.lineCap='round';c.lineJoin='round';
  const path=item.back?[[-9,25],[-9,-25],[9,-25],[9,25]]:[[0,26],[0,-26]];
@@ -822,32 +900,49 @@ function paintPreview(){
  c.beginPath();for(const [xx,yy] of path)c.lineTo(xx,yy);
  c.moveTo(ex-7,ey+7*d);c.lineTo(ex,ey);c.lineTo(ex+7,ey+7*d);
  c.strokeStyle='#111';c.lineWidth=3;c.stroke();
- const u=reduce?0:clamp((t-.35)/.8,0,.9999)*(path.length-1),i=Math.floor(u),k=u-i;
+ const swipe=item.id==='combo'?(f<=.5?2*f:2*f-1):(t-.35)/.8;
+ const u=reduce?0:clamp(swipe,0,.9999)*(path.length-1),i=Math.floor(u),k=u-i;
  const [ax,ay]=path[i],[bx,by]=path[i+1];
  c.translate(ax+(bx-ax)*k,ay+(by-ay)*k);
  c.fillStyle='#ffcc27';c.beginPath();c.arc(0,0,6,0,tau);c.fill();c.lineWidth=1.6;c.stroke();
- if(t<.35){c.beginPath();c.arc(0,0,11,0,tau*t/.35);c.stroke()}
+ if(item.key&&t<.35){c.beginPath();c.arc(0,0,11,0,tau*t/.35);c.stroke()}
  c.restore();
 }
-$('gear-buy').onclick=()=>{
- if(!storeOpen()||g.phase!=='over')return;
- const item=selection,hats=shelf==='hats',buy=item.cost&&!prog[shelf].includes(item.id);
- if(buy&&item.cost>prog.wallet)return;
- if(!buy&&(!hats||prog.hat===item.id))return;
- const next={...prog};
- if(buy){next.wallet-=item.cost;next[shelf]=[...prog[shelf],item.id]}
- if(hats)next.hat=item.id;else next.featured=item.id;
- if(!write(key,next)){toast('Could not save purchase');return}
- Object.assign(prog,next);
- if(buy)analytics(hats?'skin_purchase':'trick_purchase',{item:item.id,coins:item.cost});
- heads();shop();refreshStoreButtons();renderShelf();
- sfx.purchase();haptic();pulse($('gear-demo'),'purchase-pop');
- toast(hats?item.name+' equipped':item.name+' unlocked');
+
+// Save the result before the animation. A refresh never charges for a lost card.
+$('buy-box').onclick=()=>{
+ if(modal||g.phase!=='over'||prog.wallet<gear.boxPrice||!$('ranking').hidden)return;
+ const item=gear.drawTrick(prog.tricks);
+ if(!item)return;
+ if(!commitGear({...prog,wallet:prog.wallet-gear.boxPrice,tricks:[...prog.tricks,item.id],featured:item.id}))return;
+ selection=item;
+ show('prize',false);show('skip-box',true);$('reveal').classList.remove('opened');
+ openPanel('reveal','skip-box');
+ sfx.unlock();haptic('medium');
+ if(reduce)revealCard();
+ else{
+  sfx.thud();sfx.tone(120,.64,'triangle',.16,1040);
+  prizeTimer=setTimeout(revealCard,710);
+ }
+ analytics('trick_purchase',{item:item.id,coins:gear.boxPrice});
 };
-$('store-close').onclick=closeStore;
-$('open-hats').onclick=()=>openStore('hats');
-$('open-tricks').onclick=()=>openStore('tricks');
-for(const b of $('gear-tabs').children)b.onclick=()=>selectShelf(b.dataset.shelf);
+function revealCard(){
+ clearTimeout(prizeTimer);
+ if(modal!=='reveal'||!$('prize').hidden)return;
+ const item=selection;
+ label('serial','NO. '+String(gear.tricks.indexOf(item)+1).padStart(2,'0')+' / '+gear.tricks.length);
+ label('card-title',item.name);label('card-value',item.points+' PTS');
+ label('card-gesture',item.gesture.toUpperCase());
+ $('card-icon').innerHTML=arrowSVG(item);
+ show('skip-box',false);show('prize',true);
+ $('reveal').classList.add('opened');
+ previewStart=clock;paintPreview();
+ $('claim').focus({preventScroll:true});
+ sfx.noiseBurst(.13,4200,.2);sfx.purchase();haptic('medium');
+ if(!reduce)celebrate($('reveal'));
+}
+$('skip-box').onclick=revealCard;
+$('claim').onclick=closePanel;
 
 function ranking(period='all'){
  const start=new Date();start.setHours(0,0,0,0);
@@ -892,12 +987,13 @@ function animateEarnings(result){
   }
 }
 function coinImpact(el){pulse(el,'purchase-pop');const sr=stage.getBoundingClientRect(),r=el.getBoundingClientRect(),sc=sr.width/318.975,layer=$('coin-doobers'),b=document.createElement('div');b.className='coin-arrival-burst is-final';b.style.left=(r.left+r.width/2-sr.left)/sc+'px';b.style.top=(r.top+r.height/2-sr.top)/sc+'px';for(const cls of ['coin-impact-ring','coin-impact-flash']){const i=document.createElement('i');i.className=cls;b.append(i)}for(let n=0;n<8;n++){const i=document.createElement('i');i.className='coin-impact-spark';i.style.setProperty('--spark-x',Math.cos(n*tau/8)*20+'px');i.style.setProperty('--spark-y',Math.sin(n*tau/8)*20+'px');b.append(i)}layer.append(b);setTimeout(()=>b.remove(),450)}
-function celebrate(){
- sfx.rankLand();if(reduce)return;
+function celebrate(layer=stage){
+ if(layer===stage)sfx.rankLand();
+ if(reduce)return;
  for(let i=0;i<66;i++){
   const bit=document.createElement('i');bit.className='paper-bit';
   bit.style.left=rand(0,100)+'%';bit.style.background=['#ff2828','#ffca15','#126eff','#151515'][i%4];
-  stage.append(bit);
+  layer.append(bit);
   bit.animate([{transform:'translateY(-12px)'},{transform:'translate('+rand(-72,72)+'px,590px) rotate('+rand(360,970)+'deg)'}],
    {duration:rand(1150,2300),delay:rand(0,650),easing:'ease-in'}).finished.then(()=>bit.remove());
  }
@@ -914,9 +1010,8 @@ function finish(){
   show('today',challenge.day!==SkateChallenge.today());$('today').href=SkateChallenge.dailyQuery();
  }else{
   prog.best=best;prog.wallet+=g.runCoins;
-  shop();
  }
- refreshStoreButtons();save();show('daily-results',fair);show('new-best',record);label('over-score',fmt(g.score));
+ g.offers=gear.offers(prog.hats);shop();save();show('daily-results',fair);show('new-best',record);label('over-score',fmt(g.score));
  label('over-best','BEST '+fmt(best));label('death-explanation',g.reason);label('over-wallet-value',prog.wallet);
  show('earned',g.runCoins>0);label('earned','+'+g.runCoins);
  show('share-bonus',g.runCoins>0&&loadShareQuota()?.count<SHARE_LIMIT);
