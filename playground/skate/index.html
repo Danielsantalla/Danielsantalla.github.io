@@ -60,7 +60,7 @@
 <div id="controls">Drag ↔ to spin · Swipe ↕ for a 180° · Tap to pose</div>
 <div id="rules"></div></div>
 <button id="pause-btn" hidden aria-label="Pause">Ⅱ</button>
-<div id="tricks" hidden><div id="hot"><span id="hot-arrow"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 18V2M3 9l7-7 7 7"/></svg></span><strong id="hot-name"></strong><b>×2</b></div><div id="combo"></div><div id="list"></div><div id="in-air" hidden></div></div>
+<div id="tricks" hidden><div id="hot"><span id="hot-gesture" hidden></span><span id="hot-arrow"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 18V2M3 9l7-7 7 7"/></svg></span><strong id="hot-name"></strong><b>×2</b></div><div id="combo"></div><div id="list"></div><div id="in-air" hidden></div></div>
 <div id="coach" hidden></div>
 <div id="boost" hidden><strong></strong><div></div></div>
 <div id="pause" hidden role="dialog" aria-modal="true" aria-label="Game paused">
@@ -118,6 +118,10 @@
 <a id="today" hidden>PLAY TODAY’S CHALLENGE →</a>
 <a class="classic" href="./index.html">← BACK TO CLASSIC</a>
 </section>
+<div id="gear-nav">
+<button id="open-hats"><canvas id="hat-icon" width="96" height="84"></canvas><span>HATS<small id="hat-count"></small></span></button>
+<button id="open-tricks"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M18 2L4 19h10l-1 11 15-19H18Z" fill="#ffcc21" stroke="#111" stroke-width="2" stroke-linejoin="round"/></svg><span>TRICKS<small id="trick-count"></small></span></button>
+</div>
 <section class="results-upgrades">
 <h2 class="section-heading">PERMANENT UPGRADES</h2>
 <div id="upgrades">
@@ -130,6 +134,15 @@
 </div>
 </div>
 </div>
+<section id="gear-store" role="dialog" aria-modal="true" aria-label="Skate shop" hidden>
+<header><button id="store-close" aria-label="Back to results">← BACK</button><strong>SKATE SHOP</strong><span><span id="shop-coins"></span> <i class="coin-icon"></i></span></header>
+<div id="gear-tabs"><button data-shelf="hats">HATS</button><button data-shelf="tricks">TRICKS</button></div>
+<div id="preview-stage"><canvas id="gear-demo" width="560" height="250" aria-hidden="true"></canvas></div>
+<div id="gear-detail"><strong id="item-name"></strong><span id="item-sub"></span></div>
+<div id="item-tip"></div>
+<div id="gear-grid"></div>
+<button id="gear-buy"></button><div id="shop-note"></div>
+</section>
 <div id="ranking" hidden role="dialog" aria-modal="true" aria-labelledby="rank-heading">
 <div class="rank-panel">
 <div class="rank-head"><strong id="rank-heading"><svg class="rank-trophy" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M6 3h12v2h4v3a5 5 0 0 1-5.2 5A6 6 0 0 1 13.5 15.8V19H17v3H7v-3h3.5v-3.2A6 6 0 0 1 7.2 13 5 5 0 0 1 2 8V5h4V3ZM4.5 7.5V8a2.5 2.5 0 0 0 2 2.45A8 8 0 0 1 6 7.5H4.5Zm15 0H18a8 8 0 0 1-.5 2.95 2.5 2.5 0 0 0 2-2.45v-.5Z"/></svg><span id="rank-title">LEADERBOARD</span><svg class="rank-trophy" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M6 3h12v2h4v3a5 5 0 0 1-5.2 5A6 6 0 0 1 13.5 15.8V19H17v3H7v-3h3.5v-3.2A6 6 0 0 1 7.2 13 5 5 0 0 1 2 8V5h4V3ZM4.5 7.5V8a2.5 2.5 0 0 0 2 2.45A8 8 0 0 1 6 7.5H4.5Zm15 0H18a8 8 0 0 1-.5 2.95 2.5 2.5 0 0 0 2-2.45v-.5Z"/></svg></strong><button id="rank-close" type="button" aria-label="Close">×</button>
@@ -162,12 +175,14 @@
 <p>Drag sideways to spin. Swipe up or down to turn yourself and the board 180° in opposite directions. You can land facing either way. Swipe diagonally for a twist. Tap in the air to pose or on the ramp to pump for height.</p>
 <p>Chain moves in the same direction for bigger scores. Three right spins earn 50 + 100 + 200, or 700 when featured. Land to keep your points. A fall costs only the current jump.</p>
 <p>Follow an upward 180° with an upward diagonal twist for a special combo. Spins, turns and twists build boost for higher jumps.</p>
+<p>After a run, spend coins on hats or new moves. In Classic, hold one finger still in the air until the gold ring appears. Trace the gesture and release, or press the number shown in the shop. Only unlocked moves can be featured.</p>
 <p>Use ← or → to spin, ↑ or ↓ for a 180°, Shift + ↑ or ↓ to twist, Space to pose or pump and Esc to pause. Daily gives everyone the same sequence of gold tricks, one life and no upgrades.</p>
 </dialog>
 <script defer src="./challenge.js"></script>
 <script defer src="./park.js"></script>
 <script defer src="./motion.js"></script>
 <script defer src="./effects.js"></script>
+<script defer src="./gear.js"></script>
 <script defer src="./scoring.js"></script>
 <script defer src="./game.js"></script>
 </body>

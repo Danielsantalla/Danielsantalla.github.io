@@ -127,7 +127,7 @@ function renderer(c){
   // A red nose makes the changed stance visible even at rest.
   line([...project(12,0,0),...project(17,-3,0)],2.5,red);
  }
- function skater({x,y,a,tuck=0,joints=neutral,flip=0,spin=0,yaw=0,twist=0,fall=0,scale=1,night=0,lean=0}){
+ function skater({x,y,a,tuck=0,joints=neutral,flip=0,spin=0,yaw=0,twist=0,fall=0,scale=1,night=0,lean=0,hat=null,deckAngle=0,drop=0}){
   c.save();c.translate(x,y);c.rotate(a);c.scale(scale,scale);c.translate(0,-24);
   c.rotate(spin);c.translate(0,24);
   c.lineCap=c.lineJoin='round';
@@ -168,6 +168,7 @@ function renderer(c){
   arm(front-tuck*.4+fall,wrist-tuck*.55-fall,1);
   limbs.push([...project(hipX,hipY,0),...project(sx,sy,0),...head]);
   c.save();c.translate(fall*23,-fall*17);c.rotate(fall*5);
+  if(drop||deckAngle){c.translate(0,drop-5);c.rotate(deckAngle);c.translate(0,5)}
   deck(flip,yaw+twist,night);c.restore();
   if(night>0){
    c.save();c.globalAlpha=night;
@@ -175,6 +176,12 @@ function renderer(c){
   }
   limbs.forEach((path,i)=>line(path,i===4?4.1:i<2?3.65:3.05,'#080809'));
   circle(...head,6.28,'#080809');
+  if(hat&&hat!=='none'){
+   const shoulder=limbs[4];
+   c.save();c.translate(...head);
+   c.rotate(Math.atan2(head[0]-shoulder[2],shoulder[3]-head[1]));
+   SkateGear.hat(c,hat,cs);c.restore();
+  }
   c.restore();
  }
  return {sky,ramp,skater};
