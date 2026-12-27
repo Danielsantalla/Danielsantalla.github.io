@@ -23,7 +23,7 @@ const SkateScoring=(()=>{
  const names=['Single','Double','Triple','Quad','Quint'];
  const specials=typeof SkateGear!=='undefined'?SkateGear.byId:require('./gear.js').byId;
  for(const item of Object.values(specials)){
-  targets[item.id]=[null,item.name.toUpperCase(),'Hold, then swipe '+item.gesture];
+  targets[item.id]=[null,item.name.toUpperCase(),'Hold one finger · Swipe '+item.gesture+' with the other'];
  }
  function create(seed=null,unlocked=[],featured=null){
   const owned=new Set(seed===null?unlocked:[]);

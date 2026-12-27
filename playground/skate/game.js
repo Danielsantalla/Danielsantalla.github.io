@@ -291,7 +291,7 @@ function heads(){
  $('hearts').innerHTML='<svg viewBox="0 0 20 20"><path d="M10 18L2 10C-3 3 6 -1 10 5C14 -1 23 3 18 10Z" fill="#f32032"/></svg>'.repeat(g.lives);
 }
 function menu(){
- paused=false;effects.clear();drag=null;
+ paused=false;effects.clear();resetControls();
  $('coin-doobers').replaceChildren();stage.querySelectorAll('.paper-bit').forEach(bit=>bit.remove());
  g={phase:'home',score:0,displayScore:0,combo:0,lives:fair?1:1+prog.lives,runCoins:0};
  stage.classList.add('ready');stage.classList.toggle('daily',fair);
@@ -333,7 +333,7 @@ function coach(){
  label('hot-name',name);
  show('hot',true);
  show('coach',!!extra||g.jumps<5);
- label('coach',extra?hint+(matchMedia('(pointer:fine)').matches?' · Key '+extra.key:''):hint+' for double points');
+ label('coach',extra?(matchMedia('(pointer:fine)').matches&&!navigator.maxTouchPoints?'Press '+extra.key+' for double points':hint):hint+' for double points');
  if(!reduce){
   $('hot').getAnimations().forEach(a=>a.cancel());
   $('hot').animate([{transform:'translateY(6px) scale(.86)'},{transform:'scale(1.06)',offset:.65},{transform:'none'}],{duration:210});
@@ -362,6 +362,7 @@ function launch(){
  motion.resetTurn(g);
  g.jumps++;clearJump();g.pressV-=5;
  const queued=g.buffer;g.buffer=null;
+ if(fingers.size===2)rebaseControls();
  if(drag)drag.base=0;
  if(queued&&g.time-queued.at<.14){
   if(queued.type==='drag'){
@@ -457,12 +458,11 @@ function position(){
  return p;
 }
 function land(){
- drag=null;
  const fail=landingError();
  motion.setPose(g,'');
  const p=position();
  if(fail){
-  g.scoring.finish(false);clearJump();
+  resetControls();g.scoring.finish(false);clearJump();
   Object.assign(g,{phase:'crash',reason:fail,fall:0,lives:g.lives-1,combo:0,risk:false,fire:0});
   show('hot',false);show('coach',false);show('pause-btn',false);
   label('combo',g.lives?'OUCH!':'WIPEOUT');label('list','');
@@ -497,6 +497,7 @@ function land(){
  heads();coach();
  Object.assign(g,{dir:-g.dir,phase:'ground',height:motion.jump(g.combo).height});
  motion.resetTurn(g);
+ if(fingers.size)rebaseControls();
  sfx.bounce();sfx.noiseBurst(.15,1200,.21);
 }
 // Simulate independently of refresh rate, including Low Power Mode.
@@ -587,7 +588,7 @@ function draw(){
   }
  }
  ctx.restore();
- if(drag&&g.phase==='air'&&drag.canHold&&!paused)drawGesture();
+ if(fingers.size===2&&g.phase==='air'&&!paused)drawGesture();
 }
 function loop(now){
  const dt=Math.min(.1,(now-last)/1000);last=now;
@@ -610,24 +611,43 @@ function pause(on){
 $('pause-btn').onclick=()=>pause(true);$('resume').onclick=()=>pause(false);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){pause(true);sfx.suspend()}});
 $('start').onclick=start;
+// A single pointer always steers. With two touches, either hand can
+// anchor the gesture. All distances start where the second touch joined.
+const fingers=new Map();
+let stroke=null;
+function resetControls(){
+ fingers.clear();drag=null;stroke=null;
+}
 function releaseDrag(){
  if(drag?.mode==='spin'&&g.phase==='air'){
   motion.release(g,drag.velocity*Math.exp(-Math.max(0,performance.now()-drag.lastMove-20)/54));
  }
- drag=null;
+ resetControls();
+}
+function rebaseControls(tap=false){
+ const rect=canvas.getBoundingClientRect(),scale=319/rect.width;
+ stroke=null;drag=null;
+ for(const p of fingers.values()){
+  p.x=p.clientX;p.y=p.clientY;p.scale=scale;p.peak=0;
+  p.localX=(p.x-rect.left)*scale;p.localY=(p.y-rect.top)*scale;
+ }
+ if(fingers.size===1){
+  const p=fingers.values().next().value;
+  drag={mode:'',touch:p.touch,base:motion.projected(g),tapUntil:tap?g.time+.3:0,lastX:0,lastMove:performance.now(),
+   lastTime:p.timeStamp,velocity:0};
+ }
 }
 function drawGesture(){
- const d=drag;
- if(d.mode&&d.mode!=='special')return;
- const u=Math.min(1,(g.time-d.began)/gear.hold);
- if(u<.35)return;
- const x=d.localX,y=d.localY;
- if(u>=1&&!d.armed){d.armed=true;haptic()}
- ctx.save();ctx.translate(x,y);ctx.lineCap='round';ctx.lineWidth=4;
- ctx.strokeStyle='#111';ctx.beginPath();ctx.arc(0,0,22,0,tau);ctx.stroke();
- ctx.strokeStyle='#ffcf27';ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(0,0,22,-tau/4,tau*(u-.25));ctx.stroke();
- if(d.mode==='special'){
-  ctx.beginPath();ctx.moveTo(0,0);
+ ctx.save();ctx.lineCap='round';
+ for(const point of fingers.values()){
+  const {localX:x,localY:y}=point;
+  ctx.beginPath();ctx.arc(x,y,20,0,tau);
+  ctx.lineWidth=5;ctx.strokeStyle='#111';ctx.stroke();
+  ctx.lineWidth=2.5;ctx.strokeStyle='#ffcf27';ctx.stroke();
+ }
+ if(stroke){
+  const d=stroke,x=d.localX,y=d.localY;
+  ctx.translate(x,y);ctx.beginPath();ctx.moveTo(0,0);
   if(d.peak)ctx.lineTo(0,d.peak);
   ctx.lineTo(d.dx,d.dy);ctx.lineWidth=3;ctx.stroke();
   if(d.item&&canDo(d.item.id)){
@@ -639,20 +659,33 @@ function drawGesture(){
  ctx.restore();
 }
 canvas.onpointerdown=e=>{
- if(!e.isPrimary||paused||e.button!==0)return;
- if(g.phase==='home'){start();return}
+ if(paused||e.button!==0)return;
+ if(g.phase==='home'){if(e.isPrimary)start();return}
  if(!['ground','air'].includes(g.phase))return;
+ const touch=e.pointerType==='touch';
+ if(fingers.size){
+  if(fingers.size!==1||!touch||!drag?.touch||fair||!prog.tricks.length)return;
+  // Switching fingers must never fling the rider or replay a queued drag.
+  if(g.tracking)motion.release(g,0);
+  if(g.buffer?.type==='drag')g.buffer=null;
+  haptic();
+ }
  canvas.setPointerCapture(e.pointerId);
- const rect=canvas.getBoundingClientRect();
- drag={id:e.pointerId,x:e.clientX,y:e.clientY,base:motion.projected(g),mode:'',
-  began:g.time,canHold:!fair&&prog.tricks.length>0,localX:(e.clientX-rect.left)*319/rect.width,localY:(e.clientY-rect.top)*319/rect.width,
-  lastX:0,lastTime:e.timeStamp,lastMove:performance.now(),velocity:0,scale:319/canvas.getBoundingClientRect().width};
+ fingers.set(e.pointerId,{touch,clientX:e.clientX,clientY:e.clientY,timeStamp:e.timeStamp});
+ rebaseControls(true);
 };
 canvas.onpointermove=e=>{
- if(!drag||drag.id!==e.pointerId||paused)return;
- const x=(e.clientX-drag.x)*drag.scale,y=(e.clientY-drag.y)*drag.scale;
- if(!drag.mode&&drag.canHold&&g.phase==='air'&&g.time-drag.began>=gear.hold&&Math.hypot(x,y)>7)drag.mode='special';
- if(drag.mode==='special'){drag.item=gear.trace(drag,x,y);return}
+ const p=fingers.get(e.pointerId);
+ if(!p||paused)return;
+ p.clientX=e.clientX;p.clientY=e.clientY;p.timeStamp=e.timeStamp;
+ const x=(p.clientX-p.x)*p.scale,y=(p.clientY-p.y)*p.scale;
+ if(fingers.size===2){
+  if(g.phase!=='air')return;
+  if(stroke&&stroke!==p)return;
+  p.item=gear.trace(p,x,y);
+  if(p.item)stroke=p;
+  return;
+ }
  if(!drag.mode&&Math.hypot(x,y)>7){
   const slope=Math.abs(y/x);
   if(slope>.74&&slope<1.35){
@@ -672,17 +705,23 @@ canvas.onpointermove=e=>{
   g.tracking=true;g.coast=0;g.target=drag.base+x/108;
  }else if(g.phase==='ground')g.buffer={type:'drag',x,velocity:drag.velocity,at:g.time};
 };
-canvas.onpointerup=e=>{
- if(!drag||drag.id!==e.pointerId)return;
- canvas.onpointermove(e);
- if(drag.mode==='special'){
-  if(drag.item&&canDo(drag.item.id))special(drag.item);
-  else if(!drag.item)act('tap');
-  else{label('coach','Unlock this move in the trick shop');show('coach',true)}
- }else if(!drag.mode)act('tap');
+function endPointer(e){
+ if(!fingers.has(e.pointerId))return;
+ const up=e.type==='pointerup'&&!paused;
+ if(up)canvas.onpointermove(e);
+ if(fingers.size===2){
+  const item=up&&stroke?.item;
+  fingers.delete(e.pointerId);
+  // The remaining thumb can steer immediately without a jump or a phantom tap.
+  rebaseControls();
+  if(item&&canDo(item.id))special(item);
+  else if(item){label('coach','Find this move in a Trick Box');show('coach',true)}
+  return;
+ }
+ if(up&&!drag.mode&&g.time<drag.tapUntil)act('tap');
  releaseDrag();
-};
-canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId)releaseDrag()};
+}
+canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=endPointer;
 window.addEventListener('keydown',e=>{
  if(e.repeat||$('about-game').open)return;
  if(modal){if(e.key==='Escape')closePanel();return}
@@ -855,7 +894,7 @@ function showList(){
   for(const [id,b] of buttons)b.setAttribute('aria-pressed',String(id===item.id));
   label('item-name',item.name);
   label('item-sub',item.points.toLocaleString('en-US')+' PTS'+(item.key?' · KEY '+item.key:''));
-  label('item-tip',item.hint||'Hold for gold, swipe '+item.gesture+' and release');
+  label('item-tip',item.hint||'Hold one finger still. Swipe '+item.gesture+' with the other.');
   paintPreview();
  }
  selectMove(gear.byId[prog.featured]||basics[0]);
@@ -892,8 +931,14 @@ function paintPreview(){
   c.fillStyle='#ffcb28';c.beginPath();c.arc(205,60,t<.55?12:7,0,tau);c.fill();c.stroke();
   c.fillStyle='#111';c.font='bold 10px Arial';c.textAlign='center';c.fillText(poseOrder[Math.floor(elapsed/2.15)%poseOrder.length],205,98);return;
  }
+ if(item.key){
+  c.beginPath();c.arc(155,62,13,0,tau);c.lineWidth=2;c.strokeStyle='#111';c.stroke();
+  c.beginPath();c.arc(155,62,7,0,tau);c.fillStyle='#ffcc27';c.fill();c.stroke();
+  c.fillStyle='#111';c.font='bold 9px Arial';c.textAlign='center';
+  c.fillText('HOLD',155,111);c.fillText('SWIPE',225,111);
+ }
  const angle=item.id==='combo'&&f>.5?Math.PI/4:Math.atan2(item.x,-item.y);
- c.save();c.translate(205,62);c.rotate(angle);
+ c.save();c.translate(item.key?225:205,62);c.rotate(angle);
  c.lineCap='round';c.lineJoin='round';
  const path=item.back?[[-9,25],[-9,-25],[9,-25],[9,25]]:[[0,26],[0,-26]];
  const [ex,ey]=path[path.length-1],d=item.back?-1:1;
@@ -905,7 +950,6 @@ function paintPreview(){
  const [ax,ay]=path[i],[bx,by]=path[i+1];
  c.translate(ax+(bx-ax)*k,ay+(by-ay)*k);
  c.fillStyle='#ffcc27';c.beginPath();c.arc(0,0,6,0,tau);c.fill();c.lineWidth=1.6;c.stroke();
- if(item.key&&t<.35){c.beginPath();c.arc(0,0,11,0,tau*t/.35);c.stroke()}
  c.restore();
 }
 

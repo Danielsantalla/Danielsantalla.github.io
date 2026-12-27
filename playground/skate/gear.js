@@ -79,7 +79,7 @@ const SkateGear=(()=>{
   return {id,name,points,x,y,duration,back,arrow,gesture,key:String((i+1)%10)};
  });
  const byId=Object.fromEntries(tricks.map(t=>[t.id,t]));
- const hold=.17,boxPrice=50;
+ const boxPrice=50;
  // Same unowned pool and three-slot shuffle as Paper Plane and Dropball.
  function offers(owned){
   const pool=hats.filter(h=>h.cost&&!owned.includes(h.id));
@@ -125,6 +125,6 @@ const SkateGear=(()=>{
   if(id==='rocket'){joints[2]=base[2]+(4.5-base[2])*snap;joints[3]=base[3]+(4.8-base[3])*snap}
   return {joints,spin,yaw,flip,twist,deckAngle,drop};
  }
- return {offers,boxPrice,drawTrick,hats,hat,tricks,byId,hold,trace,frame};
+ return {offers,boxPrice,drawTrick,hats,hat,tricks,byId,trace,frame};
 })();
 if(typeof module!=='undefined')module.exports=SkateGear;
