@@ -57,7 +57,7 @@
 #stage.space #list .repeat small{color:#ffb698}
 #list .earlier{opacity:.7}
 #stage.space #in-air{text-shadow:0 1px 3px #0b0e18,0 0 6px #0b0e18}
-#stage #boost strong{min-width:108px;font-size:28px;line-height:1.05}
+#stage #boost strong{min-width:108px;font-size:20px;line-height:1.15;letter-spacing:-.025em;color:#111}
 #boost>div{letter-spacing:.045em}
 
 /* Skate shop, laid out in the same 319 × 567 stage as the results. */
@@ -170,5 +170,10 @@
 #stage.space #height-preview[data-direction=up]{color:#80f2af;background:#182f25;border-color:#459b69}
 #stage.space #height-preview[data-direction=down]{color:#ffabb0;background:#382228;border-color:#b45760}
 #stage #boost.height-down strong{background:#fff0ed;border-color:#d92232}
-#stage #boost.height-down strong:before,#stage #boost.height-down strong:after{display:none}
+#stage #boost:is(.height-down,.height-level) strong:before,#stage #boost:is(.height-down,.height-level) strong:after{display:none}
 #stage #boost.height-down>div{color:#d92232}
+
+#stage #boost.height-level strong{background:#f1f1f1;border-color:#888}
+#stage #boost.height-level>div{color:#666}
+#stage.space #boost.height-level>div{color:#d3d4db;text-shadow:0 1px 3px #0b0e18}
+#stage.space #boost.height-down>div{color:#ffabb0;text-shadow:0 1px 3px #0b0e18}

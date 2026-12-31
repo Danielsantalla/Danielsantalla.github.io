@@ -419,7 +419,7 @@ function updateAirPoints(points){
 }
 function clearJump(){
  show('boost',false);
- $('boost').classList.remove('height-down');
+ $('boost').classList.remove('height-down','height-level');
  label('list','');label('jump-points','');label('height-preview','');show('in-air',false);
  label('combo','0 TRICKS');
 }
@@ -559,12 +559,14 @@ function land(){
   if(!reduce)$('score').animate([{transform:'scale(1.2)'},{transform:'scale(1)'}],{duration:240});
   if(!perfect){sfx.chirp();haptic();effects.impact(p.x,0)}
  }else{g.fire=0;clearJump()}
- // Show the actual base altitude change underneath the points earned.
- if(gain||meters!==0){
-  const change=formatHeightChange(meters,'SAME HEIGHT');
-  $('boost').classList.toggle('height-down',meters<0);
-  $('boost').querySelector('strong').textContent='+'+gain.toLocaleString('en-US');
-  $('boost').querySelector('div').textContent=trickCount(count)+' · '+change;
+ // Lead with the outcome; explicitly label the points banked on this jump.
+ const hasLandingResult=count>0||gain>0||meters!==0;
+ if(hasLandingResult){
+  const boost=$('boost');
+  boost.classList.toggle('height-down',meters<0);
+  boost.classList.toggle('height-level',meters===0);
+  boost.querySelector('strong').textContent=meters>0?'↑ HIGHER':meters<0?'↓ LOWER':'→ SAME HEIGHT';
+  boost.querySelector('div').textContent=gain.toLocaleString('en-US')+' PTS · '+trickCount(count);
   show('boost',true);
  }
  show('in-air',false);
@@ -572,7 +574,7 @@ function land(){
  if(perfect){
   effects.perfect(p.x);sfx.perfectLanding();haptic('medium');
   if(reduce){
-   if(gain||meters!==0)$('boost').querySelector('div').prepend('PERFECT! · ');
+   if(hasLandingResult)$('boost').querySelector('div').prepend('PERFECT! · ');
    else{
     $('boost').querySelector('strong').textContent='PERFECT!';
     $('boost').querySelector('div').textContent='';show('boost',true);
