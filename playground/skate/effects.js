@@ -2,39 +2,45 @@
 function SkateEffects(ctx,reduce){
  const tau=2*Math.PI,rand=(a,b)=>a+Math.random()*(b-a);
  const items=[],wheels=[null,null];
- let comboCue=null;
+ let comboCue=null,bonusCue=null;
  // A pointed ink silhouette with a hot core, shared by both wheel trails and impacts.
  const outer=new Path2D('M0 -12 C1 -5 10 4 0 11 Q-8 7 0 -12Z');
  const inner=new Path2D('M-1 -2 Q5 5 0 9 Q-4 6 -1 -2Z');
  const fire=ctx.createLinearGradient(0,-12,0,10);
  fire.addColorStop(0,'#e90331');fire.addColorStop(.57,'#ff4218');fire.addColorStop(.97,'#ffb915');
- function clearCombo(){comboCue=null}
+ function clearCombo(){comboCue=null;bonusCue=null}
  function clear(){items.length=0;wheels.fill(null);clearCombo()}
  function combo(count){
   if(count>=2)comboCue={count,life:.85,max:.85};
  }
+ function bonus(x,y){
+  bonusCue={life:1,max:1};
+  goldBurst(x,y,32);
+ }
  function drawCombo(p,minY=-Infinity){
-  if(!comboCue)return;
-  const {count,life,max}=comboCue,t=life/max,u=1-t;
+  if(!comboCue&&!bonusCue)return;
   const side=p.x<160?1:-1;
-  // Track the rider, rather than leaving a world-space label behind as the camera moves.
-  ctx.save();ctx.translate(p.x+side*65,Math.max(minY,p.y+31-(reduce?0:10*u)));
-  if(!reduce){
-   ctx.rotate(-.1);const pop=1+.28*Math.exp(-u*10)*Math.cos(u*16);
-   ctx.scale(pop,pop);ctx.globalAlpha=Math.min(1,t*4);
+  function cue(q,label,size,offset,color){
+   const t=q.life/q.max,u=1-t;
+   ctx.save();ctx.translate(p.x+side*65,Math.max(minY,p.y+31-(reduce?0:10*u))+offset);
+   if(!reduce){
+    ctx.rotate(-.1);const pop=1+.28*Math.exp(-u*10)*Math.cos(u*16);
+    ctx.scale(pop,pop);ctx.globalAlpha=Math.min(1,t*4);
+   }
+   ctx.font='italic 1000 '+size+'px Arial,sans-serif';ctx.textAlign='center';ctx.lineJoin='round';
+   ctx.lineWidth=4;ctx.strokeStyle='#111';ctx.strokeText(label,0,0);
+   ctx.fillStyle=color;ctx.fillText(label,0,0);ctx.restore();
   }
-  ctx.font='italic 1000 17px Arial,sans-serif';ctx.textAlign='center';ctx.lineJoin='round';
-  const label='COMBO ×'+count;
-  ctx.lineWidth=4;ctx.strokeStyle='#111';ctx.strokeText(label,0,0);
-  ctx.fillStyle='#ffda23';ctx.fillText(label,0,0);ctx.restore();
+  if(bonusCue)cue(bonusCue,'2× POINTS!',19,0,'#fff347');
+  if(comboCue)cue(comboCue,'COMBO ×'+comboCue.count,bonusCue?14:17,bonusCue?22:0,'#ffda23');
  }
  function add(kind,x,y,vx,vy,life,r,a,color){
   items.push({kind,x,y,vx,vy,life,max:life,r,a,color});
  }
- function goldBurst(x,y){
+ function goldBurst(x,y,count=18){
   if(reduce)return;
   const side=x<160?1:-1;
-  for(let i=0;i<18;i++){
+  for(let i=0;i<count;i++){
    const a=rand(-1.15,.85),v=rand(145,440);
    add('spark',x,y,side*Math.cos(a)*v,Math.sin(a)*v-65,
     rand(.3,.56),rand(3,7),a,['#ffae0e','#ffda31','#fff3a7'][i%3]);
@@ -62,7 +68,8 @@ function SkateEffects(ctx,reduce){
   }
  }
  function tick(dt,p,g){
-  if(comboCue&&(comboCue.life-=dt)<=0)clearCombo();
+  if(comboCue&&(comboCue.life-=dt)<=0)comboCue=null;
+  if(bonusCue&&(bonusCue.life-=dt)<=0)bonusCue=null;
   if(reduce)return;
   let count=0;
   for(const q of items){
@@ -147,5 +154,5 @@ function SkateEffects(ctx,reduce){
   }
   ctx.restore();
  }
- return {clear,clearCombo,combo,drawCombo,impact,perfect,goldBurst,tick,draw};
+ return {clear,clearCombo,combo,bonus,drawCombo,impact,perfect,goldBurst,tick,draw};
 }

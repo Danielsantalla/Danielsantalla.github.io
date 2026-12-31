@@ -339,18 +339,19 @@ function start(){
 const hotDemo=$('hot-gesture').getContext('2d');
 const spinTipKey='skate-spin-tip-v2',spinTipHeight=25;
 let spinTipLearned=read(spinTipKey,false)===true;
+const hotHitsKey='skate-hot-hits-v1',hotHelpLimit=50;
+let hotHits=clamp(Number(read(hotHitsKey,0))||0,0,hotHelpLimit);
 let demoStart=0;
 function showHotTip(){
- g.hotTipUntil=0;
  label('hot-tip','Do this trick for double points');
  $('hot-tip').classList.remove('earned');
- show('hot-tip',spinTipLearned);
+ show('hot-tip',spinTipLearned&&hotHits<hotHelpLimit);
 }
 function celebrateHotTip(){
- label('hot-tip','DOUBLE POINTS!');
- $('hot-tip').classList.add('earned');
- show('hot-tip',true);
- g.hotTipUntil=g.time+1;
+ if(hotHits<hotHelpLimit){
+  hotHits++;write(hotHitsKey,hotHits);
+  if(hotHits>=hotHelpLimit)show('hot-tip',false);
+ }
 }
 function learnSpinTip(){
  if(spinTipLearned)return;
@@ -385,11 +386,11 @@ function hitTarget(){
  if(!spinTipLearned)return;
  updateTarget();celebrateHotTip();
  const p=position();
- effects.goldBurst(p.x,p.y);
+ effects.bonus(p.x,p.y);
  if(reduce)return;
  const el=$('hot');
  el.getAnimations().forEach(a=>a.cancel());
- el.animate([{transform:'scale(1.16) rotate(-3deg)',background:'#fff1ac'},
+ el.animate([{transform:'scale(1.22) rotate(-4deg)',background:'#fff1ac'},
   {transform:'scale(.96) rotate(1deg)',offset:.66},{transform:'none'}],{duration:235});
  for(const side of [-1,1]){
   const rays=document.createElement('i');
@@ -632,9 +633,6 @@ function landingError(){
 }
 function step(dt){
  g.time+=dt;
- if(g.hotTipUntil&&g.time>=g.hotTipUntil){
-  g.hotTipUntil=0;if(g.phase==='air')showHotTip();
- }
  motion.animate(g,dt,neutral,poses);
  g.fire=Math.max(0,g.fire-dt);
  if(g.phase==='ground'){

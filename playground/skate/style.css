@@ -158,15 +158,15 @@
 #stage #over .result-meta{flex-wrap:wrap;row-gap:3px}
 #over-height{font:700 9px/1.2 Arial,sans-serif;color:#777;letter-spacing:.03em;font-variant-numeric:tabular-nums}
 
-/* Live landing prediction: signed metres, not a second score target. */
-#in-air{display:flex;justify-content:center;align-items:baseline;gap:5px}
+/* The live jump score and altitude prediction share one centered column. */
+#in-air{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px}
 #in-air strong{font-weight:900}
-#height-preview{font:900 11px/1.15 Arial,sans-serif;letter-spacing:0;color:#575757;background:#f3f3f3;border:1px solid #d4d4d4;border-radius:5px;padding:3px 6px;white-space:nowrap}
-#height-preview[data-direction=up]{color:#147c43;background:#e7faee;border-color:#83cda0}
-#height-preview[data-direction=down]{color:#b92231;background:#fff0ee;border-color:#efadaf}
-#stage.space #height-preview{color:#c5c6d0;background:#22242d;border-color:#666877;text-shadow:none}
-#stage.space #height-preview[data-direction=up]{color:#80f2af;background:#182f25;border-color:#459b69}
-#stage.space #height-preview[data-direction=down]{color:#ffabb0;background:#382228;border-color:#b45760}
+#height-preview{font:900 11px/1.15 Arial,sans-serif;letter-spacing:0;color:#575757;white-space:nowrap}
+#height-preview[data-direction=up]{color:#147c43}
+#height-preview[data-direction=down]{color:#b92231}
+#stage.space #height-preview{color:#c5c6d0;text-shadow:0 1px 3px #0b0e18}
+#stage.space #height-preview[data-direction=up]{color:#80f2af}
+#stage.space #height-preview[data-direction=down]{color:#ffabb0}
 #stage #boost.height-down strong{background:#fff0ed;border-color:#d92232}
 #stage #boost:is(.height-down,.height-level) strong:before,#stage #boost:is(.height-down,.height-level) strong:after{display:none}
 #stage #boost.height-down>div{color:#d92232}
