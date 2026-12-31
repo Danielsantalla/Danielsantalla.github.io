@@ -22,33 +22,50 @@ function renderer(c){
   if(w){c.lineWidth=w;c.strokeStyle=edge;c.stroke()}
  };
  function sky(t,cam,home,tile=false){
+  // Altitude bands follow the actual jump, not the elapsed run time.
+  // Smooth fades keep a scenery layer from popping in as the camera reverses.
+  const ease=(lo,hi,v=cam)=>{
+   const f=Math.max(0,Math.min(1,(v-lo)/(hi-lo)));return f*f*(3-2*f);
+  };
   c.lineCap=c.lineJoin='round';
   c.fillStyle='white';c.fillRect(0,0,W,568);
   c.fillStyle='#e8e8e8';c.beginPath();
   for(let y=7+cam*.09%19;y<568;y+=19)for(let x=7.5;x<W;x+=19){c.moveTo(x+.76,y);c.arc(x,y,.76,0,pi*2)}
   c.fill();
-  c.save();c.translate(282,tile?34:(home?137:100)+cam*.29);c.rotate(t*.28);
-  circle(0,0,14,'white',1.7);circle(0,0,4,red);
-  for(let i=0;i<8;i++){line([18,0,24,0],1.8);c.rotate(pi/4)}c.restore();
-  for(let i=0;i<23;i++){
-   const y=cam*.74-80-i*54;if(y<0)break;if(y>601)continue;
-   c.save();c.translate(((i*151+t*6+34)%410)-34,y);
-   if(i%9===7){
-    c.translate((t*30)%400-145,0);c.rotate(.17);
-    line([-18,0,-22,-7,-17,-7,-11,-2,12,-2,17,1,12,3,-12,3],1.4,black,'white');
-    line([-6,2,-14,10,-10,10,4,2],1.1,black,red);
-    for(let j=0;j<4;j++)circle(j*3,0,1,black);
-   }else{
-    c.globalAlpha=Math.min(.87,.21+cam/980);
+  const day=1-ease(680,1050);
+  if(day>0){
+   c.save();c.globalAlpha=day;c.translate(282,tile?34:(home?137:100)+cam*.29);c.rotate(t*.28);
+   circle(0,0,14,'white',1.7);circle(0,0,4,red);
+   for(let i=0;i<8;i++){line([18,0,24,0],1.8);c.rotate(pi/4)}c.restore();
+
+   for(let i=0;i<7;i++){
+    const altitude=95+i*89,y=(cam-altitude)*.85-9;
+    if(y<-26||y>601)continue;
+    c.save();c.translate(((i*151+t*6+34)%410)-34,y);
+    c.globalAlpha=day*Math.min(.87,.24+cam/980)*ease(altitude-30,altitude+58);
     c.scale(i%2?.82:1.18,i%2?.82:1.18);
     c.beginPath();c.moveTo(-22,0);c.bezierCurveTo(-26,-8,-19,-12,-12,-9);
     c.bezierCurveTo(-11,-26,12,-23,13,-11);c.bezierCurveTo(24,-13,28,-4,24,0);
     c.closePath();c.fillStyle='white';c.fill();c.strokeStyle=black;c.lineWidth=1.2;c.stroke();
     if(i%3===0)line([-14,-3,16,-3],1,red);
+    c.restore();
    }
+  }
+  // Air traffic occupies a separate band above the first clouds.
+  const planeFade=1-ease(1000,1230);
+  if(planeFade>0)for(let i=0;i<3;i++){
+   const altitude=490+i*220,y=(cam-altitude)*.83-15;
+   if(y<-22||y>590)continue;
+   const drift=t*.72+i*2.3;
+   c.save();c.globalAlpha=planeFade*ease(altitude,altitude+65);
+   c.translate(159+Math.sin(drift)*108,y);c.scale(Math.cos(drift)<0?-1:1,1);c.rotate(.12);
+   line([-18,0,-22,-7,-17,-7,-11,-2,12,-2,17,1,12,3,-12,3],1.4,black,'white');
+   line([-6,2,-14,10,-10,10,4,2],1.1,black,red);
+   for(let j=0;j<4;j++)circle(j*3,0,1,black);
    c.restore();
   }
-  const night=Math.min(1,Math.max(0,(cam-1140)/325));
+
+  const night=ease(1060,1510);
   if(!night)return 0;
   c.save();c.globalAlpha=night;c.fillStyle='#0b0e18';c.fillRect(0,0,W,568);
   for(let i=0;i<175;i++){
@@ -56,28 +73,49 @@ function renderer(c){
    c.globalAlpha=night*(.48+.28*Math.sin(t*3+i));circle(x,y,.43+i%4*.23,'white');
    if(i%17===1){line([x-2,y,x+2,y],.85,'white');line([x,y-2,x,y+2],.85,'white')}
   }
-  c.globalAlpha=night;
-  for(let i=0;i<5;i++){
-   const y=(cam-1100)*.88-184*i;if(y < -80||y>650)continue;
-   c.save();c.translate([238,63,255,94,236][i]+Math.sin(t*.45+i)*14,y);c.rotate(-.33);
-   if(i===3){
-    circle(0,0,27,'#fff',2);
-    line([-25,-5,-21,-14,-13,-21,-5,-19,5,-14,4,-9,-4,-12,-9,-6,-6,1,-15,-3],1.5,black,red);
-    line([8,7,16,6,23,13,17,20,12,19],1.4,black,red);
-   }else if(i===4){
+  // Deliberately leave a stretch of empty space before the Moon. Each body
+  // has its own altitude interval, so two planets are never stacked together.
+  const bodies=[
+   [1530,1835,238,'moon'],
+   [1855,2120,76,'mars'],
+   [2140,2500,241,'jupiter'],
+   [2520,2890,82,'saturn'],
+   [2910,3200,236,'satellite']
+  ];
+  for(const [lo,hi,x,id] of bodies){
+   const alpha=ease(lo,lo+75)*(1-ease(hi-75,hi));
+   if(!alpha)continue;
+   c.save();c.globalAlpha=alpha;
+   c.translate(x+Math.sin(t*.45+x)*9,(cam-lo)*1.1-26);c.rotate(-.24);
+   if(id==='moon'){
+    circle(0,0,27,'#f0f0f0',2);
+    for(const [x,y,r] of [[-10,-12,6],[10,3,8],[-12,11,4],[4,17,3]])
+     circle(x,y,r,'#c7c8cb',1.2,'#8b8f98');
+   }else if(id==='mars'){
+    circle(0,0,28,'#ed583f',2);
+    line([-22,-11,-14,-20,-5,-17,2,-11,-3,-5,-12,-7,-17,0,-24,-2],1.3,black,'#b92b27');
+    line([6,8,15,5,23,9,20,17,12,23,4,16],1.3,black,'#ff9865');
+    circle(3,-11,4,'#b92b27',1.1);
+   }else if(id==='jupiter'){
+    circle(0,0,33,'#f2bd7d',2);
+    c.save();c.beginPath();c.arc(0,0,31,0,2*pi);c.clip();
+    line([-36,-19,36,-15],6,'#fff2d8');line([-36,-7,36,-4],7,'#c47a46');
+    line([-36,7,36,11],5,'#fff1d3');line([-36,20,36,23],7,'#bc6842');
+    c.beginPath();c.ellipse(10,8,9,4,.08,0,2*pi);c.fillStyle='#d8422d';c.fill();c.restore();
+   }else if(id==='saturn'){
+    circle(0,0,26,'#ffbb1b',2);line([-23,-5,23,-5],5,'#fff');line([-21,9,21,9],1.9,red);
+    c.beginPath();c.ellipse(0,1,45,9,0,-.98,pi+.98);c.strokeStyle='#ffbc14';c.lineWidth=3.2;c.stroke();
+   }else{
     c.rotate(-.55);line([-14,-5,10,-5,20,0,10,5,-14,5],1.8,black,'white');
     circle(6,0,3,red);line([-15,-3,-24,0,-15,3],1,black,'#ffbd18');
-   }else if(i%2===0){
-    circle(0,0,23,'#ffbb1b',2);line([-21,-4,21,-4],5,'#fff');line([-20,9,20,9],1.9,red);
-    c.beginPath();c.ellipse(0,1,44,8,0,-.98,pi+.98);c.strokeStyle='#ffbc14';c.lineWidth=3.2;c.stroke();
-   }else{
-    circle(0,0,28,red,1.7);
-    for(const [x,z,r] of [[-9,-13,4],[10,4,8],[-11,10,6],[0,15,3]])circle(x,z,r,'#fff',1.35);
    }
    c.restore();
   }
-  for(let i=0;i<6;i++){
+  // Shooting stars are a later detail, not an instant wall of VFX.
+  const meteor=ease(2480,2720);
+  if(meteor)for(let i=0;i<2;i++){
    const x=(t*56+i*163)%423-33,y=(cam*.5+t*39+i*257)%650;
+   c.globalAlpha=meteor*.75;
    line([x,y,x-27,y-22],1.2,'white');line([x-6,y,x-19,y-10],1,'#ffc91a');circle(x,y,2.4,'white');
   }
   c.restore();return night;
