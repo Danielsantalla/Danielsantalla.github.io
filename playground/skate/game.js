@@ -333,11 +333,11 @@ function start(){
  if(!fair&&prog.featured){prog.featured=null;save()}
  motion.resetTurn(g);
  g.hat=prog.hat;g.session=online.begin(challenge.day);refreshHeightMarks(g);
- clearJump();analytics('game_start',{skin:g.hat});
+ clearJump();show('spin-tip',!spinTipLearned);analytics('game_start',{skin:g.hat});
  if(fair)analytics('challenge_start',{skin:g.hat});
 }
 const hotDemo=$('hot-gesture').getContext('2d');
-const spinTipKey='skate-spin-tip-v1';
+const spinTipKey='skate-spin-tip-v2',spinTipHeight=25;
 let spinTipLearned=read(spinTipKey,false)===true;
 let demoStart=0;
 function showHotTip(){
@@ -436,7 +436,7 @@ function updateAirPoints(points){
  show('in-air',true);
 }
 function clearJump(){
- show('boost',false);show('hot-tip',false);show('spin-tip',false);
+ show('boost',false);show('hot-tip',false);
  $('boost').classList.remove('height-down','height-level');
  label('list','');label('jump-points','');label('height-preview','');show('in-air',false);
  label('combo','0 TRICKS');
@@ -547,7 +547,7 @@ function land(){
  motion.setPose(g,'');
  const p=position();
  if(fail){
-  resetControls();g.scoring.finish(false);clearJump();
+  resetControls();g.scoring.finish(false);clearJump();show('spin-tip',false);
   Object.assign(g,{phase:'crash',reason:fail,fall:0,lives:g.lives-1,baseHeight:motion.baseHeight,previousJumpPoints:0,fire:0});
   show('hot',false);show('pause-btn',false);
   label('combo',g.lives?'OUCH!':'WIPEOUT');label('list','');
@@ -599,7 +599,7 @@ function land(){
    }
   }
  }
- show('tricks',false);show('spin-tip',false);
+ show('tricks',false);
  heads();
  const lift=1+bonus/100;
  Object.assign(g,{dir:-g.dir,phase:'ground',lift,height:g.baseHeight*lift});
@@ -614,7 +614,7 @@ function creditTurn(rotation=g.rotation){
  if(Math.abs(delta)<.958)return;
  const direction=Math.sign(delta);
  g.turns+=direction;
- trick(direction>0?'right':'left');learnSpinTip();
+ trick(direction>0?'right':'left');
 }
 function completeFlip(){
  if(g.twist)trick(g.flip>0?'downTwist':'upTwist');
@@ -639,9 +639,10 @@ function step(dt){
   if(g.s<=0||g.s>=length){g.s=clamp(g.s,0,length);launch()}
  }else if(g.phase==='air'){
   g.air+=dt;
+  const progress=Math.min(1,g.air/g.duration);
+  const peak=progress>=.5?g.height:4*g.height*progress*(1-progress);
+  if(!spinTipLearned&&peak>=spinTipHeight*10)learnSpinTip();
   if(!fair){
-   const progress=Math.min(1,g.air/g.duration);
-   const peak=progress>=.5?g.height:4*g.height*progress*(1-progress);
    g.maxAltitude=Math.max(g.maxAltitude,Math.floor(peak/10));
    refreshHeightMarks(g);
   }
@@ -664,7 +665,7 @@ function step(dt){
   if(g.fall>.98){
    if(!g.lives){finish();return}
    Object.assign(g,{phase:'ground',s:length/2,dir:-g.dir,height:motion.baseHeight,baseHeight:motion.baseHeight,previousJumpPoints:0,lift:1,flip:0,twist:0,facing:0,pumped:false},motion.poseState(neutral));
-   motion.resetTurn(g);show('pause-btn',true);clearJump();show('tricks',false);
+   motion.resetTurn(g);show('pause-btn',true);clearJump();show('tricks',false);show('spin-tip',!spinTipLearned);
   }
  }
  effects.tick(dt,position(),g);
