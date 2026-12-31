@@ -20,6 +20,18 @@ function SkateEffects(ctx,reduce){
     rand(.3,.56),rand(3,7),a,['#ffae0e','#ffda31','#fff3a7'][i%3]);
   }
  }
+ function perfect(x){
+  if(reduce)return;
+  const side=x<160?1:-1;
+  for(const wheel of [-10,10]){
+   for(let i=0;i<9;i++){
+    const a=(i-4)*.36+rand(-.08,.08);
+    add('flash',x+side*3,wheel,0,0,rand(.2,.31),rand(35,82),side>0?a:Math.PI-a);
+   }
+  }
+  goldBurst(x,0);
+  add('perfect',x+side*52,-49,0,-23,.76);
+ }
  function impact(x,y,crash=false){
   if(reduce)return;
   if(!crash)add('ring',x,y,0,0,.33,0,0);
@@ -35,7 +47,7 @@ function SkateEffects(ctx,reduce){
   for(const q of items){
    q.life-=dt;if(q.life<=0)continue;
    q.x+=q.vx*dt;q.y+=q.vy*dt;
-   if(q.kind!=='ring')q.vy+=dt*142;
+   if(q.kind!=='ring'&&q.kind!=='flash'&&q.kind!=='perfect')q.vy+=dt*142;
    items[count++]=q;
   }
   items.length=count;
@@ -69,7 +81,22 @@ function SkateEffects(ctx,reduce){
   ctx.save();
   for(const q of items){
    const t=q.life/q.max,u=1-t;
-   if(q.kind==='ring'){
+   if(q.kind==='flash'){
+    ctx.save();ctx.translate(q.x,q.y);ctx.rotate(q.a);
+    const tip=q.r*(1-t**3),base=tip*u*u;
+    ctx.globalAlpha=Math.min(1,t*3);
+    ctx.beginPath();ctx.moveTo(base,0);ctx.lineTo(base+5,-3*t);
+    ctx.lineTo(tip,0);ctx.lineTo(base+5,3*t);ctx.closePath();
+    ctx.fillStyle='#ffcf19';ctx.fill();ctx.strokeStyle='#ad6300';ctx.lineWidth=.75*t;ctx.stroke();
+    ctx.restore();
+   }else if(q.kind==='perfect'){
+    ctx.save();ctx.translate(q.x,q.y);ctx.rotate(-.1);
+    const size=1+.2*Math.sin(Math.min(1,u*5)*Math.PI);
+    ctx.scale(size,size);ctx.globalAlpha=Math.min(1,t*4,u*14);
+    ctx.font='italic 1000 17px Arial,sans-serif';ctx.textAlign='center';ctx.lineJoin='round';
+    ctx.lineWidth=4;ctx.strokeStyle='#111';ctx.strokeText('PERFECT!',0,0);
+    ctx.fillStyle='#ffda23';ctx.fillText('PERFECT!',0,0);ctx.restore();
+   }else if(q.kind==='ring'){
     for(let i=0;i<3;i++){
      const r=(1-t**2)*(93-i*19);
      ctx.beginPath();ctx.ellipse(q.x,q.y,r*.32,r,0,0,tau);
@@ -99,5 +126,5 @@ function SkateEffects(ctx,reduce){
   }
   ctx.restore();
  }
- return {clear,impact,goldBurst,tick,draw};
+ return {clear,impact,perfect,goldBurst,tick,draw};
 }

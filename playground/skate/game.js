@@ -212,6 +212,11 @@ charge(n){this.tone([440,494,587,659,784][clamp(Math.floor(n),0,4)],.09,'triangl
 breakSfx(p){this.noiseBurst(.12,1200,.45);this.tone(p??140,.1,'triangle',.2,60)}
 overdrive(){this.tone(440,.1,'triangle',.18);this.tone(660,.1,'triangle',.18,undefined,.09);this.tone(880,.16,'triangle',.18,undefined,.18)}
 thud(){this.tone(90,.25,'sine',.5,38)}
+perfectLanding(){
+  this.tone(205,.16,'sine',.43,55);
+  this.noiseBurst(.065,5100,.27);
+  this.tone(1150,.19,'triangle',.13,1740,.025);
+}
 chirp(){this.tone(520,.08,'triangle',.16);this.tone(780,.11,'triangle',.16,undefined,.08)}
 milestone(){this.tone(660,.09,'triangle',.18);this.tone(880,.14,'triangle',.18,undefined,.09)}
 rankStep(fraction){const notes=[523,659,784,880,1047,1319];this.tone(notes[clamp(Math.floor(fraction*6),0,5)],.055,'triangle',.15)}
@@ -257,7 +262,12 @@ const {renderer,neutral,poses,surface,length,demo}=SkatePark, paint=renderer(ctx
 const challenge=SkateChallenge.parse(location.search),fair=challenge.kind!=='classic';
 const online=SkateOnline,room=online.room(challenge.day);
 const key='skate-progress-v1';
-const prog={best:0,wallet:0,lives:0,snap:0,speed:0,runs:[],...read(key,{})};
+const prog={best:0,wallet:0,lives:0,snap:0,runs:[],...read(key,{})};
+const perfectBonus=[0,15,25,35];
+// Transfer Quick Turn purchases tier for tier on the next normal save.
+const purchased=prog.perfect??prog.speed;
+prog.perfect=Number.isInteger(purchased)?clamp(purchased,0,perfectBonus.length-1):0;
+delete prog.speed;
 const gear=SkateGear;
 const validIds=(list,items)=>items.filter(item=>Array.isArray(list)&&list.includes(item.id)).map(item=>item.id);
 prog.hats=validIds(prog.hats,gear.hats).filter(id=>id!=='none');
@@ -316,7 +326,7 @@ function start(){
  stage.classList.remove('ready');
  for(const id of ['intro','ready-nav','entry','game-credit','pilot-footer'])show(id,false);
  show('tricks',true);show('pause-btn',true);
- Object.assign(g,{phase:'ground',s:length/2,dir:-1,height:144,time:0,
+ Object.assign(g,{phase:'ground',s:length/2,dir:-1,height:144,lift:1,time:0,
   pumped:false,scoring:SkateScoring.create(challenge.seed,prog.tricks,prog.featured),facing:0,rotation:0,target:0,flip:0,twist:0,peak:0,fire:0,poseIndex:0},motion.poseState(neutral));
  if(!fair&&prog.featured){prog.featured=null;save()}
  motion.resetTurn(g);
@@ -367,7 +377,8 @@ function hitTarget(){
  }
 }
 function launch(){
- Object.assign(g,{phase:'air',air:0,duration:motion.jump(g.combo).duration+(g.pumped?.05:0),
+ // The extra height lasts one jump. Scale airtime to keep its gravity consistent.
+ Object.assign(g,{phase:'air',air:0,duration:motion.jump(g.combo).duration*Math.sqrt(g.lift)+(g.pumped?.05:0),lift:1,
   flip:0,nextFlip:0,twist:0,special:null,rotations:0,pumped:false});
  motion.resetTurn(g);
  clearJump();g.pressV-=5;
@@ -456,7 +467,7 @@ function act(type,direction=1,twist=0){
    if(g.flipDuration-g.flipAge<.092&&g.duration-g.air>g.flipDuration*1.05)g.nextFlip={direction,twist};
   }else if(type==='flip'){
    g.flip=direction;g.twist=twist;g.flipAge=0;
-   g.flipDuration=(twist ? .42 : .305)-(fair?0:prog.speed*.033);
+   g.flipDuration=twist ? .42 : .305;
    g.fire=Math.max(g.fire,.42);
    sfx.noiseBurst(.15,2300,.14);
   }else if(type==='spin'){g.target=motion.projected(g)+direction;g.coast=0}
@@ -478,10 +489,14 @@ function land(){
   label('combo',g.lives?'OUCH!':'WIPEOUT');label('list','');
   effects.impact(p.x,0,true);sfx.damage();haptic('medium');heads();return;
  }
+ // Check the actual deck angle before the landing animation settles it.
+ // A late turn accepted by the grace window still lands, but earns no extra lift.
+ const aligned=!g.flip&&Math.abs(g.rotation-Math.round(g.rotation))<=15/360;
  // Credit a recovered turn once, including a catch just short of the final frame.
  if(g.flip)completeFlip();
  creditTurn(motion.catchDeck(g));g.pressV=41;
  const {count,points:gain}=g.scoring.finish(true);
+ const bonus=!fair&&aligned&&g.rotations>0&&gain?perfectBonus[prog.perfect]:0;
  if(gain){
   // The boost controls airtime independently of the score.
   if(g.rotations){g.combo+=g.rotations;g.risk=false}
@@ -499,13 +514,18 @@ function land(){
   $('boost').querySelector('strong').textContent='+'+gain.toLocaleString('en-US');
   $('boost').querySelector('div').textContent=trickCount(count)+(g.risk?' · BOOST AT RISK':g.combo?' · BOOST '+g.combo:'');
   if(!reduce)$('score').animate([{transform:'scale(1.2)'},{transform:'scale(1)'}],{duration:240});
-  sfx.chirp();
-  haptic();effects.impact(p.x,0);
+  if(bonus){
+   effects.perfect(p.x);sfx.perfectLanding();haptic('medium');
+   if(reduce)$('boost').querySelector('div').prepend('PERFECT! · ');
+  }else{
+   sfx.chirp();haptic();effects.impact(p.x,0);
+  }
  }else{g.combo=0;g.risk=false;g.fire=0}
  if(!gain)clearJump();
  $('tricks').classList.add('landed');
  heads();updateTarget();
- Object.assign(g,{dir:-g.dir,phase:'ground',height:motion.jump(g.combo).height});
+ const lift=1+bonus/100;
+ Object.assign(g,{dir:-g.dir,phase:'ground',lift,height:motion.jump(g.combo).height*lift});
  motion.resetTurn(g);
  if(fingers.size)rebaseControls();
  sfx.bounce();sfx.noiseBurst(.15,1200,.21);
@@ -782,7 +802,7 @@ function toast(text){
 }
 const upgrades=[
  ['snap','Landing assist','More room to land','↻',[25,75,200]],
- ['speed','Quick turn','Faster 180s and twists','↕',[50,125,300]],
+ ['perfect','Perfect Landing',level=>'Land straight for +'+perfectBonus[level]+'% height','✦',[50,150,400]],
  ['lives','Extra life','Recover after a fall','♥',[300,700]]
 ];
 function shop(){
@@ -801,7 +821,8 @@ function shop(){
  for(const [id,title,desc,icon,prices] of upgrades){
   const lv=prog[id],card=document.createElement('div');card.className='upgrade';
   const bars=prices.map((_,i)=>'<i class="'+(i<lv?'filled':'')+'"></i>').join('');
-  card.innerHTML='<b>'+icon+'</b><div class="upgrade-copy"><strong>'+title+'</strong><small>'+desc+'</small></div><div class="levels">'+bars+'</div>';
+  const detail=typeof desc==='function'?desc(Math.min(lv+1,prices.length)):desc;
+  card.innerHTML='<b>'+icon+'</b><div class="upgrade-copy"><strong>'+title+'</strong><small>'+detail+'</small></div><div class="levels">'+bars+'</div>';
   price(card,prices[lv],'MAX',()=>{
    prog[id]++;toast(title+' upgraded');analytics('upgrade_purchase',{upgrade:id,level:lv+1,coins:prices[lv]});
   });$('upgrades').append(card);
