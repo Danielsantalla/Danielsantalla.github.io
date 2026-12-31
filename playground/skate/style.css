@@ -2,6 +2,7 @@
 #stage #intro .title-block{margin-top:100px}
 #stage #intro h1{font:1000 39px/.99 Arial,sans-serif;letter-spacing:-.06em;text-transform:uppercase;border-bottom:3px solid #ff182e;padding:0 1px 3px 0}
 #stage #start{top:350px;color:#111;cursor:pointer}
+#stage:not(.daily) #start{top:362px}
 #controls,#rules{font-size:10px;color:#656565;text-align:center;position:absolute;top:390px;pointer-events:none}
 #rules{top:154px;font-weight:750;color:#111;letter-spacing:.05em}
 #tricks{position:absolute;top:94px;pointer-events:none;display:flex;align-items:center;flex-direction:column;width:100%;color:#111;font-family:Arial,sans-serif}
