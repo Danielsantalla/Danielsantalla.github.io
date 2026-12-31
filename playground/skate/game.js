@@ -979,8 +979,9 @@ function arrowSVG(t){
  return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+route+'" transform="rotate('+angle+' 12 12)" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 }
 function iconHat(el,id){
- const c=el.getContext('2d');c.setTransform(3,0,0,3,el.width/2,el.height*.76);
- c.clearRect(-22,-22,44,44);c.fillStyle='#111';c.beginPath();c.arc(0,0,6.28,0,tau);c.fill();
+ const c=el.getContext('2d'),scale=id.startsWith('hat-')?2.35:3;
+ c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,el.width,el.height);
+ c.setTransform(scale,0,0,scale,el.width/2,el.height*.76);c.fillStyle='#111';c.beginPath();c.arc(0,0,6.28,0,tau);c.fill();
  gear.hat(c,id);
 }
 // Results offers stay in place for this run, even as the balance changes.
