@@ -306,7 +306,7 @@ function heads(){
 function menu(){
  paused=false;effects.clear();resetControls();
  $('coin-doobers').replaceChildren();stage.querySelectorAll('.paper-bit').forEach(bit=>bit.remove());
- g={phase:'home',score:0,displayScore:0,combo:0,lives:fair?1:1+prog.lives,runCoins:0};
+ g={phase:'home',score:0,displayScore:0,lives:fair?1:1+prog.lives,runCoins:0};
  stage.classList.add('ready');stage.classList.toggle('daily',fair);
  for(const id of ['over','pause','pause-btn','tricks','boost','ranking'])show(id,false);
  for(const id of ['intro','hud','ready-nav','entry','game-credit','pilot-footer'])show(id,true);
@@ -328,7 +328,7 @@ function start(){
  stage.classList.remove('ready');
  for(const id of ['intro','ready-nav','entry','game-credit','pilot-footer'])show(id,false);
  show('tricks',false);show('pause-btn',true);
- Object.assign(g,{phase:'ground',s:length/2,dir:-1,height:144,lift:1,time:0,
+ Object.assign(g,{phase:'ground',s:length/2,dir:-1,height:motion.baseHeight,baseHeight:motion.baseHeight,previousJumpPoints:0,lift:1,time:0,
   pumped:false,maxAltitude:0,recordHeight:prog.bestHeight,heightMarks:[],markCenter:null,markRetry:0,markPending:false,scoring:SkateScoring.create(challenge.seed,prog.tricks,prog.featured),facing:0,rotation:0,target:0,flip:0,twist:0,peak:0,fire:0,poseIndex:0},motion.poseState(neutral));
  if(!fair&&prog.featured){prog.featured=null;save()}
  motion.resetTurn(g);
@@ -380,10 +380,12 @@ function hitTarget(){
 }
 function launch(){
  // The extra height lasts one jump. Scale airtime to keep its gravity consistent.
- Object.assign(g,{phase:'air',air:0,duration:motion.jump(g.combo).duration*Math.sqrt(g.lift)+(g.pumped?.05:0),lift:1,
+ Object.assign(g,{phase:'air',air:0,duration:motion.jump(g.baseHeight).duration*Math.sqrt(g.lift)+(g.pumped?.05:0),lift:1,
   flip:0,nextFlip:0,twist:0,special:null,rotations:0,pumped:false});
  motion.resetTurn(g);
- clearJump();show('tricks',true);updateTarget();g.pressV-=5;
+ clearJump();show('tricks',true);updateTarget();
+ if(g.previousJumpPoints>0)updateAirPoints(0);
+ g.pressV-=5;
  const queued=g.buffer;g.buffer=null;
  if(fingers.size===2)rebaseControls();
  if(drag)drag.base=0;
@@ -398,9 +400,19 @@ function launch(){
 function trickCount(count){
  return count+(count===1?' TRICK':' TRICKS');
 }
+function updateAirPoints(points){
+ label('jump-points',points.toLocaleString('en-US'));
+ const previous=g.previousJumpPoints||0;
+ label('last-jump-points',previous>0?'BEAT '+previous.toLocaleString('en-US'):'');
+ show('last-jump-points',previous>0);
+ $('in-air').classList.toggle('beat',previous>0&&points>previous);
+ $('in-air').setAttribute('aria-label',previous>0?points+' points, beat '+previous+' to jump higher':points+' points');
+ show('in-air',true);
+}
 function clearJump(){
  show('boost',false);
- label('list','');label('in-air','');show('in-air',false);
+ $('boost').classList.remove('height-down');
+ label('list','');label('jump-points','');label('last-jump-points','');show('in-air',false);
  label('combo','0 TRICKS');
 }
 function trick(move){
@@ -411,7 +423,7 @@ function trick(move){
  const result=g.scoring.add(move);
  if(result.hot)hitTarget();
  label('combo',trickCount(result.count));
- label('in-air',result.points.toLocaleString('en-US'));show('in-air',true);
+ updateAirPoints(result.points);
  const list=$('list');list.replaceChildren();
  const row=(name,points,style='',rate='')=>{
   const el=document.createElement('div'),amount=document.createElement('span');
@@ -510,7 +522,7 @@ function land(){
  const p=position();
  if(fail){
   resetControls();g.scoring.finish(false);clearJump();
-  Object.assign(g,{phase:'crash',reason:fail,fall:0,lives:g.lives-1,combo:0,risk:false,fire:0});
+  Object.assign(g,{phase:'crash',reason:fail,fall:0,lives:g.lives-1,baseHeight:motion.baseHeight,previousJumpPoints:0,fire:0});
   show('hot',false);show('pause-btn',false);
   label('combo',g.lives?'OUCH!':'WIPEOUT');label('list','');
   effects.impact(p.x,0,true);sfx.damage();haptic('medium');heads();return;
@@ -524,30 +536,36 @@ function land(){
  const {count,points:gain}=g.scoring.finish(true);
  const perfect=aligned&&g.rotations>0&&count>0;
  const bonus=!fair&&perfect?perfectBonus[prog.perfect]:0;
+ const oldHeight=g.baseHeight;
+ const nextHeight=motion.nextHeight(oldHeight,g.previousJumpPoints,gain);
+ const meters=(nextHeight-oldHeight)/10;
+ g.baseHeight=nextHeight;g.previousJumpPoints=gain;
  if(gain){
-  // The boost controls airtime independently of the score.
-  if(g.rotations){g.combo+=g.rotations;g.risk=false}
-  else if(g.risk){g.combo=0;g.risk=false}
-  else g.risk=g.combo>0;
   g.peak=Math.max(g.peak,count);
   g.bankTime=g.time;g.bankStart=g.displayScore;
   g.bankDuration=reduce?0:Math.min(.84,.23+Math.sqrt(gain)*.016);
   g.score=Math.min(999999999,g.score+gain);
   if(reduce)g.displayScore=g.score;
-  show('in-air',false);label('in-air','');
   g.runCoins+=fair?0:Math.ceil(gain/300);
-  g.fire=g.combo?1.04:.56;
-  show('boost',true);
-  $('boost').querySelector('strong').textContent='+'+gain.toLocaleString('en-US');
-  $('boost').querySelector('div').textContent=trickCount(count)+(g.risk?' · BOOST AT RISK':g.combo?' · BOOST '+g.combo:'');
+  g.fire=1.04;
   if(!reduce)$('score').animate([{transform:'scale(1.2)'},{transform:'scale(1)'}],{duration:240});
   if(!perfect){sfx.chirp();haptic();effects.impact(p.x,0)}
- }else{g.combo=0;g.risk=false;g.fire=0;clearJump()}
+ }else{g.fire=0;clearJump()}
+ // Show the actual base altitude change underneath the points earned.
+ if(gain||meters!==0){
+  const magnitude=Math.abs(meters);
+  const change=meters!==0?(meters>0?'+':'−')+(magnitude<.1?'<0.1':magnitude.toLocaleString('en-US',{maximumFractionDigits:1}))+' m':'SAME HEIGHT';
+  $('boost').classList.toggle('height-down',meters<0);
+  $('boost').querySelector('strong').textContent='+'+gain.toLocaleString('en-US');
+  $('boost').querySelector('div').textContent=trickCount(count)+' · '+change;
+  show('boost',true);
+ }
+ show('in-air',false);
  // Visual landing quality is independent of ownership or point value.
  if(perfect){
   effects.perfect(p.x);sfx.perfectLanding();haptic('medium');
   if(reduce){
-   if(gain)$('boost').querySelector('div').prepend('PERFECT! · ');
+   if(gain||meters!==0)$('boost').querySelector('div').prepend('PERFECT! · ');
    else{
     $('boost').querySelector('strong').textContent='PERFECT!';
     $('boost').querySelector('div').textContent='';show('boost',true);
@@ -557,7 +575,7 @@ function land(){
  show('tricks',false);
  heads();
  const lift=1+bonus/100;
- Object.assign(g,{dir:-g.dir,phase:'ground',lift,height:motion.jump(g.combo).height*lift});
+ Object.assign(g,{dir:-g.dir,phase:'ground',lift,height:g.baseHeight*lift});
  motion.resetTurn(g);
  if(fingers.size)rebaseControls();
  sfx.bounce();sfx.noiseBurst(.15,1200,.21);
@@ -615,7 +633,7 @@ function step(dt){
   g.omega*=Math.exp(-6*dt);g.rotation+=dt*g.omega;
   if(g.fall>.98){
    if(!g.lives){finish();return}
-   Object.assign(g,{phase:'ground',s:length/2,dir:-g.dir,height:144,flip:0,twist:0,facing:0,pumped:false},motion.poseState(neutral));
+   Object.assign(g,{phase:'ground',s:length/2,dir:-g.dir,height:motion.baseHeight,baseHeight:motion.baseHeight,previousJumpPoints:0,lift:1,flip:0,twist:0,facing:0,pumped:false},motion.poseState(neutral));
    motion.resetTurn(g);show('pause-btn',true);clearJump();show('tricks',false);
   }
  }

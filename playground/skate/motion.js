@@ -82,21 +82,38 @@ const SkateMotion=(()=>{
   g.pressV+=(-690*g.press-29*g.pressV)*dt;
   g.press+=dt*g.pressV;
  }
- // Higher combos carry the skater through the clouds and into orbit.
- const heights=[[0,144,1.24],[2,211,1.47],[5,362,1.89],[9,640,3.09],[11,866,3.86],[17,1900,8.34],[26,2250,9]];
- function jump(combo){
-  for(let i=1;i<heights.length;i++){
-   const [c,h,t]=heights[i-1],[next,top,total]=heights[i];
-   if(combo<=next){
-    const k=(combo-c)/(next-c);
-    return {height:h+k*(top-h),duration:t+k*(total-t)};
+ // Each landing compares its points with the previous one. Height is
+ // earned by improving the jump, independent of the input/trick count.
+ const baseHeight=144;
+ function nextHeight(height,previous,points){
+  height=Math.max(baseHeight,height);
+  const earned=height-baseHeight;
+  if(points>previous){
+   // Big, varied jumps give a larger lift, with diminishing returns.
+   const reward=500*(Math.sqrt(1+points/650)-1);
+   const improvement=(points-previous)/points;
+   return height+reward*(.4+.6*improvement);
+  }
+  if(points===previous&&points>0)return height;
+  // A shortfall reduces up to 40% of the extra altitude. Empty jumps
+  // continue losing altitude until the original ramp height is reached.
+  const shortfall=previous>0?1-points/previous:1;
+  const remaining=earned*(1-.4*shortfall);
+  return baseHeight+(remaining<.5?0:remaining);
+ }
+ const airtime=[[baseHeight,1.24],[211,1.47],[362,1.89],[640,3.09],[866,3.86],[1900,8.34],[2250,9]];
+ function jump(height=baseHeight){
+  height=Math.max(baseHeight,height);
+  // Preserve the existing arc and flight time at each altitude.
+  for(let i=1;i<airtime.length;i++){
+   const [base,t]=airtime[i-1],[top,total]=airtime[i];
+   if(height<=top){
+    const k=(height-base)/(top-base);
+    return {height,duration:t+(total-t)*k};
    }
   }
-  // Continue the climb beyond the old 26-boost ceiling. Keep the late-game
-  // arc's effective gravity constant rather than capping its airtime.
-  const height=2250+60*(combo-26);
   return {height,duration:9*Math.sqrt(height/2250)};
  }
- return {resetTurn,projected,release,turn,canLand,catchDeck,deckTurn,trickProgress,yaw,poseState,setPose,animate,jump};
+ return {resetTurn,projected,release,turn,canLand,catchDeck,deckTurn,trickProgress,yaw,poseState,setPose,animate,jump,nextHeight,baseHeight};
 })();
 if(typeof module!=='undefined')module.exports=SkateMotion;

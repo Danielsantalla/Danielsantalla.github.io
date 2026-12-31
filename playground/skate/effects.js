@@ -59,7 +59,7 @@ function SkateEffects(ctx,reduce){
     rand(.12,.28),rand(9,29),0,'#777');
   }
   if((!air&&g.phase!=='ground')||(!g.fire&&spin<1)){wheels.fill(null);return}
-  const strength=Math.min(1,.52+spin*.09+g.combo*.041+(g.phase==='ground'?.28:0));
+  const strength=Math.min(1,.52+spin*.09+Math.min(.48,Math.max(0,g.height-144)*.00068)+(g.phase==='ground'?.28:0));
   const yaw=SkateMotion.yaw(g)+g.twist*tau*SkateMotion.trickProgress(g);
   for(let i=0;i<2;i++){
    const dx=(i?10:-10)*Math.cos(yaw);

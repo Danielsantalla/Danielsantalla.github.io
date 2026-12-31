@@ -159,3 +159,14 @@
 
 #stage #over .result-meta{flex-wrap:wrap;row-gap:3px}
 #over-height{font:700 9px/1.2 Arial,sans-serif;color:#777;letter-spacing:.03em;font-variant-numeric:tabular-nums}
+
+/* Previous-jump target and signed altitude change from the same score. */
+#in-air{display:flex;justify-content:center;align-items:baseline;gap:5px}
+#in-air strong{font-weight:900}
+#in-air small{font:800 9px/1 Arial,sans-serif;color:#696969;letter-spacing:.025em}
+#in-air.beat strong{color:#16854b}
+#stage.space #in-air small{color:#d9dce2}
+#stage.space #in-air.beat strong{color:#72efa0}
+#stage #boost.height-down strong{background:#fff0ed;border-color:#d92232}
+#stage #boost.height-down strong:before,#stage #boost.height-down strong:after{display:none}
+#stage #boost.height-down>div{color:#d92232}

@@ -9,7 +9,7 @@
 <meta name="robots" content="index,follow">
 <link rel="canonical" href="https://danielsantalla.com/playground/skate/">
 <link rel="stylesheet" href="../dropball/style.css?v=11">
-<link rel="stylesheet" href="./style.css?v=height-2">
+<link rel="stylesheet" href="./style.css?v=score-ascent-2">
 <meta property="og:title" content="Skate · How high can you go?">
 <meta property="og:description" content="Spin, turn and stick the landing. Play the daily challenge or chase a new best.">
 <meta property="og:url" content="https://danielsantalla.com/playground/skate/">
@@ -66,7 +66,7 @@
 <div id="controls"></div>
 <div id="rules"></div></div>
 <button id="pause-btn" hidden aria-label="Pause">Ⅱ</button>
-<div id="tricks" hidden><div id="hot"><canvas id="hot-gesture" width="168" height="96" hidden></canvas><span id="hot-arrow"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 18V2M3 9l7-7 7 7"/></svg></span><span class="hot-title"><small id="finger-count" hidden>2 FINGERS</small><strong id="hot-name"></strong></span><b>×2</b></div><div id="combo"></div><div id="list"></div><div id="in-air" hidden></div></div>
+<div id="tricks" hidden><div id="hot"><canvas id="hot-gesture" width="168" height="96" hidden></canvas><span id="hot-arrow"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 18V2M3 9l7-7 7 7"/></svg></span><span class="hot-title"><small id="finger-count" hidden>2 FINGERS</small><strong id="hot-name"></strong></span><b>×2</b></div><div id="combo"></div><div id="list"></div><div id="in-air" hidden><strong id="jump-points"></strong><small id="last-jump-points" hidden></small></div></div>
 <div id="boost" hidden><strong></strong><div></div></div>
 <div id="pause" hidden role="dialog" aria-modal="true" aria-label="Game paused">
 <strong>PAUSED</strong>
@@ -232,18 +232,18 @@
 <p>Match the gold trick for double points. A new target appears instantly, even in midair. Miss it for a whole jump and you’ll get another at the next ramp. Land to keep your points.</p>
 <p>Drag sideways to spin. Swipe up or down to turn yourself and the board 180° in opposite directions. You can land facing either way. Use one finger. Swipe up-left or up-right for Twist Up, or down-left or down-right for Twist Down. Directions follow the screen. Tap in the air to pose or on the ramp to pump for height.</p>
 <p>Each repeat halves the base points, rounded down, even across jumps. All poses count as the same move. Three poses earn 50, 25 and 12 before the gold bonus. Do a different trick to reset the penalty. A fall costs only the current jump.</p>
-<p>Follow an upward 180° with an upward diagonal twist for a special combo. Spins, turns and twists build boost for higher jumps.</p>
+<p>Follow an upward 180° with an upward diagonal twist for a special combo. Beat the points from your previous jump to climb higher. Match them to stay at the same height, or earn fewer points to lose altitude. All tricks count, including poses and gold bonuses. Repeated tricks earn fewer points.</p>
 <p>Land a spin, turn, twist or Trick Box move within 15° of the ramp to earn PERFECT! In Classic, the Perfect Landing upgrade makes the next jump 15%, 25% or 35% higher. The yellow altitude mark is your personal best; nearby names mark real players’ highest jumps.</p>
 <p>After a run, pick from three random hats or open a Trick Box for a new move. Every box gives you a trick you don’t own. Replay the moves in Trick List. In Classic, use two fingers in the air. Follow the two dots. Hold one and swipe with the other, or move both together as shown. Lift a finger to finish. On a keyboard, press the key shown in Trick List. Only unlocked moves can be featured.</p>
 <p>Use ← or → to spin, ↑ or ↓ for a 180°, Shift + ↑ or ↓ to twist, Space to pose or pump and Esc to pause. Daily gives everyone the same sequence of gold tricks, one life and no upgrades.</p>
 </dialog>
 <script defer src="./challenge.js"></script>
 <script defer src="./park.js?v=height-2"></script>
-<script defer src="./motion.js?v=height-2"></script>
-<script defer src="./effects.js?v=perfect-1"></script>
+<script defer src="./motion.js?v=score-ascent-2"></script>
+<script defer src="./effects.js?v=score-ascent-2"></script>
 <script defer src="./gear.js?v=freehand-1"></script>
 <script defer src="./scoring.js?v=variety-2"></script>
 <script defer src="./online.js?v=height-2"></script>
-<script defer src="./game.js?v=height-2"></script>
+<script defer src="./game.js?v=score-ascent-2"></script>
 </body>
 </html>
