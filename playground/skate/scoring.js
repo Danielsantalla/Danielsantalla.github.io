@@ -1,5 +1,6 @@
 'use strict';
 const SkateScoring=(()=>{
+ const comboPoints=650;
  const moves={
   right:['Spin R',50],left:['Spin L',50],
   up:['180° Turn ↑',50],down:['180° Turn ↓',50],
@@ -56,7 +57,7 @@ const SkateScoring=(()=>{
    previous=kind;
    const combo=move==='upTwist'&&upTurns===1;
    upTurns=move==='up'?upTurns+1:0;
-   const [name,base]=combo?['180° + twist',2500]:extra?[extra.name,extra.points]:moves[move]??[move,50];
+   const [name,base]=combo?['180° + twist',comboPoints]:extra?[extra.name,extra.points]:moves[move]??[move,50];
    const hot=target===kind;
    const value=Math.floor(base/2**repeat)*(hot?2:1);
    if(hot){matched=true;advance()}
@@ -75,6 +76,6 @@ const SkateScoring=(()=>{
   }
   return {add,finish,get target(){return target}};
  }
- return {create,targets};
+ return {create,targets,comboPoints};
 })();
 if(typeof module!=='undefined')module.exports=SkateScoring;

@@ -1064,7 +1064,7 @@ const basics=[
  ['upTwist','Twist Up',1,-1,300,'Swipe diagonally up, left or right'],
  ['downTwist','Twist Down',1,1,150,'Swipe diagonally down, left or right'],
  ['pose','Pose',0,0,50,'Tap in the air to cycle through six poses'],
- ['combo','180° + Twist',0,-1,2500,'Swipe up, then diagonally up in the same jump']
+ ['combo','180° + Twist',0,-1,SkateScoring.comboPoints,'Swipe up, then diagonally up in the same jump']
 ].map(([id,name,x,y,points,hint])=>({id,name,x,y,points,hint}));
 function moveIcon(item){
  if(item.id==='pose')return '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="10" cy="10" r="4"/></svg>';
