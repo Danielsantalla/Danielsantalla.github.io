@@ -78,6 +78,15 @@ const SkateGear=(()=>{
   const gesture=['up','down','left','right','up-left','up-right','down-left','down-right','up then down','down then up'][i];
   return {id,name,points,x,y,duration,back,arrow,gesture,key:String((i+1)%10)};
  });
+ // The pair is ordered left to right at touch-down, regardless of which finger landed first.
+ for(const [id,name,points,x,y,duration,gesture,key] of [
+  ['airwalk','Airwalk',425,-1,0,.47,'Spread apart','Q'],
+  ['cannonball','Cannonball',475,1,0,.50,'Pinch together','W'],
+  ['doubleflip','Double Flip',450,0,-1,.50,'Swipe both up','E'],
+  ['nosedive','Nose Dive',500,0,1,.52,'Swipe both down','R']
+ ]){
+  tricks.push({id,name,points,x,y,duration,gesture,key,pair:true});
+ }
  const byId=Object.fromEntries(tricks.map(t=>[t.id,t]));
  const boxPrice=50;
  // Same unowned pool and three-slot shuffle as Paper Plane and Dropball.
@@ -104,6 +113,15 @@ const SkateGear=(()=>{
   const sector=Math.round(Math.atan2(y,x)*4/Math.PI);
   return tricks[[3,7,1,6,2,4,0,5][(sector+8)%8]];
  }
+ function tracePair(a,b){
+  const [l,r]=a.x<=b.x?[a,b]:[b,a];
+  const vertical=p=>Math.abs(p.dy)>Math.abs(p.dx);
+  // Ignore thumb jitter. A clear second stroke takes priority over a hold + swipe.
+  if(Math.min(Math.hypot(l.dx,l.dy),Math.hypot(r.dx,r.dy))<18)return null;
+  if(vertical(l)&&vertical(r)&&l.dy*r.dy>0)return l.dy<0?byId.doubleflip:byId.nosedive;
+  if(!vertical(l)&&!vertical(r)&&l.dx*r.dx<0)return l.dx<0?byId.airwalk:byId.cannonball;
+  return null;
+ }
  // The shop and the live rider use the same timed joint and deck curves.
  function frame(id,t,base){
   const {poses}=SkatePark,tau=2*Math.PI;
@@ -119,12 +137,24 @@ const SkateGear=(()=>{
    case 'varial':pose=poses.PEACE;twist=-tau*f;flip=-tau*f;break;
    case 'tre':pose=poses.SUPERMAN;twist=tau*f;flip=2*tau*f;break;
    case 'boomerang':pose=poses.SUPERMAN;twist=tau*lift;deckAngle=-.6*lift;drop=10*lift;break;
+   case 'airwalk':
+    pose=[-.14,0,3.76,3.05,-.64,-.32,.42,2,0,-.08,-21,15,-.38,21,15,.28];
+    twist=tau*f;drop=8*lift;deckAngle=.22*Math.sin(tau*t);break;
+   case 'cannonball':
+    pose=[-.55,1.1,1.86,1.06,1,2.38,1.3,1,0,0,-3,5,-.35,3,5,.22];
+    spin=-tau*f;drop=-4*lift;break;
+   case 'doubleflip':
+    pose=poses.PEACE;flip=2*tau*f;drop=6*lift;
+    deckAngle=-.46*Math.sin(tau*t);break;
+   case 'nosedive':
+    pose=poses.SUPERMAN;spin=tau*f;deckAngle=1.32*lift;drop=9*lift;
+    twist=-tau*f;break;
    case 'rebound':pose=poses.WINDMILL;spin=2.7*lift;flip=tau*f;drop=4*lift;break;
   }
   const joints=base.map((v,i)=>v+(pose[i]-v)*snap*(2-snap));
   if(id==='rocket'){joints[2]=base[2]+(4.5-base[2])*snap;joints[3]=base[3]+(4.8-base[3])*snap}
   return {joints,spin,yaw,flip,twist,deckAngle,drop};
  }
- return {offers,boxPrice,drawTrick,hats,hat,tricks,byId,trace,frame};
+ return {offers,boxPrice,drawTrick,hats,hat,tricks,byId,trace,tracePair,frame};
 })();
 if(typeof module!=='undefined')module.exports=SkateGear;

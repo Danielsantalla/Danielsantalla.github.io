@@ -62,8 +62,15 @@
 #boost>div{letter-spacing:.045em}
 
 /* Skate shop, laid out in the same 319 × 567 stage as the results. */
-#hot-gesture{width:19px;height:19px}
-#hot-gesture svg{display:block;width:100%}
+#finger-count{font:900 9px/12px Arial;letter-spacing:.06em}
+.hot-title{display:grid;gap:1px;text-align:left}
+#stage #hot-gesture{position:static;inset:auto;width:56px;height:32px;pointer-events:none}
+#hot:has(#hot-gesture:not([hidden])){padding-left:2px;gap:4px}
+#hot:has(#hot-gesture:not([hidden])) b{align-self:stretch;display:grid;align-items:center}
+#tricks.landed #hot:has(#hot-gesture:not([hidden])):before{padding-left:5px}
+#stage .move-grid svg.pair{width:23px}
+#card-icon svg.pair{width:36px}
+#stage #item-tip{line-height:16px}
 #stage #ready-nav{grid-template-columns:.66fr 1fr 1.26fr;gap:5px}
 #stage #ready-nav button{padding:0;font:800 9px Arial;letter-spacing:.02em;border:1px solid #111;border-radius:5px;background:white;height:31px}
 #stage.daily #over .results-shop{display:block}
@@ -98,8 +105,8 @@
 #item-tip{color:#444;font:11px/17px Arial;height:17px}
 #trick-list h3{font:800 9px/12px Arial;color:#666;letter-spacing:.08em;margin:8px 0 5px}
 #trick-list h3 small{float:right;font:700 8px/12px Arial}
-.move-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px 6px}
-.move-grid button{height:28px;display:flex;align-items:center;gap:6px;background:white;border:1px solid #ddd;border-radius:5px;padding:0 7px;font:800 10.5px Arial}
+.move-grid{display:grid;grid-template-columns:1fr 1fr;gap:3px 6px}
+.move-grid button{height:24px;display:flex;align-items:center;gap:6px;background:white;border:1px solid #ddd;border-radius:5px;padding:0 7px;font:800 10.5px Arial}
 .move-grid button:disabled{justify-content:center;font-size:11px;letter-spacing:.14em;color:#868686;background:#f6f6f6;border-color:#eee;opacity:1}
 .move-grid button[aria-pressed=true]{border-color:#111;box-shadow:inset 0 0 0 1px #111;background:#fff4c7}
 .move-grid svg{width:16px;height:16px}

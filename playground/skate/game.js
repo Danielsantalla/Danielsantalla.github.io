@@ -324,20 +324,28 @@ function start(){
  clearJump();coach();analytics('game_start',{skin:g.hat});
  if(fair)analytics('challenge_start',{skin:g.hat});
 }
+const hotDemo=$('hot-gesture').getContext('2d');
+let demoStart=0;
 function coach(){
  const [arrow,name,hint]=SkateScoring.targets[g.scoring.target];
  const extra=gear.byId[g.scoring.target];
  const icon=$('hot-arrow');
  const glyph=$('hot-gesture');
  glyph.hidden=!extra;
- if(extra)glyph.innerHTML=arrowSVG(extra);
+ show('finger-count',!!extra);
+ if(extra){
+  const keyboard=matchMedia('(pointer:fine)').matches&&!navigator.maxTouchPoints;
+  label('finger-count',keyboard?'2 FINGERS · KEY '+extra.key:'2 FINGERS');
+  glyph.setAttribute('aria-label',hint);
+  demoStart=clock;
+ }
  icon.hidden=arrow===null;
  icon.style.transform='rotate('+(arrow??0)+'deg)';
  icon.setAttribute('aria-label',hint);
  label('hot-name',name);
  show('hot',true);
- show('coach',!!extra||g.jumps<5);
- label('coach',extra?(matchMedia('(pointer:fine)').matches&&!navigator.maxTouchPoints?'Press '+extra.key+' for double points':hint):hint+' for double points');
+ show('coach',!extra&&g.jumps<5);
+ label('coach',extra?'':hint+' for double points');
  if(!reduce){
   $('hot').getAnimations().forEach(a=>a.cancel());
   $('hot').animate([{transform:'translateY(6px) scale(.86)'},{transform:'scale(1.06)',offset:.65},{transform:'none'}],{duration:210});
@@ -607,6 +615,11 @@ function loop(now){
   }
   if(g.phase!=='over')countUp();
   draw();
+  if((g.phase==='air'||g.phase==='ground')&&!$('hot-gesture').hidden){
+   const phase=clamp(((clock-demoStart)%1.3-.18)/.85,0,1);
+   hotDemo.setTransform(3,0,0,3,0,0);hotDemo.clearRect(0,0,56,32);
+   drawTouches(hotDemo,gear.byId[g.scoring.target],phase,true);
+  }
   if(modal==='trick-list'||(modal==='reveal'&&!$('prize').hidden))paintPreview();
  }
  requestAnimationFrame(loop);
@@ -623,10 +636,10 @@ $('start').onclick=start;
 // anchor the gesture. All distances start where the second touch joined.
 const fingers=new Map();
 let ringStart=null;
-let stroke=null;
+let stroke=null,pair=null;
 function resetControls(){
  ringStart=null;
- fingers.clear();drag=null;stroke=null;
+ fingers.clear();drag=null;stroke=null;pair=null;
 }
 function releaseDrag(){
  if(drag?.mode==='spin'&&g.phase==='air'){
@@ -637,9 +650,9 @@ function releaseDrag(){
 function rebaseControls(tap=false){
  ringStart=null;
  const rect=canvas.getBoundingClientRect(),scale=319/rect.width;
- stroke=null;drag=null;
+ stroke=null;pair=null;drag=null;
  for(const p of fingers.values()){
-  p.x=p.clientX;p.y=p.clientY;p.scale=scale;p.peak=0;
+  p.x=p.clientX;p.y=p.clientY;p.scale=scale;p.peak=0;p.dx=p.dy=0;p.item=null;
   p.localX=(p.x-rect.left)*scale;p.localY=(p.y-rect.top)*scale;
  }
  if(fingers.size===1){
@@ -654,30 +667,37 @@ function drawGesture(){
  const travel=p=>Math.hypot(p.clientX-p.x,p.clientY-p.y)*p.scale;
  const swiping=stroke||(travel(first)>Math.max(7,travel(second))?first:second);
  const hold=swiping===first?second:first;
- const hx=hold.localX+(hold.clientX-hold.x)*hold.scale;
- const hy=hold.localY+(hold.clientY-hold.y)*hold.scale;
+ const movingBoth=pair||(!stroke&&gear.byId[g.scoring.target]?.pair);
  // Visual confirmation only. Swipes are accepted from the first frame.
  if(ringStart===null)ringStart=clock;
  const fill=reduce?1:Math.min(1,(clock-ringStart)/.17);
- const radius=clamp(52*319/(canvas.width/devicePixelRatio),42,58);
+ const size=319/(canvas.width/devicePixelRatio);
+ const separation=Math.hypot(first.clientX-second.clientX,first.clientY-second.clientY);
+ const radius=movingBoth?clamp((separation-10)*size/2,25,34):clamp(52*size,42,58);
  ctx.save();ctx.lineCap='round';
- ctx.beginPath();ctx.arc(hx,hy,radius,0,tau);
- ctx.strokeStyle='#111';ctx.lineWidth=6;ctx.stroke();
- ctx.beginPath();ctx.arc(hx,hy,radius,-tau/4,tau*(fill-.25));
- ctx.strokeStyle='#ffcf27';ctx.lineWidth=3.5;ctx.stroke();ctx.restore();
- if(stroke){
-  ctx.save();ctx.lineCap='round';ctx.strokeStyle='#ffcf27';
-  const d=stroke,x=d.localX,y=d.localY;
-  ctx.translate(x,y);ctx.beginPath();ctx.moveTo(0,0);
-  if(d.peak)ctx.lineTo(0,d.peak);
-  ctx.lineTo(d.dx,d.dy);ctx.lineWidth=3;ctx.stroke();
-  if(d.item&&canDo(d.item.id)){
-   ctx.font='900 11px Arial';ctx.textAlign='center';ctx.fillStyle='#111';
-   const tx=clamp(x,49,270)-x,ty=y>70?-46:43;
-   ctx.fillRect(tx-44,ty-12,88,18);ctx.fillStyle='#ffcf27';ctx.fillText(d.item.name.toUpperCase(),tx,ty+1);
-  }
-  ctx.restore();
+ function ring(p){
+  const hx=p.localX+p.dx,hy=p.localY+p.dy;
+  ctx.beginPath();ctx.arc(hx,hy,radius,0,tau);
+  ctx.strokeStyle='#111';ctx.lineWidth=6;ctx.stroke();
+  ctx.beginPath();ctx.arc(hx,hy,radius,-tau/4,tau*(fill-.25));
+  ctx.strokeStyle='#ffcf27';ctx.lineWidth=3.5;ctx.stroke();
  }
+ function trail(p){
+  ctx.beginPath();ctx.moveTo(p.localX,p.localY);
+  if(!pair&&p.peak)ctx.lineTo(p.localX,p.localY+p.peak);
+  ctx.lineTo(p.localX+p.dx,p.localY+p.dy);ctx.lineWidth=3;ctx.strokeStyle='#ffcf27';ctx.stroke();
+ }
+ if(movingBoth){ring(first);ring(second)}else ring(hold);
+ if(pair){trail(first);trail(second)}else if(stroke)trail(stroke);
+ const item=pair||stroke?.item;
+ if(item&&canDo(item.id)){
+  ctx.font='900 11px Arial';ctx.textAlign='center';ctx.fillStyle='#111';
+  const x=pair?(first.localX+second.localX)/2:stroke.localX;
+  const y=pair?Math.min(first.localY+first.dy,second.localY+second.dy):stroke.localY;
+  const tx=clamp(x,49,270),ty=y>90?y-(pair?radius+18:46):y+68;
+  ctx.fillRect(tx-44,ty-12,88,18);ctx.fillStyle='#ffcf27';ctx.fillText(item.name.toUpperCase(),tx,ty+1);
+ }
+ ctx.restore();
 }
 canvas.onpointerdown=e=>{
  if(paused||e.button!==0)return;
@@ -702,9 +722,10 @@ canvas.onpointermove=e=>{
  const x=(p.clientX-p.x)*p.scale,y=(p.clientY-p.y)*p.scale;
  if(fingers.size===2){
   if(g.phase!=='air')return;
-  if(stroke&&stroke!==p)return;
   p.item=gear.trace(p,x,y);
-  if(p.item)stroke=p;
+  if(!stroke&&p.item)stroke=p;
+  const [a,b]=fingers.values();
+  pair=gear.tracePair(a,b);
   return;
  }
  if(!drag.mode&&Math.hypot(x,y)>7){
@@ -731,7 +752,7 @@ function endPointer(e){
  const up=e.type==='pointerup'&&!paused;
  if(up)canvas.onpointermove(e);
  if(fingers.size===2){
-  const item=up&&stroke?.item;
+  const item=up&&(pair||stroke?.item);
   fingers.delete(e.pointerId);
   // The remaining thumb can steer immediately without a jump or a phantom tap.
   rebaseControls();
@@ -752,7 +773,7 @@ window.addEventListener('keydown',e=>{
  }
  if(g.phase==='home'&&e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();start();return}
  if(paused||!['ground','air'].includes(g.phase))return;
- const item=gear.tricks.find(t=>t.key===e.key);
+ const item=gear.tricks.find(t=>t.key===e.key.toUpperCase());
  if(item&&canDo(item.id)){e.preventDefault();special(item);return}
  const action={ArrowUp:['flip',-1,e.shiftKey?1:0],ArrowDown:['flip',1,e.shiftKey?1:0],ArrowLeft:['spin',-1],ArrowRight:['spin',1],Space:['tap']}[e.code];
  if(action){e.preventDefault();act(...action)}
@@ -790,6 +811,10 @@ function shop(){
  }
 }
 function arrowSVG(t){
+ if(t.pair){
+  const arrow=(x,dx)=>'<path d="M0 7V-7M-5 -2L0 -7L5 -2" transform="translate('+x+' 12) rotate('+Math.atan2(dx,-t.y)*180/Math.PI+')"/>';
+  return '<svg class="pair" viewBox="0 0 40 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">'+arrow(10,t.x)+arrow(30,-t.x)+'</svg>';
+ }
  const route=t.back?'M7 21V4Q7 2 9 2H15Q17 2 17 4V21M13 17L17 21L21 17':'M12 21V3M5 10L12 3L19 10';
  const angle=Math.atan2(t.x,-t.y)*180/Math.PI;
  return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+route+'" transform="rotate('+angle+' 12 12)" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -919,7 +944,7 @@ function showList(){
   for(const [id,b] of buttons)b.setAttribute('aria-pressed',String(id===item.id));
   label('item-name',item.name);
   label('item-sub',item.points.toLocaleString('en-US')+' PTS'+(item.key?' · KEY '+item.key:''));
-  label('item-tip',item.hint||'Hold one finger still. Swipe '+item.gesture+' with the other.');
+  label('item-tip',item.hint||(item.pair?'2 fingers · '+item.gesture+' at the same time.':'2 fingers · Hold one. Swipe '+item.gesture+' with the other.'));
   paintPreview();
  }
  selectMove(gear.byId[prog.featured]||basics[0]);
@@ -942,6 +967,39 @@ function basicPose(item,f,t){
  const twist=id.endsWith('Twist');
  return {yaw:Math.PI*item.y*turn,twist:twist?tau*turn:0,flip:twist?tau*item.y*turn:0};
 }
+// The same paths drive the small live cue and the larger Trick List diagram.
+function drawTouches(c,item,progress,small){
+ const f=reduce?0:progress*progress*(3-2*progress);
+ function dot(x,y,r){
+  c.beginPath();c.arc(x,y,r,0,tau);c.fillStyle=small?'white':'#ffcc27';c.fill();c.stroke();
+ }
+ function contact(x,dx,dy){
+  c.save();c.translate(x,small?16:62);
+  c.lineCap=c.lineJoin='round';c.strokeStyle='#111';c.lineWidth=small?1.8:2.5;
+  if(!dx&&!dy){
+   c.beginPath();c.arc(0,0,small?8:13,0,tau);c.stroke();dot(0,0,small?4:7);
+  }else{
+   c.rotate(Math.atan2(dx,-dy));
+   const h=small?9:25,w=small?5:10,tip=small?4.5:7;
+   const path=item.back?[[-w,h],[-w,-h],[w,-h],[w,h]]:[[0,h],[0,-h]];
+   const [ex,ey]=path.at(-1),v=item.back?-tip:tip;
+   c.beginPath();for(const [a,b] of path)c.lineTo(a,b);
+   c.moveTo(ex-tip,ey+v);c.lineTo(ex,ey);c.lineTo(ex+tip,ey+v);c.stroke();
+   const u=f*(path.length-1),i=Math.min(path.length-2,Math.floor(u)),k=u-i;
+   const [a,b]=path[i],[d,e]=path[i+1];
+   dot(a+(d-a)*k,b+(e-b)*k,small?3.5:6);
+  }
+  c.restore();
+ }
+ contact(small?14:155,item.pair?item.x:0,item.pair?item.y:0);
+ contact(small?42:225,item.pair?-item.x:item.x,item.y);
+ if(!small){
+  c.fillStyle='#111';c.font='bold 9px Arial';c.textAlign='center';
+  c.fillText('2 FINGERS',190,18);
+  if(item.pair)c.fillText(item.gesture.toUpperCase(),190,111);
+  else{c.fillText('HOLD',155,111);c.fillText('SWIPE',225,111)}
+ }
+}
 function paintPreview(){
  const item=selection,elapsed=reduce ? .67 : clock-previewStart,t=elapsed%2.15;
  const f=clamp((t-.25)/1.15,0,1),card=modal==='reveal';
@@ -956,24 +1014,15 @@ function paintPreview(){
   c.fillStyle='#ffcb28';c.beginPath();c.arc(205,60,t<.55?12:7,0,tau);c.fill();c.stroke();
   c.fillStyle='#111';c.font='bold 10px Arial';c.textAlign='center';c.fillText(poseOrder[Math.floor(elapsed/2.15)%poseOrder.length],205,98);return;
  }
- if(item.key){
-  c.beginPath();c.arc(155,62,13,0,tau);c.lineWidth=2;c.strokeStyle='#111';c.stroke();
-  c.beginPath();c.arc(155,62,7,0,tau);c.fillStyle='#ffcc27';c.fill();c.stroke();
-  c.fillStyle='#111';c.font='bold 9px Arial';c.textAlign='center';
-  c.fillText('HOLD',155,111);c.fillText('SWIPE',225,111);
- }
+ if(item.key){drawTouches(c,item,clamp((t-.35)/.8,0,1),false);return}
  const angle=item.id==='combo'&&f>.5?Math.PI/4:Math.atan2(item.x,-item.y);
- c.save();c.translate(item.key?225:205,62);c.rotate(angle);
+ c.save();c.translate(205,62);c.rotate(angle);
  c.lineCap='round';c.lineJoin='round';
- const path=item.back?[[-9,25],[-9,-25],[9,-25],[9,25]]:[[0,26],[0,-26]];
- const [ex,ey]=path[path.length-1],d=item.back?-1:1;
- c.beginPath();for(const [xx,yy] of path)c.lineTo(xx,yy);
- c.moveTo(ex-7,ey+7*d);c.lineTo(ex,ey);c.lineTo(ex+7,ey+7*d);
+ c.beginPath();c.moveTo(0,26);c.lineTo(0,-26);
+ c.moveTo(-7,-19);c.lineTo(0,-26);c.lineTo(7,-19);
  c.strokeStyle='#111';c.lineWidth=3;c.stroke();
  const swipe=item.id==='combo'?(f<=.5?2*f:2*f-1):(t-.35)/.8;
- const u=reduce?0:clamp(swipe,0,.9999)*(path.length-1),i=Math.floor(u),k=u-i;
- const [ax,ay]=path[i],[bx,by]=path[i+1];
- c.translate(ax+(bx-ax)*k,ay+(by-ay)*k);
+ c.translate(0,26-52*(reduce?0:clamp(swipe,0,1)));
  c.fillStyle='#ffcc27';c.beginPath();c.arc(0,0,6,0,tau);c.fill();c.lineWidth=1.6;c.stroke();
  c.restore();
 }
@@ -1001,7 +1050,8 @@ function revealCard(){
  const item=selection;
  label('serial','NO. '+String(gear.tricks.indexOf(item)+1).padStart(2,'0')+' / '+gear.tricks.length);
  label('card-title',item.name);label('card-value',item.points+' PTS');
- label('card-gesture',item.gesture.toUpperCase());
+ label('card-gesture','2 FINGERS · '+item.gesture.toUpperCase());
+ label('card-tip',item.pair?'Move both at the same time.':'Hold one finger. Swipe with the other.');
  $('card-icon').innerHTML=arrowSVG(item);
  show('skip-box',false);show('prize',true);
  $('reveal').classList.add('opened');
