@@ -344,7 +344,7 @@ function showHotTip(){
  g.hotTipUntil=0;
  label('hot-tip','Do this trick for double points');
  $('hot-tip').classList.remove('earned');
- show('hot-tip',true);
+ show('hot-tip',spinTipLearned);
 }
 function celebrateHotTip(){
  label('hot-tip','DOUBLE POINTS!');
@@ -355,8 +355,10 @@ function celebrateHotTip(){
 function learnSpinTip(){
  if(spinTipLearned)return;
  spinTipLearned=true;write(spinTipKey,true);show('spin-tip',false);
+ if(g.phase==='air'){updateTarget();showHotTip()}
 }
 function updateTarget(){
+ if(!spinTipLearned){show('hot',false);show('hot-gesture',false);return}
  const [arrow,name,hint]=SkateScoring.targets[g.scoring.target];
  const extra=gear.byId[g.scoring.target];
  const icon=$('hot-arrow');
@@ -380,6 +382,7 @@ function updateTarget(){
  }
 }
 function hitTarget(){
+ if(!spinTipLearned)return;
  updateTarget();celebrateHotTip();
  const p=position();
  effects.goldBurst(p.x,p.y);
@@ -463,7 +466,8 @@ function trick(move){
  if(overflow>0)row('Earlier ×'+overflow,result.points-result.recent.reduce((n,t)=>n+t.value,0),'earlier');
  for(const {name,value,hot,repeat} of result.recent){
   const penalty=repeat?(value?'÷'+2**repeat:'REPEAT'):'';
-  row(name,value,hot?'gold':repeat?'repeat':'',[penalty,hot?'×2':''].filter(Boolean).join(' '));
+  const showBonus=hot&&spinTipLearned;
+  row(name,value,showBonus?'gold':repeat?'repeat':'',[penalty,showBonus?'×2':''].filter(Boolean).join(' '));
  }
  if(!reduce){
   $('in-air').getAnimations().forEach(animation=>animation.cancel());
@@ -725,7 +729,7 @@ function loop(now){
   }
   if(g.phase!=='over')countUp();
   draw();
-  if(g.phase==='air'&&!$('hot-gesture').hidden){
+  if(spinTipLearned&&g.phase==='air'&&!$('hot-gesture').hidden){
    const phase=clamp(((clock-demoStart)%1.3-.18)/.85,0,1);
    hotDemo.setTransform(3,0,0,3,0,0);hotDemo.clearRect(0,0,56,32);
    drawTouches(hotDemo,gear.byId[g.scoring.target],phase,true);
