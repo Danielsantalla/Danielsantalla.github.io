@@ -92,7 +92,10 @@ const SkateMotion=(()=>{
     return {height:h+k*(top-h),duration:t+k*(total-t)};
    }
   }
-  return {height:2250,duration:9};
+  // Continue the climb beyond the old 26-boost ceiling. Keep the late-game
+  // arc's effective gravity constant rather than capping its airtime.
+  const height=2250+60*(combo-26);
+  return {height,duration:9*Math.sqrt(height/2250)};
  }
  return {resetTurn,projected,release,turn,canLand,catchDeck,deckTurn,trickProgress,yaw,poseState,setPose,animate,jump};
 })();

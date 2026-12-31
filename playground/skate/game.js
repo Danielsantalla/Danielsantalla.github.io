@@ -262,7 +262,9 @@ const {renderer,neutral,poses,surface,length,demo}=SkatePark, paint=renderer(ctx
 const challenge=SkateChallenge.parse(location.search),fair=challenge.kind!=='classic';
 const online=SkateOnline,room=online.room(challenge.day);
 const key='skate-progress-v1';
-const prog={best:0,wallet:0,lives:0,snap:0,runs:[],...read(key,{})};
+const prog={best:0,bestHeight:0,wallet:0,lives:0,snap:0,runs:[],...read(key,{})};
+const validHeight=h=>Number.isSafeInteger(h)&&h>=0&&h<=100000000;
+if(!validHeight(prog.bestHeight))prog.bestHeight=0;
 const perfectBonus=[0,15,25,35];
 // Transfer Quick Turn purchases tier for tier on the next normal save.
 const purchased=prog.perfect??prog.speed;
@@ -327,10 +329,10 @@ function start(){
  for(const id of ['intro','ready-nav','entry','game-credit','pilot-footer'])show(id,false);
  show('tricks',false);show('pause-btn',true);
  Object.assign(g,{phase:'ground',s:length/2,dir:-1,height:144,lift:1,time:0,
-  pumped:false,scoring:SkateScoring.create(challenge.seed,prog.tricks,prog.featured),facing:0,rotation:0,target:0,flip:0,twist:0,peak:0,fire:0,poseIndex:0},motion.poseState(neutral));
+  pumped:false,maxAltitude:0,recordHeight:prog.bestHeight,heightMarks:[],markCenter:null,markRetry:0,markPending:false,scoring:SkateScoring.create(challenge.seed,prog.tricks,prog.featured),facing:0,rotation:0,target:0,flip:0,twist:0,peak:0,fire:0,poseIndex:0},motion.poseState(neutral));
  if(!fair&&prog.featured){prog.featured=null;save()}
  motion.resetTurn(g);
- g.hat=prog.hat;g.session=online.begin(challenge.day);
+ g.hat=prog.hat;g.session=online.begin(challenge.day);refreshHeightMarks(g);
  clearJump();analytics('game_start',{skin:g.hat});
  if(fair)analytics('challenge_start',{skin:g.hat});
 }
@@ -474,12 +476,35 @@ function act(type,direction=1,twist=0){
   }else if(type==='spin'){g.target=motion.projected(g)+direction;g.coast=0}
  }
 }
+// One height metre is ten stage units. Remember the actual apex, including
+// on a wipeout, but keep the previous personal-best line fixed for this run.
+function rememberHeight(run){
+ if(fair||!validHeight(run.maxAltitude)||run.maxAltitude<=prog.bestHeight)return;
+ prog.bestHeight=run.maxAltitude;save();
+}
+function refreshHeightMarks(run){
+ if(fair||!online.available||run.markPending||run.time<run.markRetry)return;
+ const center=Math.max(run.recordHeight,run.maxAltitude);
+ if(run.markCenter!==null&&center<run.markCenter+35)return;
+ run.markCenter=center;run.markPending=true;run.markRetry=run.time+3;
+ online.heights(center).then(({me,marks})=>{
+  if(g!==run||run.phase==='over')return;
+  run.heightMarks=marks;
+  if(validHeight(me)&&me>run.recordHeight){
+   run.recordHeight=me;
+   if(me>prog.bestHeight){prog.bestHeight=me;save()}
+  }
+ }).catch(()=>{
+  if(g===run){run.markCenter=null;run.markRetry=run.time+15}
+ }).finally(()=>{run.markPending=false});
+}
 function position(){
  const p=surface(g.s);
  if(g.phase==='air')p.y=-4*g.height*g.air/g.duration*(1-g.air/g.duration);
  return p;
 }
 function land(){
+ rememberHeight(g);
  const fail=landingError();
  motion.setPose(g,'');
  const p=position();
@@ -497,7 +522,8 @@ function land(){
  if(g.flip)completeFlip();
  creditTurn(motion.catchDeck(g));g.pressV=41;
  const {count,points:gain}=g.scoring.finish(true);
- const bonus=!fair&&aligned&&g.rotations>0&&gain?perfectBonus[prog.perfect]:0;
+ const perfect=aligned&&g.rotations>0&&count>0;
+ const bonus=!fair&&perfect?perfectBonus[prog.perfect]:0;
  if(gain){
   // The boost controls airtime independently of the score.
   if(g.rotations){g.combo+=g.rotations;g.risk=false}
@@ -515,14 +541,19 @@ function land(){
   $('boost').querySelector('strong').textContent='+'+gain.toLocaleString('en-US');
   $('boost').querySelector('div').textContent=trickCount(count)+(g.risk?' · BOOST AT RISK':g.combo?' · BOOST '+g.combo:'');
   if(!reduce)$('score').animate([{transform:'scale(1.2)'},{transform:'scale(1)'}],{duration:240});
-  if(bonus){
-   effects.perfect(p.x);sfx.perfectLanding();haptic('medium');
-   if(reduce)$('boost').querySelector('div').prepend('PERFECT! · ');
-  }else{
-   sfx.chirp();haptic();effects.impact(p.x,0);
+  if(!perfect){sfx.chirp();haptic();effects.impact(p.x,0)}
+ }else{g.combo=0;g.risk=false;g.fire=0;clearJump()}
+ // Visual landing quality is independent of ownership or point value.
+ if(perfect){
+  effects.perfect(p.x);sfx.perfectLanding();haptic('medium');
+  if(reduce){
+   if(gain)$('boost').querySelector('div').prepend('PERFECT! · ');
+   else{
+    $('boost').querySelector('strong').textContent='PERFECT!';
+    $('boost').querySelector('div').textContent='';show('boost',true);
+   }
   }
- }else{g.combo=0;g.risk=false;g.fire=0}
- if(!gain)clearJump();
+ }
  show('tricks',false);
  heads();
  const lift=1+bonus/100;
@@ -560,6 +591,12 @@ function step(dt){
   if(g.s<=0||g.s>=length){g.s=clamp(g.s,0,length);launch()}
  }else if(g.phase==='air'){
   g.air+=dt;
+  if(!fair){
+   const progress=Math.min(1,g.air/g.duration);
+   const peak=progress>=.5?g.height:4*g.height*progress*(1-progress);
+   g.maxAltitude=Math.max(g.maxAltitude,Math.floor(peak/10));
+   refreshHeightMarks(g);
+  }
   motion.turn(g,dt);creditTurn();
   if(g.special){
    const move=g.special;
@@ -598,6 +635,7 @@ function draw(){
  const top=home?226:293+cam-67*Math.max(0,1-g.time/.32)**2;
  const night=paint.sky(reduce?0:clock,cam,home);
  stage.classList.toggle('space',night>.55);
+ if(!home&&g.phase==='air'&&!fair)paint.heightMarks(top,p,g.recordHeight,g.heightMarks,night);
  if(top<599)paint.ramp(top);
  ctx.save();ctx.translate(0,top);
  room.draw(ctx,paint,top,night);
@@ -847,7 +885,7 @@ function toast(text){
 }
 const upgrades=[
  ['snap','Landing assist','More room to land','↻',[25,75,200]],
- ['perfect','Perfect Landing',level=>'Land straight for +'+perfectBonus[level]+'% height','✦',[50,150,400]],
+ ['perfect','Perfect Landing',level=>'Perfect landings: +'+perfectBonus[level]+'% next jump','✦',[50,150,400]],
  ['lives','Extra life','Recover after a fall','♥',[300,700]]
 ];
 function shop(){
@@ -1144,7 +1182,7 @@ function submitScore(run){
  run.upload=(async()=>{
   let posted=false;
   try{
-   await online.finish(run.session,run.score,run.hat);
+   await online.finish(run.session,run.score,run.hat,fair?undefined:run.maxAltitude);
    posted=true;
    const data=await online.rank('all',challenge.day);
    if(g===run)label('result-rank',data.me?(fair?'DAILY':'GLOBAL')+' RANK #'+number(data.me.rank):'LEADERBOARD');
@@ -1290,10 +1328,11 @@ function celebrate(layer=stage){
  }
 }
 function finish(){
+ rememberHeight(g);
  g.phase='over';
  for(const id of ['hud','tricks','boost','pause-btn'])show(id,false);
  const record=g.score>best;best=Math.max(best,g.score);
- prog.runs.push({day:challenge.day,score:g.score,skin:g.hat,time:Date.now()});prog.runs=prog.runs.slice(-1000);
+ prog.runs.push({day:challenge.day,score:g.score,skin:g.hat,time:Date.now(),...(!fair?{height:g.maxAltitude}:{})});prog.runs=prog.runs.slice(-1000);
  if(fair){
   SkateChallenge.record(challenge.day,g.score);
   analytics('challenge_complete',{score:g.score,duration_seconds:Math.round(g.time)});
@@ -1305,7 +1344,9 @@ function finish(){
   prog.best=best;prog.wallet+=g.runCoins;
  }
  g.offers=gear.offers(prog.hats);shop();save();show('daily-results',fair);show('new-best',record);label('over-score',fmt(g.score));
- label('over-best','BEST '+fmt(best));label('death-explanation',g.reason);label('over-wallet-value',prog.wallet);
+ label('over-best','BEST '+fmt(best));
+ show('over-height',!fair);if(!fair)label('over-height','HEIGHT '+g.maxAltitude.toLocaleString('en-US')+' m · BEST '+prog.bestHeight.toLocaleString('en-US')+' m');
+ label('death-explanation',g.reason);label('over-wallet-value',prog.wallet);
  show('earned',g.runCoins>0);label('earned','+'+g.runCoins);
  show('share-bonus',g.runCoins>0&&loadShareQuota()?.count<SHARE_LIMIT);
  show('over',true);$('over').scrollTop=0;if(record)celebrate();
@@ -1315,7 +1356,7 @@ function finish(){
   if(online.name)submitScore(g);
   else{label('result-rank','SAVED LOCALLY · RANKS');ranking('all',true)}
  }else label('result-rank','SAVED LOCALLY · RANKS');
- analytics('game_over',{score:g.score,skin:g.hat,coins:g.runCoins,duration_seconds:Math.round(g.time),reason:g.reason,max_combo:g.peak});
+ analytics('game_over',{score:g.score,skin:g.hat,coins:g.runCoins,duration_seconds:Math.round(g.time),reason:g.reason,max_combo:g.peak,...(!fair?{max_height_m:g.maxAltitude}:{})});
 }
 $('share-score').onclick=async()=>{
  const run=g,button=$('share-score');button.disabled=true;

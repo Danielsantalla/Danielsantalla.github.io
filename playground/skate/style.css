@@ -156,3 +156,6 @@
 #stage #rank-me{border-top:1px solid #ddd}
 #rank-scope{margin:0!important}
 #rank-rows:not(:has(.rank-row)){padding:13px 0!important}
+
+#stage #over .result-meta{flex-wrap:wrap;row-gap:3px}
+#over-height{font:700 9px/1.2 Arial,sans-serif;color:#777;letter-spacing:.03em;font-variant-numeric:tabular-nums}

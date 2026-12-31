@@ -42,13 +42,20 @@ const SkateOnline=(()=>{
   pending=started;started.catch(()=>{});
   return {day,run,started};
  }
- function finish(session,score,skin){
+ function finish(session,score,skin,height){
   if(!session||!name)return Promise.reject(Error('Local score'));
   const {day,run,started}=session,player=name;
-  pending=started.then(()=>request('finish',{day,run,score,skin,name:player,scoring:'variety-v2'}));
+  pending=started.then(()=>request('finish',{day,run,score,skin,name:player,scoring:'variety-v2',...(day==null&&Number.isSafeInteger(height)&&height>=0?{height}:{})}));
   return pending;
  }
  function rank(period,day){return request('rank',{period,day})}
+ async function heights(near){
+  const data=await request('heights',{near});
+  const valid=h=>Number.isSafeInteger(h)&&h>=0&&h<=100000000;
+  const marks=Array.isArray(data.marks)?data.marks.slice(0,24).filter(m=>m&&valid(m.height)&&m.height>0&&clean(m.name))
+   .map(m=>({name:clean(m.name),height:m.height})):[];
+  return {me:valid(data.me)?data.me:0,marks};
+ }
 
  // Live positions are cosmetic only. No leaderboard IDs, raw input or saved replays.
  function room(day){
@@ -64,7 +71,7 @@ const SkateOnline=(()=>{
    if(data.leave){peers.delete(data.id);return}
    if(peers.size>=32&&!peers.has(data.id))return;
    const now=performance.now(),old=peers.get(data.id),v=data.v;
-   if(v!=null&&(!Array.isArray(v)||v.length!==26||!v.every(n=>Number.isFinite(n)&&Math.abs(n)<5000)||v[0]<0||v[0]>319||v[1]>200))return;
+   if(v!=null&&(!Array.isArray(v)||v.length!==26||!v.every((n,i)=>Number.isFinite(n)&&(i===1?n>=-1000000000&&n<=200:Math.abs(n)<5000))||v[0]<0||v[0]>319||v[1]>200))return;
    const hat=SkateGear.hats.some(h=>h.id===data.hat)?data.hat:'none';
    peers.set(data.id,{now,v,prev:old?.v&&now-old.now<400?old.v:v,name:clean(data.name)||'Player',hat});
   }
@@ -138,5 +145,5 @@ const SkateOnline=(()=>{
   window.addEventListener('pagehide',disconnect);
   return {tick,draw};
  }
- return {begin,finish,rank,room,setName,get name(){return name},get available(){return !!token&&enabled}};
+ return {begin,finish,rank,heights,room,setName,get name(){return name},get available(){return !!token&&enabled}};
 })();

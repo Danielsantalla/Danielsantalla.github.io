@@ -73,20 +73,22 @@ function renderer(c){
    c.globalAlpha=night*(.48+.28*Math.sin(t*3+i));circle(x,y,.43+i%4*.23,'white');
    if(i%17===1){line([x-2,y,x+2,y],.85,'white');line([x,y-2,x,y+2],.85,'white')}
   }
-  // Deliberately leave a stretch of empty space before the Moon. Each body
-  // has its own altitude interval, so two planets are never stacked together.
+  // Each body is fixed at a widely spaced world altitude. It enters at
+  // the top of the screen and stays opaque until it has passed the bottom.
   const bodies=[
-   [1530,1835,238,'moon'],
-   [1855,2120,76,'mars'],
-   [2140,2500,241,'jupiter'],
-   [2520,2890,82,'saturn'],
-   [2910,3200,236,'satellite']
+   [1770,238,'moon'],
+   [2670,76,'mars'],
+   [3640,241,'jupiter'],
+   [4700,82,'saturn'],
+   [5840,236,'uranus'],
+   [7050,79,'neptune'],
+   [8320,233,'satellite']
   ];
-  for(const [lo,hi,x,id] of bodies){
-   const alpha=ease(lo,lo+75)*(1-ease(hi-75,hi));
-   if(!alpha)continue;
-   c.save();c.globalAlpha=alpha;
-   c.translate(x+Math.sin(t*.45+x)*9,(cam-lo)*1.1-26);c.rotate(-.24);
+  for(const [altitude,x,id] of bodies){
+   const y=(cam-altitude)*1.02-65;
+   if(y<-65||y>633)continue;
+   c.save();c.globalAlpha=1;
+   c.translate(x+Math.sin(t*.45+x)*5,y);c.rotate(-.24);
    if(id==='moon'){
     circle(0,0,27,'#f0f0f0',2);
     for(const [x,y,r] of [[-10,-12,6],[10,3,8],[-12,11,4],[4,17,3]])
@@ -105,6 +107,14 @@ function renderer(c){
    }else if(id==='saturn'){
     circle(0,0,26,'#ffbb1b',2);line([-23,-5,23,-5],5,'#fff');line([-21,9,21,9],1.9,red);
     c.beginPath();c.ellipse(0,1,45,9,0,-.98,pi+.98);c.strokeStyle='#ffbc14';c.lineWidth=3.2;c.stroke();
+   }else if(id==='uranus'||id==='neptune'){
+    const ice=id==='uranus';
+    circle(0,0,29,ice?'#9ce5ed':'#596bea',2);
+    c.save();c.beginPath();c.arc(0,0,27,0,2*pi);c.clip();
+    line([-31,-11,31,-8],4,ice?'#d6ffff':'#91a8ff');
+    line([-31,10,31,13],5,ice?'#70cbd6':'#3b4fb1');
+    c.restore();
+    if(ice){c.save();c.rotate(.87);c.beginPath();c.ellipse(0,0,40,5,0,-.9,pi+.9);c.strokeStyle='#c9f6fb';c.lineWidth=1.7;c.stroke();c.restore()}
    }else{
     c.rotate(-.55);line([-14,-5,10,-5,20,0,10,5,-14,5],1.8,black,'white');
     circle(6,0,3,red);line([-15,-3,-24,0,-15,3],1,black,'#ffbd18');
@@ -112,13 +122,39 @@ function renderer(c){
    c.restore();
   }
   // Shooting stars are a later detail, not an instant wall of VFX.
-  const meteor=ease(2480,2720);
+  const meteor=ease(4650,5100);
   if(meteor)for(let i=0;i<2;i++){
    const x=(t*56+i*163)%423-33,y=(cam*.5+t*39+i*257)%650;
    c.globalAlpha=meteor*.75;
    line([x,y,x-27,y-22],1.2,'white');line([x-6,y,x-19,y-10],1,'#ffc91a');circle(x,y,2.4,'white');
   }
   c.restore();return night;
+ }
+ function heightMarks(top,p,personal,nearby,night){
+  const visible=h=>Number.isSafeInteger(h)&&h>0&&top-h*10>=185&&top-h*10<=536;
+  const selected=[];
+  if(visible(personal))selected.push({height:personal,name:'YOUR BEST',own:true});
+  const current=-p.y/10;
+  const seen=new Set();
+  for(const m of nearby.filter(m=>visible(m.height)&&m.height!==personal)
+      .sort((a,b)=>Math.abs(a.height-current)-Math.abs(b.height-current))){
+   if(seen.has(m.name.toLowerCase())||selected.some(s=>Math.abs(s.height-m.height)*10<39))continue;
+   selected.push(m);seen.add(m.name.toLowerCase());
+   if(selected.filter(s=>!s.own).length>=2)break;
+  }
+  const right=p.x<W/2,x=right?W-9:9,sign=right?-1:1,dark=night>.55;
+  c.save();c.textAlign=right?'right':'left';c.textBaseline='alphabetic';c.lineJoin='round';
+  for(const {height,name,own} of selected){
+   const y=top-height*10,ink=dark?'#e8e9ef':'#555',gold=dark?'#ffdb38':'#e5a900';
+   c.strokeStyle=own?gold:ink;c.lineWidth=own?2:1;
+   c.setLineDash(own?[]:[4,3]);c.beginPath();c.moveTo(x,y);c.lineTo(x+sign*(own?74:52),y);c.stroke();c.setLineDash([]);
+   if(own)circle(x,y,2.8,gold);
+   c.font=own?'900 10px Arial':'700 9px Arial';
+   const text=name+' · '+height.toLocaleString('en-US')+' m';
+   c.strokeStyle=dark?'#0b0e18':'#fff';c.lineWidth=3;c.strokeText(text,x,y-5,136);
+   c.fillStyle=own?(dark?'#ffdb38':'#111'):ink;c.fillText(text,x,y-5,136);
+  }
+  c.restore();
  }
  function ramp(top){
   c.save();c.translate(0,top);
@@ -222,7 +258,7 @@ function renderer(c){
   }
   c.restore();
  }
- return {sky,ramp,skater};
+ return {sky,ramp,skater,heightMarks};
 }
 // Torso, compression, arm angles, head, lift, hip shift/roll, then each ankle's x, lift and toe angle.
 const neutral=[.09,0,2.77,3.33,.32,-.39,.1,0,0,0, -9,0,0, 9,0,0];
