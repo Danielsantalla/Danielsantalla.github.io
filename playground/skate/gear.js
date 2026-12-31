@@ -104,11 +104,21 @@ const SkateGear=(()=>{
  }
  function trace(d,x,y){
   d.dx=x;d.dy=y;
-  // Keep the first stroke even when the return passes the starting point.
-  if((!d.peak||y*d.peak>0||Math.abs(d.peak)<26)&&Math.abs(y)>Math.abs(d.peak||0)&&Math.abs(y)>1.65*Math.abs(x))d.peak=y;
-  const peak=d.peak||0;
-  if(Math.abs(peak)>=26&&Math.abs(x)<Math.abs(peak)*.85&&(peak-y)*Math.sign(peak)>Math.max(18,Math.abs(peak)*.58))
-   return tricks[peak<0?8:9];
+  // A convincing outbound vertical stroke establishes the turn direction.
+  // The return may arc sideways: measure it from the actual turning point,
+  // rather than requiring the finger to end directly above/below its start.
+  if(d.returnTrick)return d.returnTrick;
+  const previous=d.peak||0;
+  if(Math.abs(y)>Math.abs(previous)&&(Math.abs(previous)<26
+    ? Math.abs(y)>=1.1*Math.abs(x)
+    : y*previous>0)){
+   d.peak=y;d.peakX=x;
+  }
+  const peak=d.peak||0,returnY=(peak-y)*Math.sign(peak),returnX=Math.abs(x-(d.peakX||0));
+  if(Math.abs(peak)>=26&&returnY>=Math.max(18,Math.abs(peak)*.58)&&returnY>=returnX*.62){
+   // Once the reversal has completed, keep it until release.
+   d.returnTrick=tricks[peak<0?8:9];return d.returnTrick;
+  }
   if(Math.hypot(x,y)<19)return null;
   const sector=Math.round(Math.atan2(y,x)*4/Math.PI);
   return tricks[[3,7,1,6,2,4,0,5][(sector+8)%8]];

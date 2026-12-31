@@ -197,9 +197,9 @@ tone(freq,dur,type,gain,slideTo,delay=0,ttl=350){
 noiseBurst(dur,cutoff,gain){
   this.play(c=>{if(!this.noiseBuf)return;const t=c.currentTime,src=c.createBufferSource(),f=c.createBiquadFilter(),e=c.createGain();src.buffer=this.noiseBuf;src.loop=true;f.type='lowpass';f.frequency.setValueAtTime(cutoff,t);f.frequency.exponentialRampToValueAtTime(80,t+dur);e.gain.setValueAtTime(gain,t);e.gain.exponentialRampToValueAtTime(.0001,t+dur);src.connect(f);f.connect(e);e.connect(this.master);src.onended=()=>{try{src.disconnect();f.disconnect();e.disconnect()}catch{}};src.start(t);src.stop(t+dur+.02)});
 }
-bounce(metal=false){
+bounce(metal=false,ttl=350){
   const t=performance.now();if(t-this.lastBounce<50)return;this.lastBounce=t;
-  if(!metal){this.tone(180,.06,'sine',.22);return;}
+  if(!metal){this.tone(180,.06,'sine',.22,undefined,0,ttl);return;}
   // Short struck-metal transient + inharmonic, quickly damped partials.
   this.noiseBurst(.035,3600,.16);
   this.tone(285,.075,'triangle',.19);
@@ -322,7 +322,7 @@ function updateDay(){
 }
 function start(){
  if(g.phase!=='home'||modal||!$('ranking').hidden)return;
- show('ui-toast',false);sfx.unlock();sfx.bounce();
+ show('ui-toast',false);sfx.unlock();sfx.bounce(false,1400);
  stage.classList.remove('ready');
  for(const id of ['intro','ready-nav','entry','game-credit','pilot-footer'])show(id,false);
  show('tricks',false);show('pause-btn',true);
@@ -649,7 +649,24 @@ function pause(on){
 }
 $('pause-btn').onclick=()=>pause(true);$('resume').onclick=()=>pause(false);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){pause(true);sfx.suspend()}});
+// On iOS, touching the canvas is not sufficient to unlock playback on
+// pointerdown. Launch on the native click, before hiding any home UI.
 $('start').onclick=start;
+canvas.addEventListener('click',()=>{if(g.phase==='home')start()});
+for(const type of ['pointerdown','pointerup','touchend','keydown','click']){
+ document.addEventListener(type,e=>{
+  if(!e.isTrusted||paused||document.hidden)return;
+  if(g.phase==='home'){
+   if(type==='pointerup'||type==='touchend')return;
+   // The genuine launch event itself unlocks the audio.
+   if((e.target===canvas||e.target===$('start'))&&(type==='click'||type==='pointerdown'))return;
+  }
+  if(type==='pointerdown'&&e.pointerType!=='mouse')return;
+  if(type==='pointerup'&&e.pointerType==='mouse')return;
+  // Retry on the next actual interaction if WebKit interrupted playback.
+  sfx.unlock();
+ },{capture:true,passive:true});
+}
 // A single pointer always steers. With two touches, either hand can
 // anchor the gesture. All distances start where the second touch joined.
 const fingers=new Map();
@@ -669,7 +686,7 @@ function rebaseControls(tap=false,keepHold=false){
  stroke=null;pair=null;drag=null;
  for(const p of fingers.values()){
   if(!keepHold||p.travelPeak>7||p.holdAt==null)p.holdAt=performance.now();
-  p.x=p.clientX;p.y=p.clientY;p.scale=scale;p.peak=0;p.dx=p.dy=0;p.item=null;p.travelPeak=0;
+  p.x=p.clientX;p.y=p.clientY;p.scale=scale;p.peak=0;p.dx=p.dy=0;p.item=null;p.travelPeak=0;p.peakX=0;p.returnTrick=null;p.trail=[[0,0]];
   p.localX=(p.x-rect.left)*scale;p.localY=(p.y-rect.top)*scale;
  }
  if(fingers.size===1){
@@ -704,17 +721,26 @@ function drawGesture(){
   ctx.strokeStyle='#ffcf27';ctx.lineWidth=3.5;ctx.stroke();
  }
  function trail(p){
-  ctx.beginPath();ctx.moveTo(p.localX,p.localY);
-  if(!twoMoving&&p.peak)ctx.lineTo(p.localX,p.localY+p.peak);
-  ctx.lineTo(p.localX+p.dx,p.localY+p.dy);ctx.lineWidth=3;ctx.strokeStyle='#ffcf27';ctx.stroke();
+  if(p.travelPeak<=7)return;
+  // Keep the real samples, softly rounding joins without inventing a path
+  // from the gesture's start, highest point and final destination.
+  const pts=p.trail;
+  ctx.save();ctx.translate(p.localX,p.localY);
+  ctx.beginPath();ctx.moveTo(0,0);
+  for(let i=1;i<pts.length-1;i++){
+   const [x,y]=pts[i],[nx,ny]=pts[i+1];
+   ctx.quadraticCurveTo(x,y,(x+nx)/2,(y+ny)/2);
+  }
+  ctx.lineTo(p.dx,p.dy);
+  ctx.lineJoin='round';ctx.lineWidth=3;ctx.strokeStyle='#ffcf27';ctx.stroke();ctx.restore();
  }
  if(holding)ring(anchor);
- if(second&&(pair||bothMoving())){trail(first);trail(second)}else if(stroke)trail(stroke);
+ if(second){trail(first);trail(second)}
  const item=pair||(!bothMoving()&&stroke?.item);
  if(item&&canDo(item.id)){
   ctx.font='900 11px Arial';ctx.textAlign='center';ctx.fillStyle='#111';
-  const x=pair?(first.localX+second.localX)/2:stroke.localX;
-  const y=pair?Math.min(first.localY+first.dy,second.localY+second.dy):stroke.localY;
+  const x=pair?(first.localX+first.dx+second.localX+second.dx)/2:stroke.localX+stroke.dx;
+  const y=pair?Math.min(first.localY+first.dy,second.localY+second.dy):stroke.localY+stroke.dy;
   const tx=clamp(x,49,270),ty=y>90?y-(pair?48:46):y+68;
   ctx.fillRect(tx-44,ty-12,88,18);ctx.fillStyle='#ffcf27';ctx.fillText(item.name.toUpperCase(),tx,ty+1);
  }
@@ -722,7 +748,7 @@ function drawGesture(){
 }
 canvas.onpointerdown=e=>{
  if(paused||e.button!==0)return;
- if(g.phase==='home'){if(e.isPrimary)start();return}
+ if(g.phase==='home'){if(e.isPrimary&&e.pointerType==='mouse')start();return}
  if(!['ground','air'].includes(g.phase))return;
  const touch=e.pointerType==='touch';
  if(fingers.size){
@@ -744,8 +770,21 @@ canvas.onpointermove=e=>{
  p.dx=x;p.dy=y;p.travelPeak=Math.max(p.travelPeak,Math.hypot(x,y));
  if(fingers.size===2){
   if(g.phase!=='air')return;
-  p.item=gear.trace(p,x,y);
-  if(!stroke&&p.item)stroke=p;
+  // Coalesced pointer events preserve curves even when the browser batches
+  // input into a single frame. Use the same real samples for recognition.
+  const samples=e.type==='pointermove'&&e.getCoalescedEvents?e.getCoalescedEvents():[];
+  for(const sample of [...samples,e]){
+   const sx=(sample.clientX-p.x)*p.scale,sy=(sample.clientY-p.y)*p.scale;
+   if(!Number.isFinite(sx)||!Number.isFinite(sy))continue;
+   const last=p.trail[p.trail.length-1];
+   if(Math.hypot(sx-last[0],sy-last[1])>=.8){
+    if(p.trail.length>=192)p.trail=p.trail.filter((_,i)=>i%2===0);
+    p.trail.push([sx,sy]);
+   }
+   p.travelPeak=Math.max(p.travelPeak,Math.hypot(sx,sy));
+   p.item=gear.trace(p,sx,sy);
+   if(!stroke&&p.item)stroke=p;
+  }
   const [a,b]=fingers.values();
   pair=gear.tracePair(a,b);
   return;
