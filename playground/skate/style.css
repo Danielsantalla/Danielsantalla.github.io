@@ -175,3 +175,11 @@
 #stage #boost.height-level>div{color:#666}
 #stage.space #boost.height-level>div{color:#d3d4db;text-shadow:0 1px 3px #0b0e18}
 #stage.space #boost.height-down>div{color:#ffabb0;text-shadow:0 1px 3px #0b0e18}
+
+/* A transient, non-blocking tutorial, anchored to the recommended trick. */
+#hot-tip{position:relative;margin-top:7px;padding:4px 9px;background:#fff8d9;border:1px solid #111;border-radius:5px;color:#111;font:700 10px/1.15 Arial,sans-serif;text-align:center;white-space:nowrap}
+#hot-tip:before{content:"";position:absolute;top:-4px;left:calc(50% - 3px);width:6px;height:6px;background:#fff8d9;border-top:1px solid #111;border-left:1px solid #111;transform:rotate(45deg)}
+#hot-tip.earned,#hot-tip.earned:before{background:#ffcc23}
+#hot-tip.earned{font-weight:900}
+#stage.space #hot-tip{border-color:#fff}
+#stage.space #hot-tip:before{border-color:#fff}

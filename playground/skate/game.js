@@ -337,7 +337,23 @@ function start(){
  if(fair)analytics('challenge_start',{skin:g.hat});
 }
 const hotDemo=$('hot-gesture').getContext('2d');
+const hotTipKey='skate-hot-tip-v1';
+let hotTipLearned=read(hotTipKey,false)===true;
 let demoStart=0;
+function showHotTip(){
+ g.hotTipUntil=0;
+ label('hot-tip','Do this trick for double points');
+ $('hot-tip').classList.remove('earned');
+ show('hot-tip',!hotTipLearned);
+}
+function learnHotTip(){
+ if(hotTipLearned)return;
+ hotTipLearned=true;write(hotTipKey,true);
+ label('hot-tip','DOUBLE POINTS!');
+ $('hot-tip').classList.add('earned');
+ show('hot-tip',true);
+ g.hotTipUntil=g.time+1;
+}
 function updateTarget(){
  const [arrow,name,hint]=SkateScoring.targets[g.scoring.target];
  const extra=gear.byId[g.scoring.target];
@@ -362,7 +378,7 @@ function updateTarget(){
  }
 }
 function hitTarget(){
- updateTarget();
+ updateTarget();learnHotTip();
  const p=position();
  effects.goldBurst(p.x,p.y);
  if(reduce)return;
@@ -383,7 +399,7 @@ function launch(){
  Object.assign(g,{phase:'air',air:0,duration:motion.jump(g.baseHeight).duration*Math.sqrt(g.lift)+(g.pumped?.05:0),lift:1,
   flip:0,nextFlip:0,twist:0,special:null,rotations:0,pumped:false});
  motion.resetTurn(g);
- clearJump();show('tricks',true);updateTarget();
+ clearJump();show('tricks',true);updateTarget();showHotTip();
  if(g.previousJumpPoints>0||g.baseHeight>motion.baseHeight)updateAirPoints(0);
  g.pressV-=5;
  const queued=g.buffer;g.buffer=null;
@@ -418,7 +434,7 @@ function updateAirPoints(points){
  show('in-air',true);
 }
 function clearJump(){
- show('boost',false);
+ show('boost',false);show('hot-tip',false);
  $('boost').classList.remove('height-down','height-level');
  label('list','');label('jump-points','');label('height-preview','');show('in-air',false);
  label('combo','0 TRICKS');
@@ -610,6 +626,7 @@ function landingError(){
 }
 function step(dt){
  g.time+=dt;
+ if(g.hotTipUntil&&g.time>=g.hotTipUntil){g.hotTipUntil=0;show('hot-tip',false)}
  motion.animate(g,dt,neutral,poses);
  g.fire=Math.max(0,g.fire-dt);
  if(g.phase==='ground'){
@@ -856,13 +873,15 @@ canvas.onpointermove=e=>{
  }
  const distance=Math.hypot(x,y);
  if(!drag.mode&&distance>7){
-  // Sample more than the first few pixels of a flick before locking an axis.
-  // Slow steering and a short swipe released early still use the original dead zone.
-  if(distance<16&&e.type!=='pointerup'&&e.timeStamp-drag.lastTime<55)return;
-  const slope=Math.abs(y/x);
-  if(slope>=.5&&slope<=2){
+  // A diagonal can be shallow or steep, and is screen-relative on either wall.
+  // Give ambiguous curved starts a few more pixels before locking a gesture;
+  // clear horizontal/vertical steering and short released flicks stay responsive.
+  const angle=Math.atan2(Math.abs(y),Math.abs(x))*180/Math.PI;
+  const ambiguous=angle>10&&angle<80;
+  if(e.type!=='pointerup'&&distance<(ambiguous?22:16)&&e.timeStamp-drag.lastTime<(ambiguous?75:55))return;
+  if(angle>=18&&angle<=72){
    drag.mode='twist';act('flip',Math.sign(y),Math.sign(x));
-  }else if(slope>2){
+  }else if(angle>72){
    drag.mode='flip';act('flip',Math.sign(y));
   }else drag.mode='spin';
  }
