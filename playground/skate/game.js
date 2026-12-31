@@ -747,8 +747,7 @@ window.addEventListener('keydown',e=>{
  if(e.repeat||$('about-game').open)return;
  if(modal){if(e.key==='Escape')closePanel();return}
  if(e.key==='Escape'){
-  if(!$('ranking').hidden){show('ranking',false)}
-  else pause(!paused);
+  pause(!paused);
   return;
  }
  if(g.phase==='home'&&e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();start();return}
@@ -813,6 +812,10 @@ function openPanel(id,focus){
 }
 function closePanel(){
  if(!modal)return;
+ if(modal==='ranking'){
+  if($('rank-close').hidden&&$('rank-continue').disabled)return;
+  rankEpoch++;
+ }
  if(modal==='reveal'&&$('prize').hidden){revealCard();return}
  show(modal,false);modal=null;
  for(const child of stage.children)child.inert=false;
@@ -1012,33 +1015,33 @@ $('claim').onclick=closePanel;
 
 let rankEpoch=0;
 const number=n=>Number(n).toLocaleString('en-US');
-function editName(){
- const result=g.phase==='over';
- label('pilot-heading',result?'Join the leaderboard':'Player name');
- label('pilot-done',result?'SAVE & SUBMIT SCORE':'SAVE NAME');
+$('pilot-edit').onclick=()=>{
  $('pilot-name').value=online.name;
  openPanel('pilot-form','pilot-name');
-}
-$('pilot-edit').onclick=editName;
+};
 $('pilot-cancel').onclick=closePanel;
 $('pilot-form').onsubmit=e=>{
  e.preventDefault();
  if(!online.setName($('pilot-name').value)){$('pilot-name').value='';$('pilot-name').focus();return}
- label('player',online.name);closePanel();
- if(g.phase==='over')submitScore(g);
- else toast('Name saved');
+ label('player',online.name);closePanel();toast('Name saved');
 };
 function submitScore(run){
+ if(run.upload)return run.upload;
  label('result-rank','SAVING SCORE…');
- run.upload=online.finish(run.session,run.score,run.hat).then(()=>true,()=>false);
- run.upload.then(async ok=>{
-  if(g!==run)return;
-  if(!ok){label('result-rank','SAVED LOCALLY · RANKS');return}
+ run.upload=(async()=>{
+  let posted=false;
   try{
-   const {me}=await online.rank('all',challenge.day);
-   if(g===run)label('result-rank',me?(fair?'DAILY':'GLOBAL')+' RANK #'+number(me.rank):'LEADERBOARD');
-  }catch{if(g===run)label('result-rank','LEADERBOARD')}
- });
+   await online.finish(run.session,run.score,run.hat);
+   posted=true;
+   const data=await online.rank('all',challenge.day);
+   if(g===run)label('result-rank',data.me?(fair?'DAILY':'GLOBAL')+' RANK #'+number(data.me.rank):'LEADERBOARD');
+   return data;
+  }catch{
+   if(g===run)label('result-rank',posted?'LEADERBOARD':'SAVED LOCALLY · RANKS');
+   return null;
+  }
+ })();
+ return run.upload;
 }
 function rankRow(result){
  const row=document.createElement('div');row.className='rank-row'+(result.you?' is-you':'');
@@ -1049,37 +1052,94 @@ function rankRow(result){
  row.append(pos,hatCanvas(result.skin||'none'),name,score);
  return row;
 }
-async function ranking(period='all'){
+function showRanks({top,me}){
+ const root=$('rank-rows');
+ root.replaceChildren(...top.map(rankRow));
+ if(!top.length)label('rank-rows','No scores yet. Be the first!');
+ const pinned=me&&me.rank>100;
+ show('rank-me',!!pinned);
+ $('rank-me').replaceChildren();
+ if(pinned)$('rank-me').append(rankRow(me));
+ // Fit whole rows above the name field, as in Dropball.
+ root.style.maxHeight='';
+ const height=root.querySelector('.rank-row')?.offsetHeight;
+ if(height&&root.clientHeight>=height)root.style.maxHeight=Math.floor(root.clientHeight/height)*height+'px';
+}
+function localRanks(period){
+ label('rank-scope','OFFLINE · ON THIS DEVICE');show('rank-scope',true);
+ const start=new Date();start.setUTCHours(0,0,0,0);
+ if(period==='week')start.setUTCDate(start.getUTCDate()-(start.getUTCDay()+6)%7);
+ const rows=prog.runs.filter(r=>r.day===challenge.day&&(fair||period==='all'||r.time>=+start))
+  .sort((a,b)=>b.score-a.score).slice(0,100);
+ showRanks({top:rows.map((r,i)=>({...r,rank:i+1,name:new Date(r.time).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}))});
+ if(!rows.length)label('rank-rows','No saved runs for this period.');
+}
+async function ranking(period='all',first=false){
  if(modal!=='ranking'){
-  if(!openPanel('ranking','rank-close'))return;
+  show('rank-record',first);show('rank-name-form',first);show('rank-continue',false);
+  show('rank-close',!first);show('rank-scope',!first||fair);
+  if(first){
+   label('rank-record-score',($('new-best').hidden?'YOUR SCORE':'NEW PERSONAL BEST')+' · '+fmt(g.score));
+   show('rank-record-status',true);
+   label('rank-record-status','Choose a public nickname to post your score.');
+   $('rank-name-input').value='';$('rank-name-input').setCustomValidity('');
+   $('rank-continue').disabled=true;
+  }
+  if(!openPanel('ranking',first?'rank-rows':'rank-close'))return;
   analytics('leaderboard_open',{phase:g.phase});
  }
- const ticket=++rankEpoch,root=$('rank-rows'),scope=fair?challenge.day:'GLOBAL';
+ const ticket=++rankEpoch,root=$('rank-rows');
  for(const tab of document.querySelectorAll('[data-period]')){
+  tab.disabled=first;
   tab.setAttribute('aria-pressed',String(tab.dataset.period===period));
   tab.onclick=()=>ranking(tab.dataset.period);
  }
  label('rank-title',fair?'DAILY RANKS':'LEADERBOARD');
- label('rank-scope',scope);show('rank-me',false);root.scrollTop=0;
+ label('rank-scope',fair?challenge.day:'GLOBAL');show('rank-me',false);root.scrollTop=0;
  label('rank-rows','Loading scores…');
  try{
   if(g.phase==='over')await g.upload;
-  const {top,me}=await online.rank(period,challenge.day);
-  if(ticket!==rankEpoch||modal!=='ranking')return;
-  root.replaceChildren(...top.map(rankRow));
-  if(!top.length)label('rank-rows','No scores yet. Be the first!');
-  if(me&&me.rank>100){$('rank-me').replaceChildren(rankRow(me));show('rank-me',true)}
+  const data=await online.rank(period,challenge.day);
+  if(ticket===rankEpoch)showRanks(data);
  }catch{
-  if(ticket!==rankEpoch||modal!=='ranking')return;
-  label('rank-scope','OFFLINE · ON THIS DEVICE');
-  const start=new Date();start.setUTCHours(0,0,0,0);
-  if(period==='week')start.setUTCDate(start.getUTCDate()-(start.getUTCDay()+6)%7);
-  const rows=prog.runs.filter(r=>r.day===challenge.day&&(fair||period==='all'||r.time>=+start))
-   .sort((a,b)=>b.score-a.score).slice(0,100);
-  root.replaceChildren(...rows.map((r,i)=>rankRow({...r,rank:i+1,name:new Date(r.time).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})})));
-  if(!rows.length)label('rank-rows','No saved runs for this period.');
+  if(ticket!==rankEpoch)return;
+  if(first){
+   show('rank-close',true);
+   label('rank-record-status','Score saved on this device. Choose a nickname for future runs.');
+  }
+  localRanks(period);
  }
 }
+$('rank-name-input').oninput=e=>e.target.setCustomValidity('');
+$('rank-name-form').onsubmit=async e=>{
+ e.preventDefault();
+ if(modal!=='ranking'||$('rank-name-form').hidden||online.name)return;
+ const input=$('rank-name-input');
+ if(!online.setName(input.value)){
+  input.setCustomValidity('Choose a name first.');input.reportValidity();return;
+ }
+ const ticket=++rankEpoch;
+ input.blur();label('player',online.name);
+ show('rank-name-form',false);show('rank-continue',true);
+ label('rank-record-status','Finding your new position…');
+ const data=await submitScore(g);
+ if(ticket!==rankEpoch)return;
+ show('rank-record-status',!data?.me);
+ if(!data?.me)label('rank-record-status','Score saved on this device.');
+ if(data){
+  show('rank-scope',fair);label('rank-scope',fair?challenge.day:'GLOBAL');
+  showRanks(data);
+ }else localRanks('all');
+ const row=$('ranking').querySelector('.rank-row.is-you');
+ if(row){
+  const root=$('rank-rows');
+  if(row.parentElement===root)root.scrollTop=Math.max(0,data.me.rank-3)*row.offsetHeight;
+  if(!reduce)row.animate?.([{opacity:.2,transform:'translateY(18px)'},{opacity:1,transform:'translateY(0)'}],{duration:350,easing:'ease-out'});
+  sfx.rankLand();
+ }
+ $('rank-continue').disabled=false;
+ $('rank-continue').focus({preventScroll:true});
+};
 function pulse(el,cls){
  if(reduce)return;
  el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls);
@@ -1140,7 +1200,7 @@ function finish(){
  label('result-rank','LEADERBOARD');
  if(g.session&&navigator.onLine){
   if(online.name)submitScore(g);
-  else{label('result-rank','SAVED LOCALLY · RANKS');editName()}
+  else{label('result-rank','SAVED LOCALLY · RANKS');ranking('all',true)}
  }else label('result-rank','SAVED LOCALLY · RANKS');
  analytics('game_over',{score:g.score,skin:g.hat,coins:g.runCoins,duration_seconds:Math.round(g.time),reason:g.reason,max_combo:g.peak});
 }
@@ -1163,7 +1223,7 @@ $('share-score').onclick=async()=>{
  finally{button.disabled=false}
 };
 for(const id of ['ready-ranking','result-rank'])$(id).onclick=()=>ranking();
-$('rank-close').onclick=closePanel;
+$('rank-close').onclick=$('rank-continue').onclick=closePanel;
 $('retry').onclick=()=>{analytics('play_again',{previous_score:g.score});menu()};
 $('go-home').onclick=e=>{e.preventDefault();menu()};
 if(location.hostname.endsWith('githack.com')){
