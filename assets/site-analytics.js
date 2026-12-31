@@ -65,8 +65,8 @@
 
   // Only game metadata and counters. Never forward an arbitrary object or player input.
   const label = /^[a-z][a-z0-9_-]{0,47}$/;
-  const labels = ['game', 'skin', 'phase', 'upgrade', 'mode'];
-  const counters = ['score', 'coins', 'duration_seconds', 'previous_score', 'level', 'course_day', 'target_score'];
+  const labels = ['game', 'skin', 'phase', 'upgrade', 'mode', 'trick'];
+  const counters = ['score', 'coins', 'duration_seconds', 'previous_score', 'level', 'course_day', 'target_score', 'max_combo'];
   function capture(name, data = {}) {
     if (!permitted() || typeof name !== 'string' || !label.test(name) || !data) return;
     const props = {};

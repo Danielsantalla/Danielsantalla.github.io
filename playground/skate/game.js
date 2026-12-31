@@ -255,6 +255,7 @@ function claimShareBonus(run,progress,quota,now=Date.now()){
 
 const {renderer,neutral,poses,surface,length,demo}=SkatePark, paint=renderer(ctx),tau=2*Math.PI;
 const challenge=SkateChallenge.parse(location.search),fair=challenge.kind!=='classic';
+const online=SkateOnline,room=online.room(challenge.day);
 const key='skate-progress-v1';
 const prog={best:0,wallet:0,lives:0,snap:0,speed:0,runs:[],...read(key,{})};
 const gear=SkateGear;
@@ -270,7 +271,7 @@ const label=(id,text)=>$(id).textContent=text;
 const analytics=(event,props={})=>{
  if(location.hostname!=='danielsantalla.com')return;
  if(fair){props.course_day=Date.parse(challenge.day)/86400000;props.target_score=challenge.target}
- window.SiteAnalytics?.capture(event,{game:'skate',mode:challenge.kind,...props});
+ try{window.SiteAnalytics?.capture(event,{game:'skate',mode:challenge.kind,...props})}catch{}
 };
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let best=fair?SkateChallenge.read()[challenge.day]||0:prog.best;
@@ -296,7 +297,8 @@ function menu(){
  g={phase:'home',score:0,displayScore:0,combo:0,lives:fair?1:1+prog.lives,runCoins:0};
  stage.classList.add('ready');stage.classList.toggle('daily',fair);
  for(const id of ['over','pause','pause-btn','tricks','boost','coach','ranking'])show(id,false);
- for(const id of ['intro','hud','ready-nav','entry','game-credit'])show(id,true);
+ for(const id of ['intro','hud','ready-nav','entry','game-credit','pilot-footer'])show(id,true);
+ label('player',online.name||'Set player name');
  show('daily',!fair);document.querySelector('#entry .classic').hidden=!fair;
  show('daily-caption',fair);
  if(fair)label('rules','GOLD TRICKS ×2  ·  '+(challenge.target!==null?'BEAT '+challenge.target:'ONE LIFE'));
@@ -312,13 +314,15 @@ function start(){
  if(g.phase!=='home'||modal||!$('ranking').hidden)return;
  show('ui-toast',false);sfx.unlock();sfx.bounce();
  stage.classList.remove('ready');
- for(const id of ['intro','ready-nav','entry','game-credit'])show(id,false);
+ for(const id of ['intro','ready-nav','entry','game-credit','pilot-footer'])show(id,false);
  show('tricks',true);show('pause-btn',true);
  Object.assign(g,{phase:'ground',s:length/2,dir:-1,height:144,time:0,jumps:0,
   pumped:false,scoring:SkateScoring.create(challenge.seed,prog.tricks,prog.featured),facing:0,rotation:0,target:0,flip:0,twist:0,peak:0,fire:0,poseIndex:0},motion.poseState(neutral));
  if(!fair&&prog.featured){prog.featured=null;save()}
  motion.resetTurn(g);
- clearJump();coach();analytics('game_start',{skin:'stickman'});
+ g.hat=prog.hat;g.session=online.begin(challenge.day);
+ clearJump();coach();analytics('game_start',{skin:g.hat});
+ if(fair)analytics('challenge_start',{skin:g.hat});
 }
 function coach(){
  const [arrow,name,hint]=SkateScoring.targets[g.scoring.target];
@@ -554,7 +558,7 @@ function step(dt){
  effects.tick(dt,position(),g);
 }
 function draw(){
- if(g.phase==='over')return;
+ if(g.phase==='over'){room.tick(performance.now(),null);return}
  const home=g.phase==='home',crash=g.phase==='crash';
  let p=home?demo(reduce?.4:clock+.34):position();
  if(crash){
@@ -564,13 +568,14 @@ function draw(){
  }
  const rise=Math.max(0,-p.y-6);
  const cam=home?0:rise<50?rise*rise/100:rise-25;
- const top=home?239:293+cam-54*Math.max(0,1-g.time/.32)**2;
+ const top=home?226:293+cam-67*Math.max(0,1-g.time/.32)**2;
  const night=paint.sky(reduce?0:clock,cam,home);
  stage.classList.toggle('space',night>.55);
  if(top<599)paint.ramp(top);
  ctx.save();ctx.translate(0,top);
+ room.draw(ctx,paint,top,night);
  effects.draw(night);
- if(home)paint.skater({...p,hat:prog.hat});
+ if(home){room.tick(performance.now(),null);paint.skater({...p,hat:prog.hat})}
  else{
   const air=g.phase==='air',remaining=g.duration-g.air;
   const brace=air?Math.max(0,1-remaining/.135)*.32:0;
@@ -578,21 +583,23 @@ function draw(){
   const angle=motion.deckTurn(g);
   const flip=motion.trickProgress(g);
   const stunt=g.special?gear.frame(g.special.id,g.special.age/g.special.duration,g.joints):null;
-  paint.skater({...p,night,hat:prog.hat,joints:stunt?.joints||g.joints,tuck:g.pose?0:tuck+g.press,
+  const rider={...p,night,hat:prog.hat,joints:stunt?.joints||g.joints,tuck:g.pose?0:tuck+g.press,
    twist:stunt?.twist??g.twist*tau*flip,drop:stunt?.drop,deckAngle:stunt?.deckAngle,
    lean:g.pose?0:Math.max(-.2,Math.min(.2,g.omega*.045))+Math.sin(clock*8)*.03,
    spin:(stunt?.spin||0)+tau*(angle+(crash?1.15*(1-Math.exp(-3.2*g.fall)):0)),fall:crash?Math.sin(g.fall*Math.PI):0,
-   yaw:motion.yaw(g)+(stunt?.yaw||0),flip:stunt?stunt.flip:g.twist?tau*g.flip*(flip-.11*Math.sin(tau*flip)):0});
+   yaw:motion.yaw(g)+(stunt?.yaw||0),flip:stunt?stunt.flip:g.twist?tau*g.flip*(flip-.11*Math.sin(tau*flip)):0};
+  paint.skater(rider);room.tick(performance.now(),crash?null:rider);
   if(air&&landingError()&&remaining<.24){
    ctx.strokeStyle='#ed1429';ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x,0,10+Math.sin(clock*30)*3,0,tau);ctx.stroke();
   }
  }
  ctx.restore();
  if(fingers.size===2&&g.phase==='air'&&!paused)drawGesture();
- else if(!holdMarker.hidden)holdMarker.hidden=true;
+ else ringStart=null;
 }
 function loop(now){
  const dt=Math.min(.1,(now-last)/1000);last=now;
+ if(paused&&!document.hidden)room.tick(now,null);
  if(!paused&&!document.hidden){
   clock+=dt;sfx.pump();
   if(!['home','over'].includes(g.phase)){
@@ -615,10 +622,10 @@ $('start').onclick=start;
 // A single pointer always steers. With two touches, either hand can
 // anchor the gesture. All distances start where the second touch joined.
 const fingers=new Map();
-const holdMarker=$('hold-marker');
+let ringStart=null;
 let stroke=null;
 function resetControls(){
- holdMarker.hidden=true;
+ ringStart=null;
  fingers.clear();drag=null;stroke=null;
 }
 function releaseDrag(){
@@ -628,7 +635,7 @@ function releaseDrag(){
  resetControls();
 }
 function rebaseControls(tap=false){
- holdMarker.hidden=true;
+ ringStart=null;
  const rect=canvas.getBoundingClientRect(),scale=319/rect.width;
  stroke=null;drag=null;
  for(const p of fingers.values()){
@@ -649,13 +656,15 @@ function drawGesture(){
  const hold=swiping===first?second:first;
  const hx=hold.localX+(hold.clientX-hold.x)*hold.scale;
  const hy=hold.localY+(hold.clientY-hold.y)*hold.scale;
- // Float clear of the thumb. Keep the pointer aimed at the contact near the edges.
- const left=clamp(hx-26,5,262),below=hy<94;
- const top=clamp(hy+(below?62:-85),5,539);
- holdMarker.style.transform='translate('+left+'px,'+top+'px)';
- holdMarker.style.setProperty('--tip',clamp(hx-left-2,9,39)+'px');
- holdMarker.classList.toggle('below',below);
- if(holdMarker.hidden)holdMarker.hidden=false;
+ // Visual confirmation only. Swipes are accepted from the first frame.
+ if(ringStart===null)ringStart=clock;
+ const fill=reduce?1:Math.min(1,(clock-ringStart)/.17);
+ const radius=clamp(52*319/(canvas.width/devicePixelRatio),42,58);
+ ctx.save();ctx.lineCap='round';
+ ctx.beginPath();ctx.arc(hx,hy,radius,0,tau);
+ ctx.strokeStyle='#111';ctx.lineWidth=6;ctx.stroke();
+ ctx.beginPath();ctx.arc(hx,hy,radius,-tau/4,tau*(fill-.25));
+ ctx.strokeStyle='#ffcf27';ctx.lineWidth=3.5;ctx.stroke();ctx.restore();
  if(stroke){
   ctx.save();ctx.lineCap='round';ctx.strokeStyle='#ffcf27';
   const d=stroke,x=d.localX,y=d.localY;
@@ -833,7 +842,7 @@ function refreshShop(){
    if(modal||g.phase!=='over'||!g.offers.includes(h)||prog.hats.includes(h.id)||prog.wallet<h.cost)return;
    if(!commitGear({...prog,wallet:prog.wallet-h.cost,hats:[...prog.hats,h.id],hat:h.id}))return;
    if(!reduce)coinImpact(list.querySelector('[data-hat="'+h.id+'"]'));
-   analytics('skin_purchase',{item:h.id,coins:h.cost});sfx.purchase();haptic();toast(h.name+' equipped');
+   analytics('skin_purchase',{skin:h.id,coins:h.cost});sfx.purchase();haptic();toast(h.name+' equipped');
   };
   card.append(hatCanvas(h.id),name,b);list.append(card);
  }
@@ -859,7 +868,7 @@ function showHats(){
    b.append(hatCanvas(h.id),name);b.setAttribute('aria-pressed',String(h.id===prog.hat));
    b.onclick=()=>{
     if(h.id!==prog.hat&&!commitGear({...prog,hat:h.id}))return;
-    sfx.tick();closePanel();toast(h.name+' equipped');
+    analytics('skin_equip',{skin:h.id});sfx.tick();closePanel();toast(h.name+' equipped');
    };
   }else b.innerHTML='<b>?</b>';
   grid.append(b);
@@ -885,6 +894,7 @@ function moveIcon(item){
 }
 function showList(){
  if(!openPanel('trick-list','list-close'))return;
+ analytics('trick_list_open',{phase:g.phase});
  label('list-count',prog.tricks.length+' / '+gear.tricks.length);
  const buttons=new Map();
  for(const [id,items] of [['basics',basics],['unlocks',gear.tricks]]){
@@ -980,7 +990,7 @@ $('buy-box').onclick=()=>{
   sfx.thud();sfx.tone(120,.64,'triangle',.16,1040);
   prizeTimer=setTimeout(revealCard,710);
  }
- analytics('trick_purchase',{item:item.id,coins:gear.boxPrice});
+ analytics('trick_purchase',{trick:item.id,coins:gear.boxPrice});
 };
 function revealCard(){
  clearTimeout(prizeTimer);
@@ -1000,23 +1010,75 @@ function revealCard(){
 $('skip-box').onclick=revealCard;
 $('claim').onclick=closePanel;
 
-function ranking(period='all'){
- const start=new Date();start.setHours(0,0,0,0);
- if(period==='week')start.setDate(start.getDate()-(start.getDay()+6)%7);
- const runs=prog.runs.filter(r=>r.day===challenge.day&&(fair||period==='all'||r.time>=+start))
-  .sort((a,b)=>b.score-a.score).slice(0,100);
+let rankEpoch=0;
+const number=n=>Number(n).toLocaleString('en-US');
+function editName(){
+ const result=g.phase==='over';
+ label('pilot-heading',result?'Join the leaderboard':'Player name');
+ label('pilot-done',result?'SAVE & SUBMIT SCORE':'SAVE NAME');
+ $('pilot-name').value=online.name;
+ openPanel('pilot-form','pilot-name');
+}
+$('pilot-edit').onclick=editName;
+$('pilot-cancel').onclick=closePanel;
+$('pilot-form').onsubmit=e=>{
+ e.preventDefault();
+ if(!online.setName($('pilot-name').value)){$('pilot-name').value='';$('pilot-name').focus();return}
+ label('player',online.name);closePanel();
+ if(g.phase==='over')submitScore(g);
+ else toast('Name saved');
+};
+function submitScore(run){
+ label('result-rank','SAVING SCORE…');
+ run.upload=online.finish(run.session,run.score,run.hat).then(()=>true,()=>false);
+ run.upload.then(async ok=>{
+  if(g!==run)return;
+  if(!ok){label('result-rank','SAVED LOCALLY · RANKS');return}
+  try{
+   const {me}=await online.rank('all',challenge.day);
+   if(g===run)label('result-rank',me?(fair?'DAILY':'GLOBAL')+' RANK #'+number(me.rank):'LEADERBOARD');
+  }catch{if(g===run)label('result-rank','LEADERBOARD')}
+ });
+}
+function rankRow(result){
+ const row=document.createElement('div');row.className='rank-row'+(result.you?' is-you':'');
+ const pos=document.createElement('span'),name=document.createElement('span'),score=document.createElement('strong');
+ pos.className='rank-pos';pos.textContent='#'+number(result.rank);
+ name.className='rank-name';name.textContent=result.name+(result.you?' · YOU':'');
+ score.className='rank-score';score.textContent=number(result.score);
+ row.append(pos,hatCanvas(result.skin||'none'),name,score);
+ return row;
+}
+async function ranking(period='all'){
+ if(modal!=='ranking'){
+  if(!openPanel('ranking','rank-close'))return;
+  analytics('leaderboard_open',{phase:g.phase});
+ }
+ const ticket=++rankEpoch,root=$('rank-rows'),scope=fair?challenge.day:'GLOBAL';
  for(const tab of document.querySelectorAll('[data-period]')){
-  tab.setAttribute('aria-pressed',String(period===tab.dataset.period));
+  tab.setAttribute('aria-pressed',String(tab.dataset.period===period));
   tab.onclick=()=>ranking(tab.dataset.period);
  }
- label('rank-rows',runs.length?'':'No runs yet');
- runs.forEach((run,i)=>{
-  const row=document.createElement('div');row.className='rank-row';
-  const score=document.createElement('strong');score.textContent=fmt(run.score);
-  row.append('#'+(i+1)+'   '+new Date(run.time).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}),score);
-  $('rank-rows').append(row);
- });
- show('ranking',true);$('rank-rows').scrollTop=0;
+ label('rank-title',fair?'DAILY RANKS':'LEADERBOARD');
+ label('rank-scope',scope);show('rank-me',false);root.scrollTop=0;
+ label('rank-rows','Loading scores…');
+ try{
+  if(g.phase==='over')await g.upload;
+  const {top,me}=await online.rank(period,challenge.day);
+  if(ticket!==rankEpoch||modal!=='ranking')return;
+  root.replaceChildren(...top.map(rankRow));
+  if(!top.length)label('rank-rows','No scores yet. Be the first!');
+  if(me&&me.rank>100){$('rank-me').replaceChildren(rankRow(me));show('rank-me',true)}
+ }catch{
+  if(ticket!==rankEpoch||modal!=='ranking')return;
+  label('rank-scope','OFFLINE · ON THIS DEVICE');
+  const start=new Date();start.setUTCHours(0,0,0,0);
+  if(period==='week')start.setUTCDate(start.getUTCDate()-(start.getUTCDay()+6)%7);
+  const rows=prog.runs.filter(r=>r.day===challenge.day&&(fair||period==='all'||r.time>=+start))
+   .sort((a,b)=>b.score-a.score).slice(0,100);
+  root.replaceChildren(...rows.map((r,i)=>rankRow({...r,rank:i+1,name:new Date(r.time).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})})));
+  if(!rows.length)label('rank-rows','No saved runs for this period.');
+ }
 }
 function pulse(el,cls){
  if(reduce)return;
@@ -1058,9 +1120,11 @@ function finish(){
  g.phase='over';
  for(const id of ['hud','tricks','boost','coach','pause-btn'])show(id,false);
  const record=g.score>best;best=Math.max(best,g.score);
- prog.runs.push({day:challenge.day,score:g.score,time:Date.now()});prog.runs=prog.runs.slice(-1000);
+ prog.runs.push({day:challenge.day,score:g.score,skin:g.hat,time:Date.now()});prog.runs=prog.runs.slice(-1000);
  if(fair){
   SkateChallenge.record(challenge.day,g.score);
+  analytics('challenge_complete',{score:g.score,duration_seconds:Math.round(g.time)});
+  if(challenge.target!==null&&g.score>challenge.target)analytics('challenge_beaten',{score:g.score});
   label('daily-info',challenge.day+' · HOT TRICKS ×2');
   label('target-result',challenge.target===null?'BEST JUMP · '+trickCount(g.peak):(g.score>challenge.target?'YOU BEAT ':'TARGET ')+challenge.target);
   show('today',challenge.day!==SkateChallenge.today());$('today').href=SkateChallenge.dailyQuery();
@@ -1073,17 +1137,25 @@ function finish(){
  show('share-bonus',g.runCoins>0&&loadShareQuota()?.count<SHARE_LIMIT);
  show('over',true);$('over').scrollTop=0;if(record)celebrate();
  if(g.runCoins)animateEarnings(g);
- analytics('game_over',{score:g.score,skin:'stickman',coins:g.runCoins,duration_seconds:Math.round(g.time),reason:g.reason,max_combo:g.peak});
+ label('result-rank','LEADERBOARD');
+ if(g.session&&navigator.onLine){
+  if(online.name)submitScore(g);
+  else{label('result-rank','SAVED LOCALLY · RANKS');editName()}
+ }else label('result-rank','SAVED LOCALLY · RANKS');
+ analytics('game_over',{score:g.score,skin:g.hat,coins:g.runCoins,duration_seconds:Math.round(g.time),reason:g.reason,max_combo:g.peak});
 }
 $('share-score').onclick=async()=>{
  const run=g,button=$('share-score');button.disabled=true;
+ const log=action=>{analytics('score_share_'+action,{score:run.score,skin:run.hat});if(fair)analytics('challenge_share_'+action,{score:run.score})};
+ log('open');
  const text='I got '+run.score+' points in Skate 😈\nThink you can beat me?';
  const url=fair?SkateChallenge.shareURL(challenge.day,run.score):location.href.split(/[?#]/)[0]+'?utm_source=skate_share&utm_medium=referral';
  try{
-  if(navigator.share){await navigator.share({text,url});analytics('score_share_native',{score:run.score})}
-  else{await navigator.clipboard.writeText(text+'\n'+url);toast('Challenge copied');analytics('score_share_copy',{score:run.score})}
+  if(navigator.share){await navigator.share({text,url});log('native')}
+  else{await navigator.clipboard.writeText(text+'\n'+url);toast('Challenge copied');log('copy')}
   const quota=loadShareQuota();
   if(g===run&&claimShareBonus(run,prog,quota)){
+   analytics('score_share_reward',{score:run.score,coins:run.runCoins});
    saveShareQuota(quota);save();show('share-bonus',false);label('earned','+'+run.runCoins*2);
    label('over-wallet-value',prog.wallet);shop();sfx.coin();
   }
@@ -1091,13 +1163,14 @@ $('share-score').onclick=async()=>{
  finally{button.disabled=false}
 };
 for(const id of ['ready-ranking','result-rank'])$(id).onclick=()=>ranking();
-$('rank-close').onclick=()=>show('ranking',false);
-$('retry').onclick=()=>{analytics('play_again');menu()};
+$('rank-close').onclick=closePanel;
+$('retry').onclick=()=>{analytics('play_again',{previous_score:g.score});menu()};
 $('go-home').onclick=e=>{e.preventDefault();menu()};
 if(location.hostname.endsWith('githack.com')){
  for(const link of document.querySelectorAll('a[href="https://danielsantalla.com/playground/"]'))link.href='../index.html';
 }
 menu();setInterval(updateDay,1000);
+if(challenge.invalid)toast('Invalid challenge · Classic mode');
 if(fair)analytics(challenge.kind==='challenge'?'challenge_received':'daily_open');
 if(location.hash==='#about-game')$('about-game').showModal();
 requestAnimationFrame(loop);
