@@ -11,8 +11,8 @@
 #hot strong{font-weight:900}
 #stage.space #hot{border-color:white;box-shadow:0 2px 0 white}
 #hot i{position:absolute;width:5px;height:5px;background:#ffc912;border:1px solid #111;transform:rotate(45deg);box-shadow:0 9px #ff9418,0 -9px #ffcf1b}
-#combo{font-size:10px;font-weight:800;background:white;border:1.5px solid #111;border-radius:18px;padding:3px 10px;margin-top:8px}
-#combo:before{content:"";display:inline-block;height:6px;width:6px;border-radius:50%;background:#f91627;vertical-align:1px;margin-right:5px}
+#crash-caption{font-size:10px;font-weight:800;background:white;border:1.5px solid #111;border-radius:18px;padding:3px 10px;margin-top:8px}
+#crash-caption:before{content:"";display:inline-block;height:6px;width:6px;border-radius:50%;background:#f91627;vertical-align:1px;margin-right:5px}
 #boost{pointer-events:none;position:absolute;bottom:78px;width:100%;text-align:center;font:800 11px Arial,sans-serif;animation:skate-pop 1.16s both}
 #boost strong{display:inline-block;background:#ffc51c;border:2px solid #111;letter-spacing:-.04em;font-size:25px;padding:4px 12px;margin-bottom:4px}
 @keyframes skate-pop{0%{transform:scale(.6)}14%{transform:scale(1.1)}25%,78%{transform:none;opacity:1}100%{transform:translateY(-7px);opacity:0}}
@@ -34,7 +34,7 @@
 #stage #over #over-nav .drop-footer{grid-column:1}
 #stage.space #hud #score,#stage.space #hud #wallet,#stage.space #pause-btn,#stage.space #tricks,#stage.space #boost>div{color:#fff}
 #stage.space #hud #best{color:#ccc}
-#stage.space #tricks #combo{color:#111}
+#stage.space #tricks #crash-caption{color:#111}
 #stage.space #list{text-shadow:0 1px 3px #090a0f}
 #stage #boost strong{position:relative}
 #stage #boost strong:before,#stage #boost strong:after{content:"";position:absolute;top:9px;width:8px;height:16px;background:linear-gradient(45deg,#ffd321 5%,#ff5a00 44%,#e41222 75%);border:1.5px solid #111;border-radius:90% 0 85% 0;transform:rotate(-25deg)}
@@ -46,7 +46,7 @@
 #stage #over{align-items:center}
 
 #in-air{font-size:19px;letter-spacing:-.04em;font-weight:900;line-height:1.1;margin-top:4px;font-variant-numeric:tabular-nums}
-#list{display:grid;gap:1px;width:158px;margin-top:5px;font:700 11px/1.2 Arial,sans-serif;text-align:left;font-variant-numeric:tabular-nums}
+#list{display:grid;gap:1px;width:158px;margin-top:8px;font:700 11px/1.2 Arial,sans-serif;text-align:left;font-variant-numeric:tabular-nums}
 #list>div{display:flex;align-items:baseline;gap:4px;white-space:nowrap}
 #list span{margin-left:auto;min-width:29px;text-align:right;font-weight:900}
 #list small{margin-left:auto;font-size:10px;font-weight:900}

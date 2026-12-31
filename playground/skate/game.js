@@ -423,7 +423,7 @@ function formatHeightChange(meters,neutral='0 m'){
  const magnitude=Math.abs(meters);
  return (meters>0?'+':'−')+(magnitude<.1?'<0.1':magnitude.toLocaleString('en-US',{maximumFractionDigits:1}))+' m';
 }
-function updateAirPoints(points){
+function updateAirPoints(points,count=0){
  label('jump-points',points.toLocaleString('en-US'));
  // Preview the same base-height change that will be applied on landing.
  const delta=(motion.nextHeight(g.baseHeight,g.previousJumpPoints,points)-g.baseHeight)/10;
@@ -432,14 +432,14 @@ function updateAirPoints(points){
  const preview=$('height-preview');
  preview.dataset.direction=dir;
  preview.textContent=(delta>0?'↑ ':delta<0?'↓ ':'→ ')+change;
- $('in-air').setAttribute('aria-label',points+' points, altitude change '+change+' on a successful landing');
+ $('in-air').setAttribute('aria-label',points+' points, '+trickCount(count)+', altitude change '+change+' on a successful landing');
  show('in-air',true);
 }
 function clearJump(){
  show('boost',false);show('hot-tip',false);
  $('boost').classList.remove('height-down','height-level');
  label('list','');label('jump-points','');label('height-preview','');show('in-air',false);
- label('combo','0 TRICKS');
+ show('crash-caption',false);effects.clearCombo();
 }
 function trick(move){
  if(gear.byId[move]&&!canDo(move))return;
@@ -448,8 +448,8 @@ function trick(move){
  g.fire=Math.max(g.fire,isPose ? .48 : .86);
  const result=g.scoring.add(move);
  if(result.hot)hitTarget();
- label('combo',trickCount(result.count));
- updateAirPoints(result.points);
+ effects.combo(result.count);
+ updateAirPoints(result.points,result.count);
  const list=$('list');list.replaceChildren();
  const row=(name,points,style='',rate='')=>{
   const el=document.createElement('div'),amount=document.createElement('span');
@@ -550,7 +550,7 @@ function land(){
   resetControls();g.scoring.finish(false);clearJump();show('spin-tip',false);
   Object.assign(g,{phase:'crash',reason:fail,fall:0,lives:g.lives-1,baseHeight:motion.baseHeight,previousJumpPoints:0,fire:0});
   show('hot',false);show('pause-btn',false);
-  label('combo',g.lives?'OUCH!':'WIPEOUT');label('list','');
+  label('crash-caption',g.lives?'OUCH!':'WIPEOUT');show('crash-caption',true);label('list','');
   effects.impact(p.x,0,true);sfx.damage();haptic('medium');heads();return;
  }
  // Check the actual deck angle before the landing animation settles it.
@@ -599,7 +599,7 @@ function land(){
    }
   }
  }
- show('tricks',false);
+ show('tricks',false);effects.clearCombo();
  heads();
  const lift=1+bonus/100;
  Object.assign(g,{dir:-g.dir,phase:'ground',lift,height:g.baseHeight*lift});
@@ -703,6 +703,11 @@ function draw(){
    spin:(stunt?.spin||0)+tau*(angle+(crash?1.15*(1-Math.exp(-3.2*g.fall)):0)),fall:crash?Math.sin(g.fall*Math.PI):0,
    yaw:motion.yaw(g)+(stunt?.yaw||0),flip:stunt?stunt.flip:g.twist?tau*g.flip*(flip-.11*Math.sin(tau*flip)):0};
   paint.skater(rider);room.tick(performance.now(),crash?null:rider);
+  if(air){
+   // The intro gesture hint is centered, so keep any active combo clear of it.
+   const tipFloor=spinTipLearned?-Infinity:567*($('list').childElementCount>=4?.56:.5)+55-top;
+   effects.drawCombo(p,tipFloor);
+  }
   if(air&&landingError()&&remaining<.24){
    ctx.strokeStyle='#ed1429';ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x,0,10+Math.sin(clock*30)*3,0,tau);ctx.stroke();
   }

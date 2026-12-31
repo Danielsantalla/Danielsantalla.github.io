@@ -2,12 +2,32 @@
 function SkateEffects(ctx,reduce){
  const tau=2*Math.PI,rand=(a,b)=>a+Math.random()*(b-a);
  const items=[],wheels=[null,null];
+ let comboCue=null;
  // A pointed ink silhouette with a hot core, shared by both wheel trails and impacts.
  const outer=new Path2D('M0 -12 C1 -5 10 4 0 11 Q-8 7 0 -12Z');
  const inner=new Path2D('M-1 -2 Q5 5 0 9 Q-4 6 -1 -2Z');
  const fire=ctx.createLinearGradient(0,-12,0,10);
  fire.addColorStop(0,'#e90331');fire.addColorStop(.57,'#ff4218');fire.addColorStop(.97,'#ffb915');
- function clear(){items.length=0;wheels.fill(null)}
+ function clearCombo(){comboCue=null}
+ function clear(){items.length=0;wheels.fill(null);clearCombo()}
+ function combo(count){
+  if(count>=2)comboCue={count,life:.85,max:.85};
+ }
+ function drawCombo(p,minY=-Infinity){
+  if(!comboCue)return;
+  const {count,life,max}=comboCue,t=life/max,u=1-t;
+  const side=p.x<160?1:-1;
+  // Track the rider, rather than leaving a world-space label behind as the camera moves.
+  ctx.save();ctx.translate(p.x+side*65,Math.max(minY,p.y+31-(reduce?0:10*u)));
+  if(!reduce){
+   ctx.rotate(-.1);const pop=1+.28*Math.exp(-u*10)*Math.cos(u*16);
+   ctx.scale(pop,pop);ctx.globalAlpha=Math.min(1,t*4);
+  }
+  ctx.font='italic 1000 17px Arial,sans-serif';ctx.textAlign='center';ctx.lineJoin='round';
+  const label='COMBO ×'+count;
+  ctx.lineWidth=4;ctx.strokeStyle='#111';ctx.strokeText(label,0,0);
+  ctx.fillStyle='#ffda23';ctx.fillText(label,0,0);ctx.restore();
+ }
  function add(kind,x,y,vx,vy,life,r,a,color){
   items.push({kind,x,y,vx,vy,life,max:life,r,a,color});
  }
@@ -42,6 +62,7 @@ function SkateEffects(ctx,reduce){
   }
  }
  function tick(dt,p,g){
+  if(comboCue&&(comboCue.life-=dt)<=0)clearCombo();
   if(reduce)return;
   let count=0;
   for(const q of items){
@@ -126,5 +147,5 @@ function SkateEffects(ctx,reduce){
   }
   ctx.restore();
  }
- return {clear,impact,perfect,goldBurst,tick,draw};
+ return {clear,clearCombo,combo,drawCombo,impact,perfect,goldBurst,tick,draw};
 }
