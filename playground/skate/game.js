@@ -384,7 +384,7 @@ function launch(){
   flip:0,nextFlip:0,twist:0,special:null,rotations:0,pumped:false});
  motion.resetTurn(g);
  clearJump();show('tricks',true);updateTarget();
- if(g.previousJumpPoints>0)updateAirPoints(0);
+ if(g.previousJumpPoints>0||g.baseHeight>motion.baseHeight)updateAirPoints(0);
  g.pressV-=5;
  const queued=g.buffer;g.buffer=null;
  if(fingers.size===2)rebaseControls();
@@ -400,19 +400,27 @@ function launch(){
 function trickCount(count){
  return count+(count===1?' TRICK':' TRICKS');
 }
+function formatHeightChange(meters,neutral='0 m'){
+ if(meters===0)return neutral;
+ const magnitude=Math.abs(meters);
+ return (meters>0?'+':'−')+(magnitude<.1?'<0.1':magnitude.toLocaleString('en-US',{maximumFractionDigits:1}))+' m';
+}
 function updateAirPoints(points){
  label('jump-points',points.toLocaleString('en-US'));
- const previous=g.previousJumpPoints||0;
- label('last-jump-points',previous>0?'BEAT '+previous.toLocaleString('en-US'):'');
- show('last-jump-points',previous>0);
- $('in-air').classList.toggle('beat',previous>0&&points>previous);
- $('in-air').setAttribute('aria-label',previous>0?points+' points, beat '+previous+' to jump higher':points+' points');
+ // Preview the same base-height change that will be applied on landing.
+ const delta=(motion.nextHeight(g.baseHeight,g.previousJumpPoints,points)-g.baseHeight)/10;
+ const dir=delta>0?'up':delta<0?'down':'level';
+ const change=formatHeightChange(delta);
+ const preview=$('height-preview');
+ preview.dataset.direction=dir;
+ preview.textContent=(delta>0?'↑ ':delta<0?'↓ ':'→ ')+change;
+ $('in-air').setAttribute('aria-label',points+' points, altitude change '+change+' on a successful landing');
  show('in-air',true);
 }
 function clearJump(){
  show('boost',false);
  $('boost').classList.remove('height-down');
- label('list','');label('jump-points','');label('last-jump-points','');show('in-air',false);
+ label('list','');label('jump-points','');label('height-preview','');show('in-air',false);
  label('combo','0 TRICKS');
 }
 function trick(move){
@@ -553,8 +561,7 @@ function land(){
  }else{g.fire=0;clearJump()}
  // Show the actual base altitude change underneath the points earned.
  if(gain||meters!==0){
-  const magnitude=Math.abs(meters);
-  const change=meters!==0?(meters>0?'+':'−')+(magnitude<.1?'<0.1':magnitude.toLocaleString('en-US',{maximumFractionDigits:1}))+' m':'SAME HEIGHT';
+  const change=formatHeightChange(meters,'SAME HEIGHT');
   $('boost').classList.toggle('height-down',meters<0);
   $('boost').querySelector('strong').textContent='+'+gain.toLocaleString('en-US');
   $('boost').querySelector('div').textContent=trickCount(count)+' · '+change;
