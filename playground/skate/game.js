@@ -296,7 +296,7 @@ function menu(){
  $('coin-doobers').replaceChildren();stage.querySelectorAll('.paper-bit').forEach(bit=>bit.remove());
  g={phase:'home',score:0,displayScore:0,combo:0,lives:fair?1:1+prog.lives,runCoins:0};
  stage.classList.add('ready');stage.classList.toggle('daily',fair);
- for(const id of ['over','pause','pause-btn','tricks','boost','coach','ranking'])show(id,false);
+ for(const id of ['over','pause','pause-btn','tricks','boost','ranking'])show(id,false);
  for(const id of ['intro','hud','ready-nav','entry','game-credit','pilot-footer'])show(id,true);
  label('player',online.name||'Set player name');
  show('daily',!fair);document.querySelector('#entry .classic').hidden=!fair;
@@ -316,17 +316,17 @@ function start(){
  stage.classList.remove('ready');
  for(const id of ['intro','ready-nav','entry','game-credit','pilot-footer'])show(id,false);
  show('tricks',true);show('pause-btn',true);
- Object.assign(g,{phase:'ground',s:length/2,dir:-1,height:144,time:0,jumps:0,
+ Object.assign(g,{phase:'ground',s:length/2,dir:-1,height:144,time:0,
   pumped:false,scoring:SkateScoring.create(challenge.seed,prog.tricks,prog.featured),facing:0,rotation:0,target:0,flip:0,twist:0,peak:0,fire:0,poseIndex:0},motion.poseState(neutral));
  if(!fair&&prog.featured){prog.featured=null;save()}
  motion.resetTurn(g);
  g.hat=prog.hat;g.session=online.begin(challenge.day);
- clearJump();coach();analytics('game_start',{skin:g.hat});
+ clearJump();updateTarget();analytics('game_start',{skin:g.hat});
  if(fair)analytics('challenge_start',{skin:g.hat});
 }
 const hotDemo=$('hot-gesture').getContext('2d');
 let demoStart=0;
-function coach(){
+function updateTarget(){
  const [arrow,name,hint]=SkateScoring.targets[g.scoring.target];
  const extra=gear.byId[g.scoring.target];
  const icon=$('hot-arrow');
@@ -344,15 +344,13 @@ function coach(){
  icon.setAttribute('aria-label',hint);
  label('hot-name',name);
  show('hot',true);
- show('coach',!extra&&g.jumps<5);
- label('coach',extra?'':hint+' for double points');
  if(!reduce){
   $('hot').getAnimations().forEach(a=>a.cancel());
   $('hot').animate([{transform:'translateY(6px) scale(.86)'},{transform:'scale(1.06)',offset:.65},{transform:'none'}],{duration:210});
  }
 }
 function hitTarget(){
- coach();
+ updateTarget();
  const p=position();
  effects.goldBurst(p.x,p.y);
  if(reduce)return;
@@ -372,7 +370,7 @@ function launch(){
  Object.assign(g,{phase:'air',air:0,duration:motion.jump(g.combo).duration+(g.pumped?.05:0),
   flip:0,nextFlip:0,twist:0,special:null,rotations:0,pumped:false});
  motion.resetTurn(g);
- g.jumps++;clearJump();g.pressV-=5;
+ clearJump();g.pressV-=5;
  const queued=g.buffer;g.buffer=null;
  if(fingers.size===2)rebaseControls();
  if(drag)drag.base=0;
@@ -436,7 +434,7 @@ function countUp(){
 function special(item){
  if(!item||!canDo(item.id)||paused||g.phase!=='air'||g.flip||g.special)return;
  const left=g.duration-g.air;
- if(left<item.duration*.71){label('coach','Start the trick a little earlier');show('coach',true);return}
+ if(left<item.duration*.71)return;
  g.special={id:item.id,age:0,duration:Math.min(left,item.duration)};
  g.fire=Math.max(g.fire,item.duration);sfx.noiseBurst(.12,1600,.12);haptic();
 }
@@ -476,7 +474,7 @@ function land(){
  if(fail){
   resetControls();g.scoring.finish(false);clearJump();
   Object.assign(g,{phase:'crash',reason:fail,fall:0,lives:g.lives-1,combo:0,risk:false,fire:0});
-  show('hot',false);show('coach',false);show('pause-btn',false);
+  show('hot',false);show('pause-btn',false);
   label('combo',g.lives?'OUCH!':'WIPEOUT');label('list','');
   effects.impact(p.x,0,true);sfx.damage();haptic('medium');heads();return;
  }
@@ -506,7 +504,7 @@ function land(){
  }else{g.combo=0;g.risk=false;g.fire=0}
  if(!gain)clearJump();
  $('tricks').classList.add('landed');
- heads();coach();
+ heads();updateTarget();
  Object.assign(g,{dir:-g.dir,phase:'ground',height:motion.jump(g.combo).height});
  motion.resetTurn(g);
  if(fingers.size)rebaseControls();
@@ -560,7 +558,7 @@ function step(dt){
   if(g.fall>.98){
    if(!g.lives){finish();return}
    Object.assign(g,{phase:'ground',s:length/2,dir:-g.dir,height:144,flip:0,twist:0,facing:0,pumped:false},motion.poseState(neutral));
-   motion.resetTurn(g);show('pause-btn',true);clearJump();coach();
+   motion.resetTurn(g);show('pause-btn',true);clearJump();updateTarget();
   }
  }
  effects.tick(dt,position(),g);
@@ -757,7 +755,6 @@ function endPointer(e){
   // The remaining thumb can steer immediately without a jump or a phantom tap.
   rebaseControls();
   if(item&&canDo(item.id))special(item);
-  else if(item){label('coach','Find this move in a Trick Box');show('coach',true)}
   return;
  }
  if(up&&!drag.mode&&g.time<drag.tapUntil)act('tap');
@@ -1228,7 +1225,7 @@ function celebrate(layer=stage){
 }
 function finish(){
  g.phase='over';
- for(const id of ['hud','tricks','boost','coach','pause-btn'])show(id,false);
+ for(const id of ['hud','tricks','boost','pause-btn'])show(id,false);
  const record=g.score>best;best=Math.max(best,g.score);
  prog.runs.push({day:challenge.day,score:g.score,skin:g.hat,time:Date.now()});prog.runs=prog.runs.slice(-1000);
  if(fair){
