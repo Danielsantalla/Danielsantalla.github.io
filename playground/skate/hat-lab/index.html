@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><title>SKATE — Sombreros</title>
+<style>
+:root{--ink:#111;--yellow:#ffce29;--red:#fa253c;--paper:#fff;--muted:#6d6d6d}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(#e9e9e9 1px,transparent 1px) 0 0/19px 19px;font:600 15px Arial,sans-serif;color:var(--ink)}
+main{max-width:1050px;margin:auto;padding:24px 16px 105px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}h1{font-size:clamp(27px,5vw,43px);line-height:.95;letter-spacing:-.07em;margin:0;font-weight:1000}h1 span{display:inline-block;border-bottom:4px solid var(--red);padding-bottom:5px}header small{color:#666;font-weight:700}header p{margin:7px 0 0;font-size:13px;color:var(--muted)}
+.controls{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 12px}button,input,select{font:inherit;color:inherit}button,select,input{background:#fff;border:1.5px solid #111;border-radius:7px;padding:9px 11px}button{cursor:pointer;font-weight:800}button:active{transform:translateY(1px)}button[aria-pressed=true]{background:var(--yellow);box-shadow:0 2px #111}input{min-width:130px;flex:1}select{max-width:100%}#count{font-size:12px;color:#555;margin:9px 0 12px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:9px}.card{min-width:0;background:#fff;border:1.5px solid #d9d9d9;border-radius:10px;overflow:hidden;display:flex;flex-direction:column;position:relative}.card[data-status=approved]{border-color:#168546;background:#f0fff5}.card[data-status=rejected]{border-color:#e3aaaa;opacity:.63;background:#fff4f4}.art{position:relative;background:#f7f7f7;background-image:radial-gradient(#dfdfdf .8px,transparent .8px);background-size:14px 14px;border-bottom:1px solid #e9e9e9}.art canvas{display:block;width:100%;aspect-ratio:1/1;height:auto}.num{position:absolute;left:7px;top:7px;font-size:10px;color:#777;font-variant-numeric:tabular-nums}.cardbody{padding:8px 8px 7px;display:flex;flex-direction:column;gap:5px;flex:1}.name{font-size:14px;line-height:1.1;font-weight:900;margin:0;min-height:31px}.cost{font-size:12px;color:#555}.coin{width:9px;height:9px;background:var(--yellow);border-radius:50%;display:inline-block;vertical-align:0;margin-right:3px}.actions{display:flex;gap:4px;margin-top:auto}.actions button{flex:1;padding:6px 3px;font-size:11px;border-color:#aaa;min-height:34px}.actions button[data-answer=approved][aria-pressed=true]{background:#baf3c9;border-color:#168546;box-shadow:none}.actions button[data-answer=rejected][aria-pressed=true]{background:#ffe1e1;border-color:#bd2c3b;box-shadow:none}.stock{color:#666;font-size:11px;font-weight:700;padding:7px 0}.bar{position:fixed;bottom:0;left:0;right:0;z-index:3;background:white;border-top:2px solid #111;padding:10px max(12px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom));display:flex;justify-content:center;align-items:center;gap:10px}.bar>div{font-size:13px}.bar button{background:var(--yellow);border:2px solid #111;box-shadow:0 2px #111;padding:10px 12px}.bar span{display:block;font-size:11px;color:#666;margin-top:2px}dialog{max-width:90vw;border:2px solid #111;border-radius:10px;width:500px}dialog textarea{font:13px monospace;width:100%;height:200px;border:1px solid #ccc;resize:vertical}dialog button{margin-top:6px}#empty{padding:32px;text-align:center;color:#666}[hidden]{display:none!important}
+@media(max-width:480px){main{padding:18px 10px 100px}header{align-items:flex-start}header small{font-size:12px;white-space:nowrap}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.controls{gap:5px}.controls button,.controls select,.controls input{font-size:12px;padding:8px}.name{min-height:30px}.bar{justify-content:space-between}}
+</style></head>
+<body><main><header><div><h1><span>SKATE</span> / HATS</h1><p>Elige los diseños que quieres incluir en el juego.</p></div><small>100 LOOKS</small></header>
+<div class="controls" id="filters"><button data-filter="all" aria-pressed="true">Todos</button><button data-filter="pending" aria-pressed="false">Pendientes</button><button data-filter="approved" aria-pressed="false">Aprobados</button><button data-filter="rejected" aria-pressed="false">Descartados</button></div>
+<div class="controls"><input id="search" type="search" placeholder="Buscar sombrero…" aria-label="Buscar sombrero"><select id="category" aria-label="Categoría"><option value="all">Todas las categorías</option></select><button id="view" aria-pressed="false">Ver stickman</button></div>
+<div id="count" role="status"></div><div class="grid" id="grid"></div><div id="empty" hidden>No hay sombreros con esos filtros.</div>
+</main><footer class="bar"><div><b id="approved">0 / 91 nuevos</b><span id="reviewed">0 descartados · 91 pendientes</span></div><button id="export">Copiar selección</button></footer>
+<dialog id="manifest"><h3>Tu selección</h3><p>Copia este texto y envíamelo en el chat.</p><textarea readonly aria-label="Selección de sombreros"></textarea><button id="copy">Copiar</button><button id="close">Cerrar</button></dialog>
+<script src="../gear.js"></script><script src="../park.js"></script><script src="candidates.js"></script>
+<script>
+(()=>{
+ const $=id=>document.getElementById(id),key='skate-hat-lab-selection-v1';
+ const cards=[...SkateGear.hats.map(h=>({...h,category:'Actuales',candidate:false})),...SkateHatCandidates.items];
+ const original=SkateGear.hat;SkateGear.hat=(c,id,face)=>{if(!SkateHatCandidates.draw(c,id,face))original(c,id,face)};
+ let saved={};try{saved=JSON.parse(localStorage.getItem(key)||'{}')||{}}catch{}
+ const choices=Object.fromEntries(Object.entries(saved).filter(([id,v])=>cards.some(h=>h.id===id&&h.candidate)&&['approved','rejected'].includes(v)));
+ let filter='all',full=false;
+ const categories=[...new Set(cards.map(h=>h.category))];for(const category of categories){const o=document.createElement('option');o.value=category;o.textContent=category;$('category').append(o)}
+ const nodes=new Map();
+ function paint(canvas,h){
+  const c=canvas.getContext('2d');c.setTransform(2,0,0,2,0,0);c.clearRect(0,0,160,160);
+  if(full){SkatePark.renderer(c).skater({x:80,y:143,a:0,hat:h.id,scale:2.03,joints:SkatePark.neutral});return}
+  c.save();c.translate(80,94);c.scale(3.22,3.22);c.strokeStyle='#080809';c.lineWidth=3.7;c.lineCap=c.lineJoin='round';c.beginPath();c.moveTo(0,4);c.lineTo(0,12);c.moveTo(-13,11);c.lineTo(-7,8);c.lineTo(0,9);c.lineTo(7,11);c.lineTo(13,8);c.stroke();c.fillStyle='#080809';c.beginPath();c.arc(0,0,6.28,0,Math.PI*2);c.fill();SkateGear.hat(c,h.id,1);c.restore();
+ }
+ function status(h){return !h.candidate?'stock':choices[h.id]||'pending'}
+ function refresh(){
+  let n=0,yes=0,no=0;const query=$('search').value.toLowerCase().trim(),category=$('category').value;
+  for(const h of cards){const state=status(h),node=nodes.get(h.id);node.dataset.status=state;node.hidden=!( (filter==='all'||state===filter) && (category==='all'||h.category===category) && (!query||(h.name+' '+h.id+' '+h.category).toLowerCase().includes(query)) );if(!node.hidden)n++;if(state==='approved')yes++;if(state==='rejected')no++;
+   for(const b of node.querySelectorAll('[data-answer]'))b.setAttribute('aria-pressed',String(b.dataset.answer===state));
+  }
+  $('approved').textContent=yes+' / 91 nuevos aprobados';$('reviewed').textContent=no+' descartados · '+(91-yes-no)+' pendientes';$('count').textContent=n+' de 100 diseños · 9 actuales';$('empty').hidden=n!==0;
+ }
+ function choose(id,answer){if(choices[id]===answer)delete choices[id];else choices[id]=answer;try{localStorage.setItem(key,JSON.stringify(choices))}catch{}refresh()}
+ cards.forEach((h,i)=>{
+  const card=document.createElement('article');card.className='card';card.dataset.id=h.id;
+  const art=document.createElement('div');art.className='art';const num=document.createElement('span');num.className='num';num.textContent=String(i+1).padStart(2,'0');const canvas=document.createElement('canvas');canvas.width=canvas.height=320;canvas.setAttribute('aria-label',h.name);art.append(num,canvas);
+  const body=document.createElement('div');body.className='cardbody';const name=document.createElement('h2');name.className='name';name.textContent=h.name;const cost=document.createElement('div');cost.className='cost';cost.textContent=h.cost?h.cost+' monedas':'Gratis';if(h.cost){const coin=document.createElement('span');coin.className='coin';cost.prepend(coin)}
+  body.append(name,cost);if(h.candidate){const actions=document.createElement('div');actions.className='actions';for(const [answer,text] of [['approved','✓ Aprobar'],['rejected','× Quitar']]){const b=document.createElement('button');b.dataset.answer=answer;b.textContent=text;b.setAttribute('aria-label',text+' '+h.name);b.onclick=()=>choose(h.id,answer);actions.append(b)}body.append(actions)}else{const stock=document.createElement('div');stock.className='stock';stock.textContent='Ya en SKATE';body.append(stock)}
+  card.append(art,body);nodes.set(h.id,card);$('grid').append(card);paint(canvas,h);
+ });
+ for(const b of document.querySelectorAll('[data-filter]'))b.onclick=()=>{filter=b.dataset.filter;for(const item of document.querySelectorAll('[data-filter]'))item.setAttribute('aria-pressed',String(item===b));refresh()};
+ $('search').oninput=refresh;$('category').onchange=refresh;
+ $('view').onclick=()=>{full=!full;$('view').setAttribute('aria-pressed',String(full));$('view').textContent=full?'Ver detalle':'Ver stickman';for(const h of cards)paint(nodes.get(h.id).querySelector('canvas'),h)};
+ function manifest(){const approved=cards.filter(h=>choices[h.id]==='approved').map(h=>h.name+' ('+h.id+')'),rejected=cards.filter(h=>choices[h.id]==='rejected').map(h=>h.name+' ('+h.id+')');return 'SKATE — selección de sombreros\nAPROBADOS ('+approved.length+'): '+(approved.join(', ')||'Ninguno')+'\nDESCARTADOS ('+rejected.length+'): '+(rejected.join(', ')||'Ninguno')+'\nLos diseños actuales se conservan.'}
+ function open(){const d=$('manifest');d.querySelector('textarea').value=manifest();d.showModal();d.querySelector('textarea').select()}
+ $('export').onclick=open;$('close').onclick=()=>$('manifest').close();$('copy').onclick=async()=>{const box=$('manifest').querySelector('textarea');box.select();try{await navigator.clipboard.writeText(box.value);$('copy').textContent='¡Copiado!'}catch{try{if(document.execCommand('copy'))$('copy').textContent='¡Copiado!'}catch{}}};
+ refresh();
+})();
+</script></body></html>
