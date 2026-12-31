@@ -681,7 +681,7 @@ function draw(){
  }
  const rise=Math.max(0,-p.y-6);
  const cam=home?0:rise<50?rise*rise/100:rise-25;
- const top=home?226:293+cam-67*Math.max(0,1-g.time/.32)**2;
+ const top=home?226:323+cam-97*Math.max(0,1-g.time/.32)**2;
  const night=paint.sky(reduce?0:clock,cam,home);
  stage.classList.toggle('space',night>.55);
  if(!home&&g.phase==='air'&&!fair)paint.heightMarks(top,p,g.recordHeight,g.heightMarks,night);

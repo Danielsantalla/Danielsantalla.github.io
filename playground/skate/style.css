@@ -13,7 +13,7 @@
 #hot i{position:absolute;width:5px;height:5px;background:#ffc912;border:1px solid #111;transform:rotate(45deg);box-shadow:0 9px #ff9418,0 -9px #ffcf1b}
 #crash-caption{font-size:10px;font-weight:800;background:white;border:1.5px solid #111;border-radius:18px;padding:3px 10px;margin-top:8px}
 #crash-caption:before{content:"";display:inline-block;height:6px;width:6px;border-radius:50%;background:#f91627;vertical-align:1px;margin-right:5px}
-#boost{pointer-events:none;position:absolute;bottom:78px;width:100%;text-align:center;font:800 11px Arial,sans-serif;animation:skate-pop 1.16s both}
+#boost{pointer-events:none;position:absolute;bottom:48px;width:100%;text-align:center;font:800 11px Arial,sans-serif;animation:skate-pop 1.16s both}
 #boost strong{display:inline-block;background:#ffc51c;border:2px solid #111;letter-spacing:-.04em;font-size:25px;padding:4px 12px;margin-bottom:4px}
 @keyframes skate-pop{0%{transform:scale(.6)}14%{transform:scale(1.1)}25%,78%{transform:none;opacity:1}100%{transform:translateY(-7px);opacity:0}}
 #pause-btn{position:absolute;z-index:23;top:34px;left:5px;background:transparent;border:none;cursor:pointer;color:#555;font-size:13px;font-weight:bold;width:34px;height:34px}
