@@ -95,10 +95,10 @@ const SkateMotion=(()=>{
    return height+reward*(.4+.6*improvement);
   }
   if(points===previous&&points>0)return height;
-  // A shortfall reduces up to 40% of the extra altitude. Empty jumps
+  // A shortfall reduces up to 80% of the extra altitude. Empty jumps
   // continue losing altitude until the original ramp height is reached.
   const shortfall=previous>0?1-points/previous:1;
-  const remaining=earned*(1-.4*shortfall);
+  const remaining=earned*(1-.8*shortfall);
   return baseHeight+(remaining<.5?0:remaining);
  }
  const airtime=[[baseHeight,1.24],[211,1.47],[362,1.89],[640,3.09],[866,3.86],[1900,8.34],[2250,9]];
