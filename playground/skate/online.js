@@ -45,7 +45,7 @@ const SkateOnline=(()=>{
  function finish(session,score,skin){
   if(!session||!name)return Promise.reject(Error('Local score'));
   const {day,run,started}=session,player=name;
-  pending=started.then(()=>request('finish',{day,run,score,skin,name:player}));
+  pending=started.then(()=>request('finish',{day,run,score,skin,name:player,scoring:'variety-v2'}));
   return pending;
  }
  function rank(period,day){return request('rank',{period,day})}

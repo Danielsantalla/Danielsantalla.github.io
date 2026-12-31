@@ -325,13 +325,13 @@ function start(){
  show('ui-toast',false);sfx.unlock();sfx.bounce();
  stage.classList.remove('ready');
  for(const id of ['intro','ready-nav','entry','game-credit','pilot-footer'])show(id,false);
- show('tricks',true);show('pause-btn',true);
+ show('tricks',false);show('pause-btn',true);
  Object.assign(g,{phase:'ground',s:length/2,dir:-1,height:144,lift:1,time:0,
   pumped:false,scoring:SkateScoring.create(challenge.seed,prog.tricks,prog.featured),facing:0,rotation:0,target:0,flip:0,twist:0,peak:0,fire:0,poseIndex:0},motion.poseState(neutral));
  if(!fair&&prog.featured){prog.featured=null;save()}
  motion.resetTurn(g);
  g.hat=prog.hat;g.session=online.begin(challenge.day);
- clearJump();updateTarget();analytics('game_start',{skin:g.hat});
+ clearJump();analytics('game_start',{skin:g.hat});
  if(fair)analytics('challenge_start',{skin:g.hat});
 }
 const hotDemo=$('hot-gesture').getContext('2d');
@@ -381,7 +381,7 @@ function launch(){
  Object.assign(g,{phase:'air',air:0,duration:motion.jump(g.combo).duration*Math.sqrt(g.lift)+(g.pumped?.05:0),lift:1,
   flip:0,nextFlip:0,twist:0,special:null,rotations:0,pumped:false});
  motion.resetTurn(g);
- clearJump();g.pressV-=5;
+ clearJump();show('tricks',true);updateTarget();g.pressV-=5;
  const queued=g.buffer;g.buffer=null;
  if(fingers.size===2)rebaseControls();
  if(drag)drag.base=0;
@@ -399,7 +399,6 @@ function trickCount(count){
 function clearJump(){
  show('boost',false);
  label('list','');label('in-air','');show('in-air',false);
- $('tricks').classList.remove('landed');
  label('combo','0 TRICKS');
 }
 function trick(move){
@@ -408,7 +407,6 @@ function trick(move){
  if(!isPose)g.rotations++;
  g.fire=Math.max(g.fire,isPose ? .48 : .86);
  const result=g.scoring.add(move);
- $('tricks').classList.remove('landed');
  if(result.hot)hitTarget();
  label('combo',trickCount(result.count));
  label('in-air',result.points.toLocaleString('en-US'));show('in-air',true);
@@ -423,7 +421,10 @@ function trick(move){
  };
  const overflow=result.count-result.recent.length;
  if(overflow>0)row('Earlier ×'+overflow,result.points-result.recent.reduce((n,t)=>n+t.value,0),'earlier');
- for(const {name,value,hot} of result.recent)row(name,value,hot?'gold':'',hot?'×2':'');
+ for(const {name,value,hot,repeat} of result.recent){
+  const penalty=repeat?(value?'÷'+2**repeat:'REPEAT'):'';
+  row(name,value,hot?'gold':repeat?'repeat':'',[penalty,hot?'×2':''].filter(Boolean).join(' '));
+ }
  if(!reduce){
   $('in-air').getAnimations().forEach(animation=>animation.cancel());
   $('in-air').animate([{transform:'scale(1.14)'},{transform:'scale(1)'}],{duration:155});
@@ -522,8 +523,8 @@ function land(){
   }
  }else{g.combo=0;g.risk=false;g.fire=0}
  if(!gain)clearJump();
- $('tricks').classList.add('landed');
- heads();updateTarget();
+ show('tricks',false);
+ heads();
  const lift=1+bonus/100;
  Object.assign(g,{dir:-g.dir,phase:'ground',lift,height:motion.jump(g.combo).height*lift});
  motion.resetTurn(g);
@@ -578,7 +579,7 @@ function step(dt){
   if(g.fall>.98){
    if(!g.lives){finish();return}
    Object.assign(g,{phase:'ground',s:length/2,dir:-g.dir,height:144,flip:0,twist:0,facing:0,pumped:false},motion.poseState(neutral));
-   motion.resetTurn(g);show('pause-btn',true);clearJump();updateTarget();
+   motion.resetTurn(g);show('pause-btn',true);clearJump();show('tricks',false);
   }
  }
  effects.tick(dt,position(),g);
@@ -620,8 +621,7 @@ function draw(){
   }
  }
  ctx.restore();
- if(fingers.size===2&&g.phase==='air'&&!paused)drawGesture();
- else ringStart=null;
+ if(fingers.size&&g.phase==='air'&&!paused&&!fair&&prog.tricks.length)drawGesture();
 }
 function loop(now){
  const dt=Math.min(.1,(now-last)/1000);last=now;
@@ -633,7 +633,7 @@ function loop(now){
   }
   if(g.phase!=='over')countUp();
   draw();
-  if((g.phase==='air'||g.phase==='ground')&&!$('hot-gesture').hidden){
+  if(g.phase==='air'&&!$('hot-gesture').hidden){
    const phase=clamp(((clock-demoStart)%1.3-.18)/.85,0,1);
    hotDemo.setTransform(3,0,0,3,0,0);hotDemo.clearRect(0,0,56,32);
    drawTouches(hotDemo,gear.byId[g.scoring.target],phase,true);
@@ -653,10 +653,9 @@ $('start').onclick=start;
 // A single pointer always steers. With two touches, either hand can
 // anchor the gesture. All distances start where the second touch joined.
 const fingers=new Map();
-let ringStart=null;
+const holdDelay=125,holdFill=170;
 let stroke=null,pair=null;
 function resetControls(){
- ringStart=null;
  fingers.clear();drag=null;stroke=null;pair=null;
 }
 function releaseDrag(){
@@ -665,12 +664,12 @@ function releaseDrag(){
  }
  resetControls();
 }
-function rebaseControls(tap=false){
- ringStart=null;
+function rebaseControls(tap=false,keepHold=false){
  const rect=canvas.getBoundingClientRect(),scale=319/rect.width;
  stroke=null;pair=null;drag=null;
  for(const p of fingers.values()){
-  p.x=p.clientX;p.y=p.clientY;p.scale=scale;p.peak=0;p.dx=p.dy=0;p.item=null;
+  if(!keepHold||p.travelPeak>7||p.holdAt==null)p.holdAt=performance.now();
+  p.x=p.clientX;p.y=p.clientY;p.scale=scale;p.peak=0;p.dx=p.dy=0;p.item=null;p.travelPeak=0;
   p.localX=(p.x-rect.left)*scale;p.localY=(p.y-rect.top)*scale;
  }
  if(fingers.size===1){
@@ -679,19 +678,23 @@ function rebaseControls(tap=false){
    lastTime:p.timeStamp,velocity:0};
  }
 }
+function bothMoving(){
+ const [a,b]=fingers.values();
+ return !!b&&a.travelPeak>=18&&b.travelPeak>=18;
+}
 function drawGesture(){
- // The first touch anchors by default. Either thumb can start the swipe.
  const [first,second]=fingers.values();
- const travel=p=>Math.hypot(p.clientX-p.x,p.clientY-p.y)*p.scale;
- const swiping=stroke||(travel(first)>Math.max(7,travel(second))?first:second);
- const hold=swiping===first?second:first;
- const movingBoth=pair||(!stroke&&gear.byId[g.scoring.target]?.pair);
- // Visual confirmation only. Swipes are accepted from the first frame.
- if(ringStart===null)ringStart=clock;
- const fill=reduce?1:Math.min(1,(clock-ringStart)/.17);
- const size=319/(canvas.width/devicePixelRatio);
- const separation=Math.hypot(first.clientX-second.clientX,first.clientY-second.clientY);
- const radius=movingBoth?clamp((separation-10)*size/2,25,34):clamp(52*size,42,58);
+ if(!first.touch)return;
+ const canHold=prog.tricks.some(id=>gear.byId[id]&&!gear.byId[id].pair);
+ const swiping=second&&(stroke||(first.travelPeak>second.travelPeak?first:second));
+ const anchor=second?(swiping===first?second:first):first;
+ // A stationary finger arms independently of when the other finger lands.
+ // Neither finger is a hold anchor during a genuine two-finger stroke.
+ const twoMoving=second&&(pair||bothMoving()||(!stroke&&gear.byId[g.scoring.target]?.pair));
+ const elapsed=performance.now()-anchor.holdAt;
+ const holding=canHold&&!twoMoving&&(second||!drag?.mode)&&anchor.touch&&anchor.travelPeak<=7&&elapsed>=holdDelay;
+ const fill=reduce?1:clamp((elapsed-holdDelay)/holdFill,0,1);
+ const size=319/(canvas.width/devicePixelRatio),radius=clamp(52*size,42,58);
  ctx.save();ctx.lineCap='round';
  function ring(p){
   const hx=p.localX+p.dx,hy=p.localY+p.dy;
@@ -702,17 +705,17 @@ function drawGesture(){
  }
  function trail(p){
   ctx.beginPath();ctx.moveTo(p.localX,p.localY);
-  if(!pair&&p.peak)ctx.lineTo(p.localX,p.localY+p.peak);
+  if(!twoMoving&&p.peak)ctx.lineTo(p.localX,p.localY+p.peak);
   ctx.lineTo(p.localX+p.dx,p.localY+p.dy);ctx.lineWidth=3;ctx.strokeStyle='#ffcf27';ctx.stroke();
  }
- if(movingBoth){ring(first);ring(second)}else ring(hold);
- if(pair){trail(first);trail(second)}else if(stroke)trail(stroke);
- const item=pair||stroke?.item;
+ if(holding)ring(anchor);
+ if(second&&(pair||bothMoving())){trail(first);trail(second)}else if(stroke)trail(stroke);
+ const item=pair||(!bothMoving()&&stroke?.item);
  if(item&&canDo(item.id)){
   ctx.font='900 11px Arial';ctx.textAlign='center';ctx.fillStyle='#111';
   const x=pair?(first.localX+second.localX)/2:stroke.localX;
   const y=pair?Math.min(first.localY+first.dy,second.localY+second.dy):stroke.localY;
-  const tx=clamp(x,49,270),ty=y>90?y-(pair?radius+18:46):y+68;
+  const tx=clamp(x,49,270),ty=y>90?y-(pair?48:46):y+68;
   ctx.fillRect(tx-44,ty-12,88,18);ctx.fillStyle='#ffcf27';ctx.fillText(item.name.toUpperCase(),tx,ty+1);
  }
  ctx.restore();
@@ -730,14 +733,15 @@ canvas.onpointerdown=e=>{
   haptic();
  }
  canvas.setPointerCapture(e.pointerId);
- fingers.set(e.pointerId,{touch,clientX:e.clientX,clientY:e.clientY,timeStamp:e.timeStamp});
- rebaseControls(true);
+ fingers.set(e.pointerId,{touch,clientX:e.clientX,clientY:e.clientY,timeStamp:e.timeStamp,holdAt:performance.now(),travelPeak:0});
+ rebaseControls(true,true);
 };
 canvas.onpointermove=e=>{
  const p=fingers.get(e.pointerId);
  if(!p||paused)return;
  p.clientX=e.clientX;p.clientY=e.clientY;p.timeStamp=e.timeStamp;
  const x=(p.clientX-p.x)*p.scale,y=(p.clientY-p.y)*p.scale;
+ p.dx=x;p.dy=y;p.travelPeak=Math.max(p.travelPeak,Math.hypot(x,y));
  if(fingers.size===2){
   if(g.phase!=='air')return;
   p.item=gear.trace(p,x,y);
@@ -746,13 +750,15 @@ canvas.onpointermove=e=>{
   pair=gear.tracePair(a,b);
   return;
  }
- if(!drag.mode&&Math.hypot(x,y)>7){
+ const distance=Math.hypot(x,y);
+ if(!drag.mode&&distance>7){
+  // Sample more than the first few pixels of a flick before locking an axis.
+  // Slow steering and a short swipe released early still use the original dead zone.
+  if(distance<16&&e.type!=='pointerup'&&e.timeStamp-drag.lastTime<55)return;
   const slope=Math.abs(y/x);
-  if(slope>.74&&slope<1.35){
-   // Require a deliberate diagonal and keep ordinary side swipes unassisted.
-   if(Math.hypot(x,y)<15&&e.type!=='pointerup')return;
+  if(slope>=.5&&slope<=2){
    drag.mode='twist';act('flip',Math.sign(y),Math.sign(x));
-  }else if(slope>=1.35){
+  }else if(slope>2){
    drag.mode='flip';act('flip',Math.sign(y));
   }else drag.mode='spin';
  }
@@ -770,7 +776,7 @@ function endPointer(e){
  const up=e.type==='pointerup'&&!paused;
  if(up)canvas.onpointermove(e);
  if(fingers.size===2){
-  const item=up&&(pair||stroke?.item);
+  const item=up&&(pair||(!bothMoving()&&stroke?.item));
   fingers.delete(e.pointerId);
   // The remaining thumb can steer immediately without a jump or a phantom tap.
   rebaseControls();

@@ -12,7 +12,6 @@
 #hot strong{font-weight:900}
 #stage.space #hot{border-color:white;box-shadow:0 2px 0 white}
 #hot i{position:absolute;width:5px;height:5px;background:#ffc912;border:1px solid #111;transform:rotate(45deg);box-shadow:0 9px #ff9418,0 -9px #ffcf1b}
-#tricks.landed #hot:before{content:"NEXT";font:900 9px Arial,sans-serif;letter-spacing:.05em;border-right:1px solid currentColor;padding-right:5px}
 #combo{font-size:10px;font-weight:800;background:white;border:1.5px solid #111;border-radius:18px;padding:3px 10px;margin-top:8px}
 #combo:before{content:"";display:inline-block;height:6px;width:6px;border-radius:50%;background:#f91627;vertical-align:1px;margin-right:5px}
 #boost{pointer-events:none;position:absolute;bottom:78px;width:100%;text-align:center;font:800 11px Arial,sans-serif;animation:skate-pop 1.16s both}
@@ -53,9 +52,10 @@
 #list span{margin-left:auto;min-width:29px;text-align:right;font-weight:900}
 #list small{margin-left:auto;font-size:10px;font-weight:900}
 #list .gold{background:#ffda43;color:#111;border-radius:3px;padding:0 4px;margin:0 -4px;text-shadow:none}
-#list .gold span{margin-left:0}
+#list small+span{margin-left:0}
+#list .repeat small{color:#ba2a21}
+#stage.space #list .repeat small{color:#ffb698}
 #list .earlier{opacity:.7}
-#tricks.landed :is(#list,#combo){display:none}
 #stage.space #in-air{text-shadow:0 1px 3px #0b0e18,0 0 6px #0b0e18}
 #stage #boost strong{min-width:108px;font-size:28px;line-height:1.05}
 #boost>div{letter-spacing:.045em}
@@ -66,7 +66,6 @@
 #stage #hot-gesture{position:static;inset:auto;width:56px;height:32px;pointer-events:none}
 #hot:has(#hot-gesture:not([hidden])){padding-left:2px;gap:4px}
 #hot:has(#hot-gesture:not([hidden])) b{align-self:stretch;display:grid;align-items:center}
-#tricks.landed #hot:has(#hot-gesture:not([hidden])):before{padding-left:5px}
 #stage .move-grid svg.pair{width:23px}
 #card-icon svg.pair{width:36px}
 #stage #item-tip{line-height:16px}

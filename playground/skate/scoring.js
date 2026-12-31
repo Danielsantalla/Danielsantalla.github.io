@@ -1,14 +1,9 @@
 'use strict';
-// Base tier values from https://www.darkspyro.net/year/skateboard/
 const SkateScoring=(()=>{
- const spin=[50,100,200,750,2000];
  const moves={
-  right:['Spin R',spin],
-  left:['Spin L',spin],
-  up:['Turn ↑',[50,100,350,1000,2000]],
-  down:['Turn ↓',[50,150,350,1000,2000]],
-  upTwist:['Twist ↑',[300,750,2000]],
-  downTwist:['Twist ↓',[150,750,2000]]
+  right:['Spin R',50],left:['Spin L',50],
+  up:['180° Turn ↑',50],down:['180° Turn ↓',50],
+  upTwist:['Twist ↑',300],downTwist:['Twist ↓',150]
  };
  // Icon rotation from vertical, banner text and gesture hint.
  const targets={
@@ -20,7 +15,6 @@ const SkateScoring=(()=>{
   downTwist:[135,'TWIST DOWN','Swipe ↙ or ↘'],
   pose:[null,'TAP TO POSE','Tap in the air']
  };
- const names=['Single','Double','Triple','Quad','Quint'];
  const specials=typeof SkateGear!=='undefined'?SkateGear.byId:require('./gear.js').byId;
  for(const item of Object.values(specials)){
   targets[item.id]=[null,item.name.toUpperCase(),item.pair?'2 fingers · '+item.gesture:'Hold one finger · Swipe '+item.gesture+' with the other'];
@@ -51,30 +45,30 @@ const SkateScoring=(()=>{
    target=bag.shift();
   }
   advance();
-  let matched=false,previous=null,streak=0,total=0,count=0,recent=[];
+  let matched=false,total=0,count=0,recent=[],upTurns=0;
+  // Repetition spans jumps. All tap poses share one input, even when their names change.
+  let previous=null,repeat=0;
   function add(move){
    const extra=specials[move];
    if(extra&&!owned.has(move))return null;
-   const [title,tiers]=extra?[extra.name,[extra.points]]:moves[move]??[move,[50]];
-   const special=previous==='up'&&streak===1&&move==='upTwist';
-   streak=previous===move?streak+1:1;
-   previous=move;
-   const tier=Math.min(streak,tiers.length)-1;
-   const turn=move==='up'||move==='down';
-   const name=special?'180° + twist':turn?(180*streak)+'° '+title:!moves[move]?title:names[tier]+' '+title;
-   const base=special?2500:tiers[tier];
-   const hot=target===(extra||moves[move]?move:'pose');
-   const value=hot?base*2:base;
+   const kind=extra||moves[move]?move:'pose';
+   repeat=previous===kind?repeat+1:0;
+   previous=kind;
+   const combo=move==='upTwist'&&upTurns===1;
+   upTurns=move==='up'?upTurns+1:0;
+   const [name,base]=combo?['180° + twist',2500]:extra?[extra.name,extra.points]:moves[move]??[move,50];
+   const hot=target===kind;
+   const value=Math.floor(base/2**repeat)*(hot?2:1);
    if(hot){matched=true;advance()}
-   recent.push({name,value,hot});
+   recent.push({name,value,hot,repeat});
    if(recent.length>5)recent.shift();
    count++;total+=value;
    return {count,points:total,hot,recent:recent.slice()};
   }
   function finish(landedClean){
    const result={count,points:landedClean?total:0};
-   previous=null;streak=0;total=0;count=0;recent=[];
-   // Keep the fresh target visible across landing, including last-frame hits.
+   upTurns=0;total=0;count=0;recent=[];
+   // Keep the target selected by a hit for the next takeoff.
    if(!matched)advance();
    matched=false;
    return result;
