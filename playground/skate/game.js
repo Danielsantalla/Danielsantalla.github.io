@@ -308,7 +308,7 @@ function menu(){
  $('coin-doobers').replaceChildren();stage.querySelectorAll('.paper-bit').forEach(bit=>bit.remove());
  g={phase:'home',score:0,displayScore:0,lives:fair?1:1+prog.lives,runCoins:0};
  stage.classList.add('ready');stage.classList.toggle('daily',fair);
- for(const id of ['over','pause','pause-btn','tricks','boost','ranking'])show(id,false);
+ for(const id of ['over','pause','pause-btn','tricks','boost','ranking','spin-tip'])show(id,false);
  for(const id of ['intro','hud','ready-nav','entry','game-credit','pilot-footer'])show(id,true);
  label('player',online.name||'Set player name');
  show('daily',!fair);document.querySelector('#entry .classic').hidden=!fair;
@@ -337,22 +337,24 @@ function start(){
  if(fair)analytics('challenge_start',{skin:g.hat});
 }
 const hotDemo=$('hot-gesture').getContext('2d');
-const hotTipKey='skate-hot-tip-v1';
-let hotTipLearned=read(hotTipKey,false)===true;
+const spinTipKey='skate-spin-tip-v1';
+let spinTipLearned=read(spinTipKey,false)===true;
 let demoStart=0;
 function showHotTip(){
  g.hotTipUntil=0;
  label('hot-tip','Do this trick for double points');
  $('hot-tip').classList.remove('earned');
- show('hot-tip',!hotTipLearned);
+ show('hot-tip',true);
 }
-function learnHotTip(){
- if(hotTipLearned)return;
- hotTipLearned=true;write(hotTipKey,true);
+function celebrateHotTip(){
  label('hot-tip','DOUBLE POINTS!');
  $('hot-tip').classList.add('earned');
  show('hot-tip',true);
  g.hotTipUntil=g.time+1;
+}
+function learnSpinTip(){
+ if(spinTipLearned)return;
+ spinTipLearned=true;write(spinTipKey,true);show('spin-tip',false);
 }
 function updateTarget(){
  const [arrow,name,hint]=SkateScoring.targets[g.scoring.target];
@@ -378,7 +380,7 @@ function updateTarget(){
  }
 }
 function hitTarget(){
- updateTarget();learnHotTip();
+ updateTarget();celebrateHotTip();
  const p=position();
  effects.goldBurst(p.x,p.y);
  if(reduce)return;
@@ -399,7 +401,7 @@ function launch(){
  Object.assign(g,{phase:'air',air:0,duration:motion.jump(g.baseHeight).duration*Math.sqrt(g.lift)+(g.pumped?.05:0),lift:1,
   flip:0,nextFlip:0,twist:0,special:null,rotations:0,pumped:false});
  motion.resetTurn(g);
- clearJump();show('tricks',true);updateTarget();showHotTip();
+ clearJump();show('tricks',true);updateTarget();showHotTip();show('spin-tip',!spinTipLearned);
  if(g.previousJumpPoints>0||g.baseHeight>motion.baseHeight)updateAirPoints(0);
  g.pressV-=5;
  const queued=g.buffer;g.buffer=null;
@@ -434,7 +436,7 @@ function updateAirPoints(points){
  show('in-air',true);
 }
 function clearJump(){
- show('boost',false);show('hot-tip',false);
+ show('boost',false);show('hot-tip',false);show('spin-tip',false);
  $('boost').classList.remove('height-down','height-level');
  label('list','');label('jump-points','');label('height-preview','');show('in-air',false);
  label('combo','0 TRICKS');
@@ -597,7 +599,7 @@ function land(){
    }
   }
  }
- show('tricks',false);
+ show('tricks',false);show('spin-tip',false);
  heads();
  const lift=1+bonus/100;
  Object.assign(g,{dir:-g.dir,phase:'ground',lift,height:g.baseHeight*lift});
@@ -612,7 +614,7 @@ function creditTurn(rotation=g.rotation){
  if(Math.abs(delta)<.958)return;
  const direction=Math.sign(delta);
  g.turns+=direction;
- trick(direction>0?'right':'left');
+ trick(direction>0?'right':'left');learnSpinTip();
 }
 function completeFlip(){
  if(g.twist)trick(g.flip>0?'downTwist':'upTwist');
@@ -626,7 +628,9 @@ function landingError(){
 }
 function step(dt){
  g.time+=dt;
- if(g.hotTipUntil&&g.time>=g.hotTipUntil){g.hotTipUntil=0;show('hot-tip',false)}
+ if(g.hotTipUntil&&g.time>=g.hotTipUntil){
+  g.hotTipUntil=0;if(g.phase==='air')showHotTip();
+ }
  motion.animate(g,dt,neutral,poses);
  g.fire=Math.max(0,g.fire-dt);
  if(g.phase==='ground'){
@@ -1376,7 +1380,7 @@ function celebrate(layer=stage){
 function finish(){
  rememberHeight(g);
  g.phase='over';
- for(const id of ['hud','tricks','boost','pause-btn'])show(id,false);
+ for(const id of ['hud','tricks','boost','pause-btn','spin-tip'])show(id,false);
  const record=g.score>best;best=Math.max(best,g.score);
  prog.runs.push({day:challenge.day,score:g.score,skin:g.hat,time:Date.now(),...(!fair?{height:g.maxAltitude}:{})});prog.runs=prog.runs.slice(-1000);
  if(fair){
